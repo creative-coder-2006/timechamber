@@ -11,8 +11,9 @@ const PREFACE: usize = 24;
 const HEAD: usize = 9;
 const PING: u8 = 6;
 const ACK: u8 = 1;
-/// A caller that has not answered for so long is gone, whatever init makes of it.
-const PATIENCE: Duration = Duration::from_secs(8);
+/// For how long an answer is waited for: until init has given up on the caller by itself, so that it hangs up on nobody
+/// here whom it would not hang up on in ordinary time.
+const PATIENCE: Duration = Duration::from_secs(11);
 
 /// How far one side's frames have been followed.
 #[derive(Default)]
@@ -165,12 +166,12 @@ mod tests {
     #[test]
     fn whoever_does_not_answer_is_given_up() {
         let now = Instant::now();
-        let last = now + Duration::from_millis(7999);
+        let last = now + Duration::from_millis(10_999);
         let mut pings = Pings::default();
         pings.machine_says(&ping(), now);
         pings.machine_says(&frame(DATA, 0, 10), last);
         assert!(pings.open(last));
-        let later = now + Duration::from_secs(8);
+        let later = now + Duration::from_secs(11);
         assert!(!pings.open(later), "nobody is there");
         pings.machine_says(&ping(), later);
         assert!(pings.open(later), "it asks once more");

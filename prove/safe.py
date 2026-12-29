@@ -202,14 +202,14 @@ def deaths(name, processors, network, machines):
 
 
 def busy(name, network, machines):
-    """A server with far too much to do, on which virtax's own program for a machine gets a processor only when nobody else
-    wants one. Every ten seconds of its time a machine asks whoever runs a command in it whether they are still there, and
+    """A server with far too much to do, on which virtax's own program for a machine gets no more than a two-hundredth of a
+    processor. Every ten seconds of its time a machine asks whoever runs a command in it whether they are still there, and
     waits ten more for the answer: while its waits are skipped, that is a few milliseconds here."""
     made = prove.machine(name, 1, network)
     machines.append(made['id'])
     for task in pathlib.Path(f'/proc/{prove.process(made)}/task').iterdir():
         if not (task / 'comm').read_text().startswith(('virtax-cpu', 'virtax-chamber', 'vhost')):
-            os.sched_setscheduler(int(task.name), os.SCHED_IDLE, os.sched_param(0))
+            os.setpriority(os.PRIO_PROCESS, int(task.name), 19)
     others = [subprocess.Popen([sys.executable, '-c', 'while True: pass']) for _ in range(3 * os.cpu_count())]
     try:
         commands = [subprocess.Popen(['vx', 'machine', 'exec', made['id'], '--', 'sh', '-c', 'sleep 7000; echo whole'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(4)]

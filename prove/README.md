@@ -10,7 +10,9 @@ notice.
 | [Real programs](#real-programs) | PostgreSQL, etcd, cron, Redis, and a machine that lives for a year | |
 | [The rules by themselves](#the-rules-by-themselves) | every state that a small group of machines can get into | every rule changed in every small way there is: [`alter.py`](alter.py) |
 
-[Every push runs all of it](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml) on fresh servers of GitHub's.
+[Every push runs it](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml) on fresh servers of GitHub's, all but
+three things that were done on rented ones: moving a machine between two servers, asking real websites, and the whole year. On GitHub's a
+machine lives for ten days.
 
 ## Random rounds
 
@@ -50,8 +52,8 @@ to say exactly what they should, and whoever skips has to know if it ended.
 
 [`move.py`](move.py) moves a running machine from one server to another and back, in the middle of a skip. It needs a cluster of two
 servers, so it does not run on GitHub. On two rented ones it moved a machine 60 times: all 422 checks were right, and the machine stood
-still for 0.026 s in the middle and 0.056 s at most, as long as without a skip. In a run before that one, the cluster's control server
-once did not answer for five seconds, and virtax held the machine still until it did.
+still for 0.028 s in the middle and 0.088 s at most, about as long as without a skip. In an earlier run the cluster's control server once
+did not answer for five seconds, and virtax held the machine still until it did.
 
 ## Real programs
 

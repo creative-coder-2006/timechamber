@@ -7746,10 +7746,10 @@ index 6260f83..c8c5607 100644
      }
 diff --git a/worker/vmm/src/vm/virtio/vsock/pings.rs b/worker/vmm/src/vm/virtio/vsock/pings.rs
 new file mode 100644
-index 0000000..dd21908
+index 0000000..5a83166
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/vsock/pings.rs
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,193 @@
 +//! Whether init waits to hear that a caller is still there. Every ten seconds by the machine's clock it pings each one,
 +//! and hangs up on whoever does not answer within ten more. While the machine's time is skipped those are a few
 +//! milliseconds here, so that the machine has to wait for this answer as for any other.
@@ -7763,8 +7763,9 @@ index 0000000..dd21908
 +const HEAD: usize = 9;
 +const PING: u8 = 6;
 +const ACK: u8 = 1;
-+/// A caller that has not answered for so long is gone, whatever init makes of it.
-+const PATIENCE: Duration = Duration::from_secs(8);
++/// For how long an answer is waited for: until init has given up on the caller by itself, so that it hangs up on nobody
++/// here whom it would not hang up on in ordinary time.
++const PATIENCE: Duration = Duration::from_secs(11);
 +
 +/// How far one side's frames have been followed.
 +#[derive(Default)]
@@ -7917,12 +7918,12 @@ index 0000000..dd21908
 +    #[test]
 +    fn whoever_does_not_answer_is_given_up() {
 +        let now = Instant::now();
-+        let last = now + Duration::from_millis(7999);
++        let last = now + Duration::from_millis(10_999);
 +        let mut pings = Pings::default();
 +        pings.machine_says(&ping(), now);
 +        pings.machine_says(&frame(DATA, 0, 10), last);
 +        assert!(pings.open(last));
-+        let later = now + Duration::from_secs(8);
++        let later = now + Duration::from_secs(11);
 +        assert!(!pings.open(later), "nobody is there");
 +        pings.machine_says(&ping(), later);
 +        assert!(pings.open(later), "it asks once more");
