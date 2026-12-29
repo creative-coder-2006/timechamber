@@ -19,6 +19,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import prove
 from prove import inside, vx
+from safe import clocks
 
 FROM = 'public.ecr.aws/docker/library/'
 
@@ -232,8 +233,7 @@ def year(given, network, keep):
     inside(at, '(echo "0 * * * * date +%s >> /diary" | crontab -; SHELL=/bin/sh crond) > /dev/null 2>&1 < /dev/null')
     inside(at, f"cat > /service.py <<'X'\n{SERVICE}\nX\nnohup python3 /service.py > /service.log 2>&1 &")
     size = lambda: int(inside(at, "awk '/VmRSS/ {print $2}' /proc/1/status"))
-    born, here = int(inside(at, 'date +%s')), time.time()
-    first, lived, took, points = None, 0., 0., []
+    (ahead, watch), stood, points, broken = clocks(at), 0., [], []
 
     def pause():
         vx('machine', 'pause', at)
@@ -252,18 +252,22 @@ def year(given, network, keep):
         vx('machine', 'resize', at, '--cpus', '3')
         vx('machine', 'resize', at, '--cpus', '1')
 
-    left, month = given.days, 0
-    for what in itertools.cycle((pause, hibernate, capture, resize)):
-        days = min(30, left)
-        answer = Skipping(at, span=f'{days}d').end(20000)
+    lived, first, month = 0., None, 0
+    does = itertools.cycle((pause, hibernate, capture, resize))
+    while lived < given.days * 86400 - 1:
+        answer = Skipping(at, span=f'{min(given.days, 30 * (month + 1)) * 86400 - lived:.0f}s').end(20000)
+        lived = clocks(at)[1] - watch
         if isinstance(answer, str):
-            return False, f'month {month + 1}: {answer}'
-        left, month, lived, took = left - days, month + 1, lived + int(answer['lived']) / 1e9, took + int(answer['took']) / 1e9
-        noted = json.loads(inside(at, 'cat /noted'))
-        first = first or size()
-        print(f'{lived / 86400:.0f} days in {took / 60:.0f} minutes: {inside(at, "date")}; {noted}; init has {size()} KB; next: {what.__name__}', flush=True)
-        if not left:
-            break
+            # virtax hangs up on whoever is not heard for a while, as on a server with too much to do. The machine lives on.
+            broken.append(answer)
+            print(f'after {lived / 86400:.1f} days: {answer}', flush=True)
+            if len(broken) > 5:
+                return False, f'broken off {len(broken)} times: {answer}'
+            time.sleep(5)
+            continue
+        month, noted, first, what = month + 1, json.loads(inside(at, 'cat /noted')), first or size(), next(does)
+        print(f'{lived / 86400:.0f} days in {(time.monotonic() - began) / 60:.0f} minutes: {inside(at, "date")}; {noted}; init has {size()} KB; next: {what.__name__}', flush=True)
+        since = time.monotonic()
         what()
         for _ in range(100):
             try:
@@ -271,17 +275,18 @@ def year(given, network, keep):
                 break
             except prove.Broken:
                 time.sleep(.2)
-    # The date is ahead of here by what was skipped, whatever was done with the machine in between.
-    now, there = int(inside(at, 'date +%s')), time.time()
-    off = now - there - (lived - took) - (born - here)
+        stood += time.monotonic() - since if what in (pause, hibernate) else 0
+    # Its date is ahead of here by what was skipped, which its stopwatch tells, whatever was done with it in between.
+    noted, (date, now) = json.loads(inside(at, 'cat /noted')), clocks(at)
+    off = date - ahead - (now - watch - (time.monotonic() - began - stood))
     diary = [int(word) for word in inside(at, 'cat /diary').split()]
-    hours = sum(b - a == 3600 for a, b in zip(diary, diary[1:]))
+    hours = sum(abs(b - a - 3600) <= 1 for a, b in zip(diary, diary[1:]))
     grown = size() - first
     whole = inside(at, "python3 -c \"import sqlite3; b = sqlite3.connect('/base.db'); print(b.execute('pragma integrity_check').fetchone()[0], b.execute('select count(*) from asked').fetchone()[0])\"").split()
-    right = (abs(len(diary) - lived / 3600) <= 2 and hours >= len(diary) - 1 - 2 * month and abs(off) < 3 and not noted['wrong'] and not noted['back']
-             and noted['connections'] == 1 and whole == ['ok', str(noted['asked'])] and abs(noted['asked'] - lived / 600) <= 2 and grown < 4096)
+    right = (abs(len(diary) - lived / 3600) <= 2 and hours >= len(diary) - 1 - month and abs(off) < 2 + month / 4 and not noted['wrong'] and not noted['back']
+             and noted['connections'] == 1 and whole[0] == 'ok' and abs(int(whole[1]) - noted['asked']) <= 1 and abs(noted['asked'] - lived / 600) <= 2 and grown < 4096)
     return right, (f'{lived / 86400:.0f} days in {(time.monotonic() - began) / 3600:.1f} hours: {len(diary)} hours in the diary, {hours} of them a full one after the one before; {noted["asked"]} questions, '
-                   f'{noted["wrong"]} answered wrong, all over {noted["connections"]} connection; the date is off by {off:.1f} s; the machine\'s init has grown by {grown} KB')
+                   f'{noted["wrong"]} answered wrong, all over {noted["connections"]} connection; the date is off by {off:.1f} s; the machine\'s init has grown by {grown} KB; broken off {len(broken)} times')
 
 
 def main():

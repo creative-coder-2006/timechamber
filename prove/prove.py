@@ -31,6 +31,14 @@ class Broken(Exception):
     """Something does not work any more that has to."""
 
 
+class Enough(Exception):
+    """Whoever started this wants it to end, and to say how it went so far."""
+
+
+def enough(*_):
+    raise Enough
+
+
 def vx(*words):
     try:
         done = subprocess.run(['vx', *words], capture_output=True, text=True, timeout=60)
@@ -180,7 +188,7 @@ class Round:
         lived, took, leaps, waited = self.lives(span)
         for name, more in (('lived_here', lived), ('took_here', took), ('leaps', leaps), ('waited', waited)):
             self.noted[name] = self.noted.get(name, 0) + more
-        self.noted['over'] = max(self.noted.get('over', 0), lived - span)
+        self.noted.setdefault('over', []).append(lived - span)
         does = self.dice.random()
         if does < .2:
             # Their time stands still for a while. An answer from outside does not wait for that.
@@ -261,7 +269,8 @@ class Round:
 
 def said(mode, given, trips, wrong):
     total = judge.count(trips)
-    line = f'{mode}, {given.processors} processors: ' if given.machines == 1 else f'{mode}, {given.machines} machines with one time, {given.processors} processors each: '
+    line = f'{mode}, {given.machines} machine{"s with one time" * (given.machines > 1)}, {given.processors} processor{"s" * (given.processors > 1)}{" each" * (given.machines > 1)}'
+    line += f', the world {given.far:.0f} ms away' * (given.far > 0) + f', a net {given.slow_net:.0f} ms slower' * (given.slow_net > 0) + ': '
     line += f'{total["right"]} of {total["rounds"]} rounds right, {total["steps"]} steps, {total["answered"]} of {total["asked"]} questions answered, '
     if given.machines > 1:
         line += f'{total["heard"]} of {total["fellows"]} to each other, '
@@ -289,8 +298,7 @@ def main():
     how.add_argument('--normal', action='store_true')
     given = parser.parse_args()
     timechamber.as_root()
-    # Whoever ends it wants its machines gone too.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit('ended'))
+    signal.signal(signal.SIGTERM, enough)
     mode = 'normal' if given.normal else 'live'
     fault = given.fault.name if given.fault else None
     name = f'prove-{fault or mode}-{given.machines}-{given.processors}-{given.seed}'
@@ -320,7 +328,7 @@ def main():
         hands = Round(machines, mode, world)
         for seed in range(given.seed, given.seed + given.rounds):
             for trip in hands.trips(seed, outside, fellows if given.machines > 1 else [], given.long):
-                trip['far'] = given.far / 1e3
+                trip.update(far=given.far / 1e3, round=seed)
                 trips.append(trip)
                 wrong = judge.faults(trip)
                 if wrong:
@@ -330,6 +338,8 @@ def main():
                     (given.keep / f'{fault or mode}-{given.machines}-{given.processors}-{trip["seed"]}.json').write_text(json.dumps(dict(trip, mode=mode, faults=wrong)))
             if fault and any(judge.faults(trip) for trip in trips):
                 break
+    except Enough:
+        pass
     except (Broken, timechamber.Refused, OSError) as error:
         wrong_with.append(str(error))
     finally:
@@ -341,7 +351,8 @@ def main():
             subprocess.run(['vx', 'network', 'remove', network], capture_output=True)
     wrong_with += judge.together(trips)
     print(said(fault or mode, given, trips, wrong_with), flush=True)
-    right = judge.count(trips)['right'] == len(trips) and not wrong_with
+    total = judge.count(trips)
+    right = total['right'] == total['rounds'] and not wrong_with
     return int(right if fault else not right)
 
 

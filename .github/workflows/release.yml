@@ -1,0 +1,46 @@
+# Makes the download when a version is tagged, tries it on an empty server, and only then shows it to everybody.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: tools/build.sh all
+      - run: tools/pack.sh
+      - uses: actions/upload-artifact@v6
+        with: {name: download, path: "build/download/*.*\nbuild/download/SHA256SUMS", retention-days: 30}
+
+  try:
+    needs: pack
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {name: download, path: download}
+      - run: |
+          mkdir empty && cd empty
+          TIMECHAMBER_FROM="file://$GITHUB_WORKSPACE/download" bash ../download/try.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  show:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: try
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with: {name: download, path: download}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" download/* --title "Timechamber $GITHUB_REF_NAME, for virtax $(cat virtax/VERSION)" --notes-file .github/release.md

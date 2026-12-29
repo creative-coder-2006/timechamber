@@ -156,6 +156,8 @@ struct Setting {
     /// How long the server's counter runs, and when the span ends that the machines were given.
     until: u64,
     end: u64,
+    /// How many states there may be. Words that go to and fro for ever would make them without end.
+    most: usize,
 }
 
 impl Machine {
@@ -648,6 +650,9 @@ fn walk(setting: &Setting, broken: Option<Broken>) -> Result<(usize, usize), Str
                 open.push(world);
             }
         }
+        if seen.len() > setting.most {
+            return Err("there is no end to what may happen".into());
+        }
     }
     Ok((seen.len(), skipped))
 }
@@ -658,7 +663,7 @@ fn story(setting: &Setting, broken: Option<Broken>) -> String {
     let mut seen = std::collections::HashSet::from([first.number()]);
     let mut all = vec![(first, usize::MAX)];
     let mut at = 0;
-    while at < all.len() {
+    while at < all.len() && all.len() < 200_000 {
         let why = match all[at].0.next(setting, broken) {
             Ok(next) if next.is_empty() && all[at].0.stuck() => {
                 "a machine stays stopped for good".into()
@@ -682,7 +687,7 @@ fn story(setting: &Setting, broken: Option<Broken>) -> String {
         told.reverse();
         return told.join("\n\n");
     }
-    "nothing is wrong".into()
+    "there is no short way to it".into()
 }
 
 const SMALL: Setting = Setting {
@@ -695,6 +700,12 @@ const SMALL: Setting = Setting {
     uneven: false,
     until: 12,
     end: 14,
+    most: 2_000_000,
+};
+
+const BIG: Setting = Setting {
+    most: 60_000_000,
+    ..SMALL
 };
 
 /// Walks through all of a setting, and says how many states there are.
@@ -768,26 +779,26 @@ fn nor_if_somebody_outside_calls() {
 fn nor_does_a_bigger_one() {
     let states = all_is_well(
         "two machines, two frames, a timer",
-        &Setting { frames: 2, ..SMALL },
+        &Setting { frames: 2, ..BIG },
     ) + all_is_well(
         "two machines, a frame, two timers",
-        &Setting { timers: 2, ..SMALL },
+        &Setting { timers: 2, ..BIG },
     ) + all_is_well(
         "two machines, a frame, a timer, stopped for a while",
-        &Setting { keeps: 1, ..SMALL },
+        &Setting { keeps: 1, ..BIG },
     ) + all_is_well(
         "two machines, two frames, one may be lost",
         &Setting {
             frames: 2,
             losses: 1,
             until: 11,
-            ..SMALL
+            ..BIG
         },
     ) + all_is_well(
         "two machines, a frame, a timer, a call from outside",
         &Setting {
             foreign: 1,
-            ..SMALL
+            ..BIG
         },
     ) + all_is_well(
         "two machines, two frames, a timer, one had begun to count before the other",
@@ -795,14 +806,14 @@ fn nor_does_a_bigger_one() {
             frames: 2,
             uneven: true,
             until: 11,
-            ..SMALL
+            ..BIG
         },
     ) + all_is_well(
         "three machines",
         &Setting {
             machines: 3,
             until: 11,
-            ..SMALL
+            ..BIG
         },
     );
     println!("{states} states in all");

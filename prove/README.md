@@ -1,60 +1,86 @@
 # Trying to catch it
 
-Timechamber may skip waits and nothing else. `prove.py` tries to catch it doing more.
+Timechamber may skip waits and nothing else. Everything here tries to catch it doing more, and each test has to prove that it would
+notice.
 
-A virtax machine lives random stretches of a computer's life. In each round, four threads nap, ask a server outside, write
-files and do sums, all at once and 36 steps in all, while a fifth looks at the clocks from every processor in turn
-([`trip.py`](trip.py)). Its waits are skipped meanwhile. Then [`judge.py`](judge.py) looks at what the machine noted:
+| | What it does | Would it notice? |
+|---|---|---|
+| [Random rounds](#random-rounds) | machines live random stretches of a computer's life | a monitor with one fault in it at a time: [`faults.py`](faults.py) |
+| [What virtax does meanwhile](#what-virtax-does-meanwhile) | pause, hibernate, capture, resize, plug, killed monitors, a server with too much to do | the same |
+| [Real programs](#real-programs) | PostgreSQL, etcd, cron, Redis, and a machine that lives for a year | |
+| [The rules by themselves](#the-rules-by-themselves) | every state that a small group of machines can get into | every rule changed in every small way there is: [`alter.py`](alter.py) |
 
-- Every nap was as long as it should be by the machine's own clocks: never more than 1 ms short, never half a second long.
-- Every question to the server outside got its answer, at the right time. The server ([`outside.py`](outside.py)) waits in
-  real time, and the machine gives up 2 s later than that. A wait that is skipped wrongly ends in "timed out".
-- Every file and every sum is right.
+[Every push runs all of it](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml) on fresh servers of GitHub's.
+
+## Random rounds
+
+[`prove.py`](prove.py) starts virtax machines and skips every wait of theirs. In each, four threads nap, ask, write files and do sums,
+all at once and 36 steps in all, while a fifth looks at the clocks from every processor in turn ([`trip.py`](trip.py)). Another
+machine, whose time nobody touches, plays the world outside ([`outside.py`](outside.py)). It answers after as many real seconds as it
+is asked to, and calls the machines itself now and then. Whoever skips goes away in the middle of it, or makes the time stand still
+for a while.
+
+Then [`judge.py`](judge.py) looks at what each machine noted, by its own clocks:
+
+- Every nap was as long as it should be: never more than 1 ms short, never a quarter of a second long.
+- Every question got its answer, whole and at the right time: over connections, by datagram, in parts, over a line that was hung up
+  halfway, and by ping. Whoever skips the wait for one runs into its time limit.
+- Whoever called the machine from outside was served.
+- Every file and every sum is right, and a file took no longer than in ordinary time.
 - No clock went back, on whatever processor it was read, and the date kept step with the stopwatch.
+- The machine lived exactly as long as it was let live.
 
-Would it notice a mistake? To find out, the rule for the network is switched off (`--deaf`) and the same kind of rounds are
-run again. **The test only passes if it finds fault with every one of them.**
-
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="../docs/pictures/rounds-dark.svg">
-<img src="../docs/pictures/rounds-light.svg" width="100%" alt="300 of 300 rounds were right with every wait skipped, and 0 of 48 with the network rule switched off">
-</picture>
-
-Every round that is counted here is in [`rounds.csv`](../benchmarks/rounds.csv), server by server.
-
-## The first rounds of this version
-
-29 December 2026, on one rented server (8 virtual processors, AMD EPYC), several machines side by side. The server outside
-was another one.
-
-| Machine | Rounds right | Questions answered | A clock went back | Lived | Took | Naps late, middle and most |
-|---|---|---|---|---|---|---|
-| 1 processor | **40 of 40** | 328 of 328 | 0 times in 15,030 looks | 2,261 s | 201 s | 0.12 ms, 5.3 ms |
-| 2 processors | **40 of 40** | 355 of 355 | 0 times in 33,780 looks | 2,547 s | 224 s | 0.14 ms, 7.9 ms |
-| 4 processors | **40 of 40** | 318 of 318 | 0 times in 67,380 looks | 2,547 s | 236 s | 0.16 ms, 18.7 ms |
-| 2 processors, network rule off | **0 of 10** | 23 of 77 | 0 times in 9,312 looks | 701 s | 10 s | 0.13 ms, 65.7 ms |
-| 2 processors, without Timechamber | 2 of 2 | 14 of 14 | 0 times in 2,202 looks | 167 s | 168 s | 0.20 ms, 5.3 ms |
-
-## On GitHub's servers
-
-Every change is tried on 12 fresh servers, with virtax 0.1.26 and 0.1.23, on 1, 2 and 4 processors: 25 rounds on each with
-every wait skipped, and 4 with the network rule switched off. Here a second virtax machine plays the server outside. A
-server only passes with 25 of 25 and 0 of 4. [The first run of both releases](https://github.com/creative-coder-2006/timechamber/actions/runs/52507789253): **300 of 300, and 0 of 48**.
-In the 300 rounds, 2,580 of 2,580 questions were answered, and no clock went back in 312,859 looks.
-[All runs](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml).
-
-## Run it
-
-On a server where Timechamber is installed (see [the README](../README.md#try-it)):
+Machines that share one time ask each other as well, and compare their clocks: one number must do for how far they are apart, from
+the first comparison to the last.
 
 ```sh
-prove/prove.py --rounds 20
-prove/prove.py --rounds 4 --deaf
+prove/prove.py --rounds 20 --processors 2
+prove/prove.py --rounds 20 --machines 3               # with one time for all three
+prove/prove.py --rounds 20 --far 150                  # the world outside is 150 ms away
+prove/prove.py --rounds 20 --machines 2 --slow-net 5  # what they say to each other takes 5 ms longer
+prove/prove.py --rounds 2 --normal                    # without Timechamber, to see that the test itself is fair
 ```
 
-It makes a network and two machines, one of which plays the world outside, and removes them afterwards.
+## What virtax does meanwhile
+
+[`safe.py`](safe.py) has virtax pause, hibernate, capture and stop a machine in the middle of a skip, and starts it again from the
+captured point. It gives the machine processors, memory, a disk and a net, and takes them away again. It kills the monitor of the
+machine that leads a group, and of one that follows. And it gives the server far too much to do. After each, the machine's clocks have
+to say exactly what they should, and whoever skips has to know if it ended.
+
+## Real programs
+
+[`real.py`](real.py) runs them unchanged, and says what must be true of them afterwards:
+
+- **PostgreSQL**, whose machine is cut off at a random moment, again and again, while a shop in another machine writes orders into it.
+  No order that was confirmed may be missing.
+- **An etcd cluster** of three machines, whose leader is voted out if it is not heard for two and a half seconds. It has to stay the
+  leader.
+- **cron and Redis:** a job for every minute, and keys that run out on their day. No minute may be left out, and no key may go early
+  or late.
+- **A year:** a machine with a diary, a web server and a database, to which virtax does something else after every month.
+
+## Faults on purpose
+
+A test that never fails proves nothing. So [`faults.py`](faults.py) builds monitors with one fault in each, such as "one processor's
+counter is not moved with the others" or "a ping is no question", and has real machines live with them. The tests have to notice each
+one. The monitor that people get has none of this in it.
+
+## The rules by themselves
+
+What decides whether time may be skipped knows nothing of KVM or sockets ([`leap.rs`](../virtax/leap.rs),
+[`talk.rs`](../virtax/talk.rs), [`pings.rs`](../virtax/pings.rs), [`group.rs`](../virtax/group.rs)), so that it can be tested to the end:
+
+- **Every order in which things can happen** in a group of two or three machines is walked through: processors, cards, frames,
+  interrupts and the words of the time controls take turns in every way there is ([`group_tests.rs`](../virtax/group_tests.rs)). In
+  each state it is checked that no time was skipped that somebody needed. Twenty rules are broken on purpose, one at a time, and the
+  walk has to notice each.
+- **The network rule is written down twice**, once as the monitor carries it along and once worked out anew from all that was ever said.
+  Both have to agree in 27 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)).
+- **Every rule is changed in every small way** by [`alter.py`](alter.py): each comparison turned round, each number one more, each line
+  left out. Each change has to make a test fail.
 
 ## What this does not show
 
-The programs are small and random. The live AI in [the benchmarks](../docs/benchmarks.md) is the test with real ones. No
-round pauses, captures or moves the machine, and all of them ran on servers that are virtual machines themselves.
+All servers were virtual machines themselves. Moving a machine from one server to another in the middle of a skip was not tried, for
+lack of a second virtax server.

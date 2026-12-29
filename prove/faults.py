@@ -26,10 +26,22 @@ class Fault:
     new: str
     test: str           # which test has to notice it: what it is called with
     noticed: bool = True
+    also: tuple = ()    # one more change, that makes what goes wrong likelier: file, old, new
 
 
 ONE, FAR, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', 'safe'
 TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 5'
+# Between a disk's answer and the interrupt that tells of it lie a few microseconds. Here it is half a millisecond.
+LATE = ('virtio/vhost_user.rs', '                link.frontend.set_vring_call(index, event)?;\n', '''                let late = vmm_sys_util::eventfd::EventFd::new(0)?;
+                let (heard, event) = (late.try_clone()?, event.try_clone()?);
+                std::thread::spawn(move || {
+                    while heard.read().is_ok() {
+                        std::thread::sleep(std::time::Duration::from_micros(500));
+                        let _ = event.write(1);
+                    }
+                });
+                link.frontend.set_vring_call(index, &late)?;
+''')
 
 FAULTS = [
     Fault('one-counter-stays', "one processor's counter is not moved with the others", 'clocks.rs',
@@ -48,6 +60,7 @@ FAULTS = [
           '        _ => return Ok(Sleep::default()),\n', '        _ => {\n            return Ok(Sleep {\n                asleep: true,\n                hidden: false,\n            });\n        }\n', ONE),
     Fault('disk-ignored', 'a disk that still works for the machine is not waited for', 'virtio/mod.rs',
           'any |= !room && laid != back;', 'any |= !room && laid != back && self.label.kind != saved::Kind::Block;', ONE),
+    # virtax's helper never runs. That KVM keeps the machine's clock less well without this shows in no test so far.
     Fault('helper-forgotten', "virtax's helper processor is not moved with the machine's own", 'clocks.rs',
           'if let Some(helper) = self.helper {', 'if let Some(helper) = self.helper.filter(|_| false) {', ONE, noticed=False),
     Fault('held-time-counts', "time goes on for a machine whose time stands still", 'chamber.rs',
@@ -89,20 +102,25 @@ FAULTS = [
     Fault('frames-under-way-ignored', 'time is skipped while something is under way between two machines', 'group.rs',
           '(self.quiet() && sent.wrapping_sub(got) != self.lost).then_some((sent, got))', '(self.quiet() && sent.wrapping_sub(got) != self.lost && false).then_some((sent, got))', SLOW),
     Fault('hand-over-ignored', 'a frame that came is not waited for until the machine has it', 'wire.rs',
-          '        let Some(came) = self.came else {\n            return true;\n        };\n', '        let Some(came) = self.came.filter(|_| false) else {\n            return true;\n        };\n', TWO, noticed=False),
-    Fault('answers-lie-unseen', "a device's answer that the machine has not noticed is not waited for", 'chamber.rs',
-          'owes || (!self.unseen.0.is_empty() && self.unseen.1.elapsed() < UNCARED)', 'owes', ONE, noticed=False),
+          '        let Some(came) = self.came else {\n            return true;\n        };\n', '        let Some(came) = self.came.filter(|_| false) else {\n            return true;\n        };\n', TWO),
+    Fault('answers-lie-unseen', "a disk's answer that the machine has not noticed yet is not waited for", 'chamber.rs',
+          'owes || (!self.unseen.0.is_empty() && self.unseen.1.elapsed() < UNCARED)', 'owes', ONE, also=LATE),
+    # No fault: only what makes the one before it likelier. The machines have to live with it as if it were not there.
+    Fault('disk-says-so-late', 'a disk tells the machine of its answers half a millisecond after it gave them', *LATE, ONE, noticed=False),
 ]
 
 
 def planted(source, fault):
-    """The file with the fault in it, and what it was."""
-    path = pathlib.Path(source, VM, fault.file)
-    was = path.read_text()
-    if was.count(fault.old) != 1:
-        sys.exit(f'{fault.name}: {fault.file} has the line {was.count(fault.old)} times')
-    path.write_text(was.replace(fault.old, fault.new))
-    return path, was
+    """Changes the source, and gives back each file and what it was."""
+    were = []
+    for file, old, new in [(fault.file, fault.old, fault.new), *([fault.also] if fault.also else [])]:
+        path = pathlib.Path(source, VM, file)
+        was = path.read_text()
+        if was.count(old) != 1:
+            sys.exit(f'{fault.name}: {file} has the line {was.count(old)} times')
+        path.write_text(was.replace(old, new))
+        were.append((path, was))
+    return were
 
 
 def build(source, target, folder, names, quiet=False):
@@ -111,7 +129,7 @@ def build(source, target, folder, names, quiet=False):
     for fault in FAULTS:
         if names and fault.name not in names:
             continue
-        path, was = planted(source, fault)
+        were = planted(source, fault)
         try:
             done = subprocess.run(['cargo', 'build', '--release', '--locked', '--package', 'virtax-vmm'], cwd=source, env=environment, capture_output=True, text=True)
             if done.returncode:
@@ -120,27 +138,26 @@ def build(source, target, folder, names, quiet=False):
             if not quiet:
                 print(f'{fault.name}: {fault.words}', flush=True)
         finally:
-            path.write_text(was)
+            for path, was in were:
+                path.write_text(was)
 
 
 def prove(folder, part):
-    """Has machines live with each fault. Gives how many were not noticed though they had to be."""
+    """Has machines live with each fault. Gives how many were not noticed though they had to be, or the other way round."""
     folder, (number, of), missed = pathlib.Path(folder).resolve(), map(int, part.split('/')), 0
     version = (folder / 'VERSION').read_text().strip()
     os.environ.update(PATH=f'{folder}/kit/zig:{os.environ["PATH"]}', VIRTAX_RELEASE=version)
     for fault in FAULTS[number::of]:
-        if not fault.noticed:
-            print(f'not tried    {fault.name}: {fault.words}: no machine can tell', flush=True)
-            continue
         build(folder / f'virtax-{version}', folder / 'target', folder / 'faulty', [fault.name], quiet=True)
         with_it = ['--fault', str(folder / 'faulty' / fault.name)]
         test = [HERE / 'safe.py', *with_it] if fault.test == SAFE else [HERE / 'prove.py', '--rounds', '8', '--seed', '500', *with_it, *fault.test.split()]
         since = time.monotonic()
         ran = subprocess.run([str(word) for word in test], capture_output=True, text=True)
         noticed = ran.returncode == 0
-        missed += not noticed
+        missed += noticed != fault.noticed
         said = (ran.stdout + ran.stderr).strip().splitlines() or ['nothing']
-        print(f'{"noticed" if noticed else "NOT NOTICED":12} {fault.name}: {fault.words}: {said[0][:260]} ({time.monotonic() - since:.0f} s)', flush=True)
+        what = 'noticed' if noticed else 'NOT NOTICED' if fault.noticed else 'no harm'
+        print(f'{what:12} {fault.name}: {fault.words}: {said[0][:260]} ({time.monotonic() - since:.0f} s)', flush=True)
     return missed
 
 
@@ -154,6 +171,6 @@ if __name__ == '__main__':
             print(fault.name, fault.test)
     elif sys.argv[1:] == ['list']:
         for fault in FAULTS:
-            print(f'{fault.name:26} {fault.words}  [{fault.test}]' + ('' if fault.noticed else '  (only the walk notices this)'))
+            print(f'{fault.name:26} {fault.words}  [{fault.test}]' + ('' if fault.noticed else '  (does no harm)'))
     else:
         sys.exit(__doc__)

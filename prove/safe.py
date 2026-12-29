@@ -164,6 +164,12 @@ def changes(name, network, machines):
     comes('that disk taken away', 'ls /sys/block | grep -c "^vd"', 1)
     vx('machine', 'plug', at, 'net', 'eth1', network)
     comes('one more net', 'ls /sys/class/net | grep -c "^eth"', 2)
+    world = prove.machine(f'{name}-world', 1, network, 'outside.py')
+    machines.append(world['id'])
+    host, port = prove.answers(world, prove.WORLD).split(':')
+    ask = f"import socket, time; a = time.monotonic(); s = socket.socket(); s.setsockopt(1, 25, b'eth1'); s.settimeout(3); s.connect(('{host}', {port})); s.sendall(b'GET /1/yes HTTP/1.0\\r\\n\\r\\n'); s.shutdown(1); print(s.makefile().read()[-3:], round(time.monotonic() - a, 1))"
+    said = inside(at, f'python3 -c "{ask}"')
+    check('one more net: an answer that comes over it is waited for', said in ('yes 1.0', 'yes 1.1'), said)
     vx('machine', 'unplug', at, 'eth1')
     comes('that net taken away', 'ls /sys/class/net | grep -c "^eth"', 1)
     skipping.end()

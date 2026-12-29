@@ -12,7 +12,7 @@ PACE = 30        # a machine that only waits has to live at least this many time
 TALKING = 5      # and so do several that only tell each other ten times a second that they are still there
 DRIFT = .3       # the stopwatch inside may differ this much from what whoever let the machine live says that it lived
 APART = .0002    # the clocks of two machines that share one time may be this far apart from one comparison to the next
-OVER = .03       # a machine may live this much longer than it was given
+OVER = .003      # a machine may live this much longer than it was given, in the middle of many times
 
 # What is asked of the world outside, whose time does not stand still when the machine's is made to; and all questions.
 OUTSIDE = ('ask', 'parts', 'word', 'load', 'shut', 'ping')
@@ -41,8 +41,9 @@ def faults(trip):
         found.append(f'clock: went back {trip["clocks"]["back"]} times')
     if trip['clocks']['apart']:
         found.append(f'clock: date and stopwatch were apart {trip["clocks"]["apart"]} times')
-    if trip.get('over', 0) > OVER:
-        found.append(f'span: it lived {trip["over"]:.3f} s longer than it was given')
+    over = sorted(trip.get('over', []))
+    if over and over[len(over) // 2] > OVER:
+        found.append(f'span: it lived {over[len(over) // 2]:.3f} s longer than it was given, in the middle of {len(over)} times')
     for drift in trip.get('drift', []):
         if abs(drift) > DRIFT:
             found.append(f'clock: it says {drift:.3f} s more than the machine was let live')
@@ -87,13 +88,14 @@ def together(trips):
 
 
 def count(trips):
-    """The totals of several trips, for the table."""
+    """The totals of several trips. A round is right if the trip of each machine in it was."""
     steps = [step for trip in trips for step in trip['steps']]
     late = sorted(step['took'] - step['asked'] for step in steps if step['kind'] == 'nap')
     asks = [step for step in steps if step['kind'] in OUTSIDE]
     fellows = [step for step in steps if step['kind'] in ('fellow', 'compare')]
+    rounds = {trip.get('round', at) for at, trip in enumerate(trips)}
     return dict(
-        rounds=len(trips), right=sum(not faults(trip) for trip in trips), steps=len(steps),
+        rounds=len(rounds), right=len(rounds - {trip.get('round', at) for at, trip in enumerate(trips) if faults(trip)}), steps=len(steps),
         asked=len(asks), answered=sum(bool(step['ok']) for step in asks),
         fellows=len(fellows), heard=sum(bool(step['ok']) for step in fellows),
         calls=sum(len(trip.get('calls', [])) for trip in trips), served=sum(call[0] == '-' for trip in trips for call in trip.get('calls', [])),

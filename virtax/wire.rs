@@ -3,17 +3,26 @@
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::os::fd::RawFd;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::FileExt;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::bus::lock;
 use super::talk::{PATIENCE, Said, Talks, weight};
+use super::virtio::tap::Queues;
 
-/// The taps of the machine's nets and its addresses there, noted as each is opened.
-static TAPS: Mutex<Vec<(String, [u8; 4])>> = Mutex::new(Vec::new());
+/// A net of the machine's: the queues of its tap, as long as the machine has it, and its address there.
+struct Net {
+    tap: String,
+    queues: Weak<Queues>,
+    address: [u8; 4],
+}
+
+/// The machine's nets, and how many it was ever given.
+static NETS: Mutex<Vec<Net>> = Mutex::new(Vec::new());
+static GIVEN: AtomicU64 = AtomicU64::new(0);
 
 /// Another patience, in nanoseconds, where one was asked for.
 static ASKED_PATIENCE: AtomicU64 = AtomicU64::new(0);
@@ -21,7 +30,8 @@ static ASKED_PATIENCE: AtomicU64 = AtomicU64::new(0);
 /// slow service and hangs up after the answer, such as a program that asks a language model: a TLS server says a few
 /// words of its own long before it answers.
 static WHOLE_CALLS: AtomicBool = AtomicBool::new(false);
-/// How long after a frame's arrival it counts as handed to the machine, even if the net's own numbers do not say so.
+/// How long after a frame's arrival it counts as handed to the machine even if it still waits: one whose driver is gone
+/// takes none.
 const HANDED_OVER: Duration = Duration::from_millis(100);
 /// How long an answer is waited for from now on, and whether a call lasts until somebody hangs up.
 pub fn patience(nanos: u64, whole: bool) {
@@ -37,19 +47,23 @@ pub fn asked_patience() -> (u64, bool) {
     )
 }
 
-/// The machine has a net at tap `name`, and there the address that its card's own number ends with.
-pub fn tap(name: &str, card: [u8; 6]) {
-    let mut taps = lock(&TAPS);
-    let address = [card[2], card[3], card[4], card[5]];
-    match taps.iter_mut().find(|(tap, _)| tap == name) {
-        Some((_, known)) => *known = address,
-        None => taps.push((name.to_owned(), address)),
-    }
+/// The machine is given a net, with these queues of a tap and there the address that its card's own number ends with.
+pub fn net(tap: &str, queues: &Arc<Queues>, card: [u8; 6]) {
+    let mut nets = lock(&NETS);
+    nets.retain(|net| net.tap != tap && net.queues.strong_count() > 0);
+    nets.push(Net {
+        tap: tap.to_owned(),
+        queues: Arc::downgrade(queues),
+        address: [card[2], card[3], card[4], card[5]],
+    });
+    GIVEN.fetch_add(1, Ordering::Release);
 }
 
 /// The machine's addresses.
 pub fn addresses() -> Vec<[u8; 4]> {
-    lock(&TAPS).iter().map(|(_, address)| *address).collect()
+    let nets = lock(&NETS);
+    let there = nets.iter().filter(|net| net.queues.strong_count() > 0);
+    there.map(|net| net.address).collect()
 }
 
 /// All that went between the machine and the others of its group.
@@ -61,35 +75,32 @@ pub struct Tally {
 
 /// One tap, listened to.
 struct Ear {
-    socket: RawFd,
-    /// How many frames the tap was given for the machine, and how many of them somebody had taken from it or it had
-    /// dropped when it was first looked at.
-    given: u64,
-    before: u64,
-    /// The net's own numbers of those that were taken and dropped.
-    taken: Vec<File>,
+    socket: OwnedFd,
+    queues: Weak<Queues>,
 }
 
 impl Ear {
-    /// How many frames were taken from the tap or dropped by it, ever.
-    fn taken(&self) -> Option<u64> {
-        self.taken.iter().try_fold(0, |sum, file| {
-            let mut text = [0u8; 24];
-            let length = file.read_at(&mut text, 0).ok()?;
-            let number: u64 = std::str::from_utf8(text.get(..length)?)
-                .ok()?
-                .trim()
-                .parse()
-                .ok()?;
-            Some(sum + number)
-        })
+    /// Whether the tap still holds a frame for the machine.
+    fn holds_any(&self) -> bool {
+        let Some(queues) = self.queues.upgrade() else {
+            return false;
+        };
+        let one = |queue: &File| libc::pollfd {
+            fd: queue.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let mut all: Vec<_> = queues.0.iter().map(one).collect();
+        // SAFETY: the array outlives the call, which writes only into it, and returns at once.
+        unsafe { libc::poll(all.as_mut_ptr(), all.len() as libc::nfds_t, 0) };
+        all.iter().any(|queue| queue.revents & libc::POLLIN != 0)
     }
 }
 
 /// Listens on a machine's taps.
 pub struct Wire {
-    /// How many of the taps noted so far are listened to, or could not be.
-    known: usize,
+    /// How many nets the machine had ever been given when it was looked last; nothing as long as nobody listens.
+    given: Option<u64>,
     ears: Vec<Ear>,
     talks: Talks,
     /// When all that was said until then was taken in.
@@ -107,7 +118,7 @@ impl Wire {
     /// Listens to nothing until it is told to [`Wire::join`].
     pub fn silent() -> Self {
         Self {
-            known: 0,
+            given: None,
             ears: Vec::new(),
             talks: Talks::default(),
             heard: Instant::now(),
@@ -118,17 +129,25 @@ impl Wire {
         }
     }
 
-    /// Listens to the nets the machine was given since.
+    /// Listens to every net that the machine has now, and from now on to those that it will be given.
     pub fn join(&mut self) {
-        let taps = lock(&TAPS);
-        if taps.len() > self.known {
-            let ears = taps[self.known..]
-                .iter()
-                .filter_map(|(tap, _)| ear(tap).ok());
-            self.ears.extend(ears);
-            self.known = taps.len();
-            self.carriers = carriers();
+        let given = GIVEN.load(Ordering::Acquire);
+        if self.given == Some(given) {
+            return;
         }
+        self.given = Some(given);
+        let nets = lock(&NETS);
+        self.ears.retain(|ear| ear.queues.strong_count() > 0);
+        for net in nets.iter().filter(|net| net.queues.strong_count() > 0) {
+            let known = self.ears.iter().any(|ear| ear.queues.ptr_eq(&net.queues));
+            if !known && let Ok(socket) = listen(&net.tap) {
+                self.ears.push(Ear {
+                    socket,
+                    queues: net.queues.clone(),
+                });
+            }
+        }
+        self.carriers = carriers();
     }
 
     /// The machine lives one time with those that have these addresses: what goes between them is counted, and is no
@@ -156,41 +175,35 @@ impl Wire {
 
     /// Where it is heard when something comes.
     pub fn sockets(&self) -> impl Iterator<Item = RawFd> + '_ {
-        self.ears.iter().map(|ear| ear.socket)
+        self.ears.iter().map(|ear| ear.socket.as_raw_fd())
     }
 
-    /// Whether the machine was handed all that came for it by the time that [`Wire::hear`] was called last. The frames
-    /// given to each tap are compared with those taken from it; and whoever took them has put them into the machine's
-    /// memory once it sleeps.
+    /// Whether the machine was handed all that came for it by the time that [`Wire::hear`] was called last: its taps hold
+    /// nothing any more, and whoever takes the frames from them has put them into the machine's memory once it sleeps.
     pub fn handed_over(&mut self) -> bool {
         let Some(came) = self.came else {
             return true;
         };
-        let taken = self.ears.iter_mut().all(|ear| {
-            let Some(taken) = ear.taken().map(|taken| taken.wrapping_sub(ear.before)) else {
-                return false;
-            };
-            // Frames from before anybody listened are taken without having been counted.
-            ear.before += taken.saturating_sub(ear.given);
-            taken >= ear.given
-        });
-        let done = taken && self.carriers.iter().all(sleeps);
+        let waits = self.ears.iter().any(Ear::holds_any);
+        let done = !waits && self.carriers.iter().all(sleeps);
         if done || came.elapsed() > HANDED_OVER {
             self.came = None;
         }
-        done || self.came.is_none()
+        self.came.is_none()
     }
 
     /// Takes in all that was said on the taps until now.
     pub fn hear(&mut self) {
+        if self.given.is_some() {
+            self.join();
+        }
         let (now, date) = (Instant::now(), SystemTime::now());
         let since = now - std::mem::replace(&mut self.heard, now);
-        for ear in &mut self.ears {
+        for ear in &self.ears {
             let mut frame = [0u8; 128];
-            while let Some(heard) = receive(ear.socket, &mut frame) {
+            while let Some(heard) = receive(ear.socket.as_raw_fd(), &mut frame) {
                 let ours = heard.ours;
                 if !ours {
-                    ear.given += 1;
                     self.came = Some(now);
                 }
                 let start = &frame[..heard.length.min(frame.len())];
@@ -262,15 +275,6 @@ fn receive(socket: RawFd, frame: &mut [u8]) -> Option<Heard> {
     }
 }
 
-impl Drop for Wire {
-    fn drop(&mut self) {
-        for ear in &self.ears {
-            // SAFETY: the socket was opened by `listen` and is closed once.
-            unsafe { libc::close(ear.socket) };
-        }
-    }
-}
-
 /// The threads of this process that carry frames between taps and the machine: vhost's, one for each pair of queues.
 fn carriers() -> Vec<File> {
     let Ok(threads) = std::fs::read_dir("/proc/self/task") else {
@@ -299,66 +303,41 @@ fn sleeps(thread: &File) -> bool {
     line.get(name + 2) == Some(&b'S')
 }
 
-fn ear(tap: &str) -> std::io::Result<Ear> {
-    let taken = ["tx_packets", "tx_dropped"]
-        .iter()
-        .map(|what| File::open(format!("/sys/class/net/{tap}/statistics/{what}")))
-        .collect::<Result<_, _>>()?;
-    let mut ear = Ear {
-        socket: listen(tap)?,
-        given: 0,
-        before: 0,
-        taken,
-    };
-    ear.before = ear.taken().unwrap_or(0);
-    Ok(ear)
-}
-
-fn listen(tap: &str) -> std::io::Result<RawFd> {
+/// Everything that passes a tap from now on, in both directions, each frame with its time.
+fn listen(tap: &str) -> std::io::Result<OwnedFd> {
     let index: i32 = std::fs::read_to_string(format!("/sys/class/net/{tap}/ifindex"))?
         .trim()
         .parse()
         .map_err(std::io::Error::other)?;
-    let every = (libc::ETH_P_ALL as u16).to_be();
-    // SAFETY: every pointer is to a local that outlives its call, with that local's size.
+    // SAFETY: every pointer is to a local that outlives its call, with that local's size, and the socket is owned at once.
     unsafe {
+        // Of no protocol until it is bound: else it would hear every other tap until then.
         let socket = libc::socket(
             libc::AF_PACKET,
             libc::SOCK_RAW | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC,
-            i32::from(every),
+            0,
         );
         if socket < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        let room: libc::c_int = 8 << 20;
-        libc::setsockopt(
-            socket,
-            libc::SOL_SOCKET,
-            libc::SO_RCVBUFFORCE,
-            (&raw const room).cast(),
-            4,
-        );
-        let times: libc::c_int = 1;
-        libc::setsockopt(
-            socket,
-            libc::SOL_SOCKET,
-            libc::SO_TIMESTAMPNS,
-            (&raw const times).cast(),
-            4,
-        );
+        let socket = OwnedFd::from_raw_fd(socket);
+        let (room, times): (libc::c_int, libc::c_int) = (8 << 20, 1);
+        for (what, value) in [(libc::SO_RCVBUFFORCE, &room), (libc::SO_TIMESTAMPNS, &times)] {
+            libc::setsockopt(
+                socket.as_raw_fd(),
+                libc::SOL_SOCKET,
+                what,
+                std::ptr::from_ref(value).cast(),
+                size_of::<libc::c_int>() as libc::socklen_t,
+            );
+        }
         let mut at: libc::sockaddr_ll = std::mem::zeroed();
         at.sll_family = libc::AF_PACKET as u16;
-        at.sll_protocol = every;
+        at.sll_protocol = (libc::ETH_P_ALL as u16).to_be();
         at.sll_ifindex = index;
-        if libc::bind(
-            socket,
-            (&raw const at).cast(),
-            size_of::<libc::sockaddr_ll>() as libc::socklen_t,
-        ) < 0
-        {
-            let error = std::io::Error::last_os_error();
-            libc::close(socket);
-            return Err(error);
+        let size = size_of::<libc::sockaddr_ll>() as libc::socklen_t;
+        if libc::bind(socket.as_raw_fd(), (&raw const at).cast(), size) < 0 {
+            return Err(std::io::Error::last_os_error());
         }
         Ok(socket)
     }
