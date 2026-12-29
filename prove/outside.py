@@ -1,19 +1,49 @@
 #!/usr/bin/env python3
-"""The world outside: answers each question after as many real seconds as the question says. Runs in a second
-machine, or on another server: a machine cannot reach the server that it runs on.  outside.py [PORT]"""
-import sys, time
+"""Answers questions after as many seconds as each question says. As the world outside, in a machine whose time nobody
+touches or on another server, those seconds are real. In a machine that shares its time with whoever asks, they are
+theirs.  outside.py [PORT]
+
+  GET /SECONDS/WORD               answers with the word after that long
+  GET /SECONDS/WORD/PARTS         answers with the word in so many parts, each a little later than the one before
+  GET /SECONDS/WORD/PARTS/BYTES   answers with the word again and again, so many bytes of it
+  GET /clock/WORD                 answers at once with what this machine's stopwatch says
+  a datagram SECONDS WORD         is answered with the word after that long, or never if SECONDS is negative
+
+outside.py --call HOST:PORT...    calls these again and again, as anybody may, and writes a line for each call: what was
+                                  wrong with it, and how long it took
+outside.py --chat HOST...         says something to each of these ten times a second, as machines do that belong together
+                                  and tell each other that they are still there
+"""
+import itertools, random, socket, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# How long after a part of an answer the next one comes, in seconds. Timechamber expects it within 0.12.
+BETWEEN = .06
+
+
+def long(word, length):
+    return (word * (length // len(word) + 1))[:length]
 
 
 class Outside(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
-            _, seconds, word = self.path.split('/')
-            time.sleep(min(float(seconds), 30))
+            _, seconds, word, *parts = self.path.split('/')
+            if seconds == 'clock':
+                word = repr(time.monotonic())
+            else:
+                time.sleep(float(seconds))
+            count = int(parts[0]) if parts else 1
+            if parts[1:]:
+                word = long(word, int(parts[1]))
             self.send_response(200)
             self.send_header('Content-Length', str(len(word)))
             self.end_headers()
-            self.wfile.write(word.encode())
+            for at in range(count):
+                if at:
+                    time.sleep(BETWEEN)
+                self.wfile.write(word[len(word) * at // count:len(word) * (at + 1) // count].encode())
+                self.wfile.flush()
         except (OSError, ValueError):
             self.close_connection = True
 
@@ -25,5 +55,51 @@ class Server(ThreadingHTTPServer):
     request_queue_size, daemon_threads = 256, True
 
 
-if __name__ == '__main__':
-    Server(('0.0.0.0', int(sys.argv[1]) if len(sys.argv) > 1 else 7100), Outside).serve_forever()
+def datagrams(port):
+    line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    line.bind(('0.0.0.0', port))
+
+    def answer(seconds, word, to):
+        time.sleep(seconds)
+        line.sendto(word, to)
+
+    while True:
+        try:
+            said, to = line.recvfrom(2000)
+            seconds, word = said.split()
+            if float(seconds) >= 0:
+                threading.Thread(target=answer, args=(float(seconds), word, to), daemon=True).start()
+        except (OSError, ValueError):
+            pass
+
+
+def call(whom):
+    for count, one in enumerate(itertools.cycle(whom)):
+        time.sleep(random.uniform(.3, 3))
+        began, wrong = time.monotonic(), '-'
+        try:
+            with urllib.request.urlopen(f'http://{one}/0/{count}x/1/200000', timeout=10) as answer:
+                if answer.read().decode() != long(f'{count}x', 200000):
+                    wrong = 'not-whole'
+        except Exception as error:
+            wrong = repr(error).replace(' ', '-')[:90]
+        print(wrong, f'{time.monotonic() - began:.3f}', flush=True)
+
+
+def chat(whom):
+    line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    while True:
+        for one in whom:
+            # To a port that nobody listens at: the answer to that is a word too.
+            line.sendto(b'still here', (one, 7999))
+        time.sleep(.1)
+
+
+if __name__ == '__main__' and sys.argv[1:2] == ['--call']:
+    call(sys.argv[2:])
+elif __name__ == '__main__' and sys.argv[1:2] == ['--chat']:
+    chat(sys.argv[2:])
+elif __name__ == '__main__':
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 7100
+    threading.Thread(target=datagrams, args=(port,), daemon=True).start()
+    Server(('0.0.0.0', port), Outside).serve_forever()

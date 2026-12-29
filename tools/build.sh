@@ -1,38 +1,68 @@
 #!/bin/bash
-# Builds virtax's machine monitor with Timechamber in it.  tools/build.sh [FOR_THE_SOURCE] [FOR_THE_RESULT] [test]
-# VIRTAX=0.1.23 in front of it takes another release than the one in virtax/VERSION, if there is a patch for it.
-# Needs git, curl, gcc, make, rustup's cargo, and the headers of the running kernel. Fetches virtax and Zig by itself.
+# Builds virtax with Timechamber in it.  tools/build.sh [monitor|all] [FOR_THE_RESULT] [test]
+# "monitor" builds virtax's machine monitor alone, which is enough for timechamber.py: a minute or two. "all", which is
+# what you get if you say nothing, builds the worker, the control plane and vx as well, for `vx machine skip`.
+# Needs git, curl, gcc, make, rustup's cargo, and the headers of the running kernel. Fetches virtax, Zig and, for the
+# worker, Go and bpf-linker by itself, in the versions and by the checksums that virtax's own ./setup names.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-version=${VIRTAX:-$(cat "$here/virtax/VERSION")}
+version=$(cat "$here/virtax/VERSION")
 patch=$here/virtax/$version.patch
-[ -e "$patch" ] || { echo "there is no patch for virtax $version" >&2; exit 1; }
-source=${1:-$here/build/virtax-$version}
+what=${1:-all}
 result=${2:-$here/build}
-zig=0.17.1
-zig_sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
-
-mkdir -p "$result" "$(dirname "$source")"
+mkdir -p "$result"
 result=$(cd "$result" && pwd)
+source=$result/virtax-$version
+kit=$result/kit
+
 if [ ! -d "$source/.git" ]; then
     git -c advice.detachedHead=false clone -q --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax "$source"
 fi
 cd "$source"
 [ "$(git describe --tags)" = "v$version" ] || { echo "$source is not virtax $version" >&2; exit 1; }
+# Only files that differ are touched, so that only they are built again.
 if ! git apply --reverse --check "$patch" 2>/dev/null; then
+    git stash -q --include-untracked 2>/dev/null || true
     git apply "$patch"
 fi
 
+pin() { sed -n "s/^ *$1=//p" setup | head -1; }
+fetch() { # NAME SUM URL...: a file, once, if it is what it should be
+    [ -e "$kit/$1" ] && return
+    mkdir -p "$kit"
+    local name=$1 sum=$2 url
+    shift 2
+    for url in "$@"; do
+        if curl -fsSL --retry 5 -o "$kit/$name.new" "$url" && echo "$sum  $kit/$name.new" | sha256sum --check --quiet; then
+            mv "$kit/$name.new" "$kit/$name"
+            return
+        fi
+    done
+    echo "$name cannot be fetched" >&2
+    exit 1
+}
+
+zig=$(pin zig_version)
 if [ "$(zig version 2>/dev/null || true)" != "$zig" ]; then
-    if [ ! -x "$result/zig/zig" ]; then
-        curl -fsSL --retry 5 -o "$result/zig.tar.xz" "https://ziglang.org/download/$zig/zig-x86_64-linux-$zig.tar.xz" ||
-            curl -fsSL --retry 5 -o "$result/zig.tar.xz" "https://pkg.hexops.org/zig/zig-x86_64-linux-$zig.tar.xz"
-        echo "$zig_sum  $result/zig.tar.xz" | sha256sum --check --quiet
-        mkdir -p "$result/zig"
-        tar -xJf "$result/zig.tar.xz" -C "$result/zig" --strip-components=1
-        rm "$result/zig.tar.xz"
-    fi
-    PATH=$result/zig:$PATH
+    archive=zig-x86_64-linux-$zig.tar.xz
+    fetch zig.tar.xz "$(pin zig_sha256)" "https://ziglang.org/download/$zig/$archive" "https://pkg.hexops.org/zig/$archive"
+    [ -x "$kit/zig/zig" ] || { mkdir -p "$kit/zig"; tar -xJf "$kit/zig.tar.xz" -C "$kit/zig" --strip-components=1; }
+    PATH=$kit/zig:$PATH
+fi
+packages=(--package virtax-vmm)
+programs=(virtax-vmm)
+if [ "$what" = all ]; then
+    go=$(pin go_version)
+    linker=$(pin bpf_linker_version)
+    fetch go.tar.gz "$(pin go_sha256)" "https://go.dev/dl/go$go.linux-amd64.tar.gz"
+    [ -x "$kit/go/bin/go" ] || tar -xzf "$kit/go.tar.gz" -C "$kit"
+    fetch bpf-linker.tar.zst "$(pin bpf_linker_sha256)" "https://github.com/aya-rs/bpf-linker/releases/download/v$linker/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
+    [ -x "$kit/bin/bpf-linker" ] || { mkdir -p "$kit/bin"; zstd -dcq "$kit/bpf-linker.tar.zst" | tar -xf - -C "$kit/bin"; }
+    PATH=$kit/bin:$kit/go/bin:$PATH
+    rustup toolchain install "$(sed -n 's/^channel *= *"\(.*\)"/\1/p' worker/ebpf/rust-toolchain.toml)" --profile minimal --component rust-src > /dev/null 2>&1
+    (cd worker/images && GOTOOLCHAIN=local go mod download)
+    packages+=(--package virtax-worker --package virtax-control --package virtax-cli)
+    programs+=(virtax-worker virtax-control vx)
 fi
 
 # virtax's own release build optimises the whole program at once. That takes much longer and changes nothing here, as
@@ -40,9 +70,15 @@ fi
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 VIRTAX_RELEASE=$version
 export CARGO_TARGET_DIR=$result/target
 if [ "${3:-}" = test ]; then
-    cargo test --release --locked --package virtax-vmm --lib -- leap wire
+    cargo test --release --locked --package virtax-vmm --lib -- vm::leap vm::talk vm::group vm::clocks vm::virtio::vsock
+    if [ "$what" = all ]; then
+        cargo test --release --locked --package virtax-worker -- skip
+        cargo test --release --locked --package virtax-cli -- skip
+    fi
 fi
-cargo build --release --locked --package virtax-vmm
-install -m 755 "$result/target/release/virtax-vmm" "$result/virtax-vmm"
-echo "$version" > "$result/virtax-vmm.release"
-echo "$result/virtax-vmm is virtax $version's monitor with Timechamber"
+cargo build --release --locked "${packages[@]}"
+for program in "${programs[@]}"; do
+    install -m 755 "$result/target/release/$program" "$result/$program"
+done
+echo "$version" > "$result/VERSION"
+echo "in $result, for virtax $version: ${programs[*]}"

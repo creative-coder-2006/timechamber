@@ -18,11 +18,18 @@ mkdir -p ~/.ssh && chmod 700 ~/.ssh
 [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
 touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
 grep -qF "$(cat ~/.ssh/id_ed25519.pub)" ~/.ssh/authorized_keys || cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
-sudo systemctl start ssh
 route=$(ip -4 route get 1.1.1.1)
 at=$(grep -oP 'src \K\S+' <<< "$route")
 card=$(grep -oP 'dev \K\S+' <<< "$route")
-ssh-keyscan -H "$at" >> ~/.ssh/known_hosts 2> /dev/null
+# Some hosts, boxd's among them, bring an ssh of their own and lock the usual one away. Then one that takes keys only, and
+# listens on this server's own address only, does. systemd starts it, so that whoever comes in sees the same mounts as the
+# server's services do.
+sudo systemctl start ssh 2> /dev/null || systemctl is-active --quiet ssh-for-virtax || {
+    sudo mkdir -p /run/sshd
+    sudo systemd-run --quiet --collect --unit=ssh-for-virtax /usr/sbin/sshd -D -o "ListenAddress=$at" \
+        -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no
+}
+for _ in $(seq 20); do ssh-keyscan -H "$at" >> ~/.ssh/known_hosts 2> /dev/null && break; sleep 0.5; done
 ssh -o BatchMode=yes "$USER@$at" sudo -n true || { echo "this server cannot be reached from itself with ssh and sudo" >&2; exit 1; }
 
 cat > "$lab/cluster.toml" <<TOML

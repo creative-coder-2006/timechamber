@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package virtax.machine;
+
+// Time control: machines that live without their waits. Whenever all of the machines of one call only wait, they are
+// taken straight to the next timer of any of them. They share one time for as long as the call lasts. Once it ends,
+// however it ends, each goes on by itself in ordinary time.
+
+message SkipRequest {
+  oneof request {
+    // The first message.
+    SkipStart start = 1;
+    // Each later one. One that comes while the machines live a span ends that span.
+    SkipOrder order = 2;
+  }
+}
+
+message SkipStart {
+  // The machines, which run on one worker.
+  repeated string machines = 1;
+  // How long an answer from outside is waited for before a question counts as one that gets none, in nanoseconds; 8
+  // seconds if not given.
+  optional uint64 patience = 2;
+  // Whether a connection counts as one question until somebody hangs up, for machines that call something slow, such as
+  // a language model.
+  bool whole_calls = 3;
+}
+
+message SkipOrder {
+  oneof order {
+    // Live so many nanoseconds of their time without the waits, and stand still then.
+    uint64 live = 1;
+    // Live so many nanoseconds with the waits, and stand still then.
+    uint64 wait = 2;
+    // Stand still, their clocks stopped.
+    StandStill stand_still = 3;
+    // Go on in ordinary time.
+    GoOn go_on = 4;
+  }
+}
+
+message StandStill {}
+
+message GoOn {}
+
+// What came of an order. Every order is answered in turn, those that take none of the machines' time with nothing. While
+// the machines live a span, about once a second how far they are, and in the last answer to it all of it.
+message SkipAnswer {
+  // How long the machines lived, by their own clocks, and how long that took here, in nanoseconds.
+  uint64 lived = 1;
+  uint64 took = 2;
+  // How often they were taken to the next timer.
+  uint64 leaps = 3;
+  // For how long only an answer from outside kept them, in nanoseconds.
+  uint64 waited = 4;
+  // Whether the order is done.
+  bool done = 5;
+}

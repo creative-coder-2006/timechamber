@@ -1,7 +1,7 @@
 name: prove
 on:
   push:
-    branches: [main]
+    branches: [main, next]
   workflow_dispatch:
     inputs:
       rounds:
@@ -25,66 +25,136 @@ jobs:
       - name: And so do its pictures
         run: python3 docs/pictures/draw.py --check
       - run: for script in tools/*.sh; do bash -n "$script"; done
-      - name: The files in virtax/ are those of the patches
+      - name: The files in virtax/ are those of the patch
         run: tools/same.sh
 
-  # The monitor with Timechamber, and its own tests.
-  build:
+  # The rules, each changed in every small way there is. Their tests have to notice every time.
+  rules:
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     strategy:
+      fail-fast: false
       matrix:
-        virtax: ["0.1.26", "0.1.23"]
-    env:
-      VIRTAX: ${{ matrix.virtax }}
+        rule: [leap, talk, pings, group]
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 prove/alter.py --rule ${{ matrix.rule }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Every way that larger groups can go
+        if: matrix.rule == 'group'
+        run: |
+          rustc --edition 2024 -O --test virtax/group.rs -o walk
+          ./walk --ignored --nocapture | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # virtax with Timechamber in it.
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache@v5
         with:
           path: |
             build/target
-            build/zig
+            build/kit
             ~/.cargo/registry
-          key: monitor-${{ matrix.virtax }}-${{ hashFiles('virtax/**', 'tools/build.sh') }}
-          restore-keys: monitor-${{ matrix.virtax }}-
-      - run: tools/build.sh "" "" test
+          key: programs-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
+          restore-keys: programs-
+      - run: tools/build.sh all "" test
       - uses: actions/upload-artifact@v6
-        with: {name: "virtax-vmm-${{ matrix.virtax }}", path: "build/virtax-vmm*", retention-days: 30}
+        with: {name: programs, path: "build/v*\nbuild/VERSION\n!build/virtax-0*", retention-days: 30}
 
-  # Real virtax machines on a fresh server each: random rounds with their waits skipped, and the same with the rule for the
-  # network switched off, which has to be noticed.
+  # Real machines on a fresh server each: random rounds with every wait skipped.
   rounds:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind:
+          - {name: one processor, with: --processors 1, seed: 1}
+          - {name: two processors, with: --processors 2, seed: 2}
+          - {name: four processors, with: --processors 4, seed: 4}
+          - {name: far from the world, with: --processors 2 --far 150, seed: 5}
+          - {name: three machines with one time, with: --machines 3 --processors 1, seed: 6}
+          - {name: two machines on a slow net, with: --machines 2 --processors 2 --slow-net 5, seed: 7}
+        server: [1, 2]
+    name: rounds, ${{ matrix.kind.name }} (${{ matrix.server }})
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/server
+        with: {netem: "true"}
+      - run: |
+          . ~/virtax/env
+          prove/prove.py --rounds ${{ inputs.rounds || '25' }} ${{ matrix.kind.with }} --seed ${{ matrix.kind.seed }}${{ matrix.server }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with: {name: "rounds-${{ matrix.kind.seed }}-${{ matrix.server }}", path: kept, retention-days: 30, if-no-files-found: ignore}
+      - &why
+        if: failure()
+        run: |
+          free -h; df -h /; uptime
+          sudo journalctl --no-pager -n 150 -u virtax-worker -u virtax-storage -u virtax-control || true
+          sudo tail -n 20 /run/virtax/vmm/*.log || true
+          sudo dmesg | tail -40
+
+  # All that virtax does with a machine, while its waits are skipped.
+  safe:
     needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        virtax: ["0.1.26", "0.1.23"]
-        processors: [1, 2, 4]
-        server: [1, 2]
-    env:
-      VIRTAX: ${{ matrix.virtax }}
+        processors: [1, 2]
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
-        with: {name: "virtax-vmm-${{ matrix.virtax }}", path: build}
-      - run: lscpu | grep -E 'Model name|^CPU\(s\)'; uname -r; ls -l /dev/kvm; df -h / | tail -1
-      - run: tools/virtax.sh
-      - run: chmod +x build/virtax-vmm && sudo tools/install.sh
-      - name: Random rounds, with every wait skipped
-        run: |
+      - uses: ./.github/actions/server
+      - run: |
           . ~/virtax/env
-          prove/prove.py --rounds ${{ inputs.rounds || '25' }} --processors ${{ matrix.processors }} --seed ${{ matrix.server }}0${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: The same with the network rule switched off, which has to be noticed
-        run: |
+          prove/safe.py --rounds 5 --processors ${{ matrix.processors }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - *why
+
+  # PostgreSQL, an etcd cluster, cron and Redis, and a machine that lives for a month.
+  real:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [database --rounds 100, cluster --hours 1, calendar --days 1, year --days 30]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/server
+      - run: |
           . ~/virtax/env
-          prove/prove.py --deaf --rounds 4 --processors ${{ matrix.processors }} --seed ${{ matrix.server }}9${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: always()
-        uses: actions/upload-artifact@v6
-        with: {name: "rounds-${{ matrix.virtax }}-${{ matrix.processors }}-${{ matrix.server }}", path: kept, retention-days: 30, if-no-files-found: ignore}
-      - if: failure()
-        run: |
-          free -h; df -h /
-          sudo journalctl --no-pager -n 120 -u virtax-worker -u virtax-storage -u virtax-control || true
-          sudo dmesg | tail -40
+          prove/real.py ${{ matrix.what }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - *why
+
+  # A monitor with one fault in it at a time, and real machines living with each: the tests have to notice.
+  faults:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            build/target
+            build/kit
+            ~/.cargo/registry
+          key: programs-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
+          restore-keys: programs-
+      - uses: ./.github/actions/server
+        with: {netem: "true"}
+      - run: |
+          . ~/virtax/env
+          tools/build.sh monitor > /dev/null
+          prove/faults.py prove build ${{ matrix.part }}/6 | tee -a "$GITHUB_STEP_SUMMARY"
+      - *why

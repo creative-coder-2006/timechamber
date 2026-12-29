@@ -1,0 +1,21 @@
+name: A server with virtax and Timechamber
+description: Installs virtax on this runner, and in the place of four of its programs those that the build job made.
+inputs:
+  netem:
+    description: Whether slow and far nets are needed.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v7
+      with: {name: programs, path: build}
+    - shell: bash
+      run: |
+        lscpu | grep -E 'Model name|^CPU\(s\)'; uname -r; ls -l /dev/kvm; df -h / | tail -1
+        chmod +x build/v*
+        tools/virtax.sh
+        sudo tools/install.sh
+    - if: inputs.netem == 'true'
+      shell: bash
+      run: |
+        sudo modprobe sch_netem || { sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" > /dev/null; sudo modprobe sch_netem; }

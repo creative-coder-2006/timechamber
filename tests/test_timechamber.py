@@ -27,10 +27,10 @@ class Monitor(threading.Thread):
                 for line in lines:
                     word, *more = line.split()
                     self.orders.append(line.strip())
-                    if word in ('live', 'real', 'deaf'):
+                    if word in ('live', 'real'):
                         self.lived += int(more[0])
                         said = f'ok {more[0]} 1000000 7 0'
-                    elif word in ('here', 'hold', 'free', 'patience'):
+                    elif word in ('here', 'hold', 'free', 'patience', 'with'):
                         said = 'ok'
                     else:
                         said = 'failed no such order'
@@ -69,6 +69,16 @@ class Command(unittest.TestCase):
     def test_patience(self):
         self.chamber.patience(110, whole_calls=True)
         self.assertEqual(self.monitor.orders[-1], 'patience 110000000000 whole')
+
+    def test_several_share_the_time_of_the_first(self):
+        with mock.patch.object(timechamber, 'BY_DISK', self.folder.name):
+            others = [machine(f'mch_{disk}', disk=disk) for disk in ('dsk_a', 'dsk_b')]
+            for other in others:
+                Monitor(os.path.join(self.folder.name, timechamber.disks(other).pop())).start()
+            self.chamber.share([])
+            self.assertEqual(self.monitor.orders, [])
+            self.chamber.share(others)
+        self.assertEqual(self.monitor.orders, [f'with {self.folder.name}/dsk_a {self.folder.name}/dsk_b'])
 
     def test_a_machine_is_found_by_its_disk(self):
         with mock.patch.object(timechamber, 'BY_DISK', self.folder.name):

@@ -41,6 +41,39 @@ class Judge(unittest.TestCase):
         self.assertIn('nobody looked', self.wrong(lambda t: t['clocks'].update(looks=0))[0])
         self.assertIn('the date says', self.wrong(lambda t: t['steps'][0].update(date=9.0))[0])
 
+    def test_an_answer_from_far_away_may_take_longer(self):
+        far = lambda t: t['steps'][1].update(took=5.2, date=5.2)
+        self.assertIn('came after', self.wrong(far)[0])
+        self.assertEqual(self.wrong(lambda t: (far(t), t.update(far=.15))), [])
+
+    def test_an_answer_that_came_while_the_machine_stood_still(self):
+        early = lambda t: t['steps'][1].update(took=1.4, date=1.4)
+        self.assertIn('came after', self.wrong(early)[0])
+        self.assertEqual(self.wrong(lambda t: (early(t), t.update(held=.7))), [])
+
+    def test_time_that_does_not_add_up(self):
+        for change, what in ((dict(drift=[0., .5]), 'more than the machine was let live'), (dict(drift=[-.5, 0.]), 'more than the machine was let live'),
+                             (dict(over=.1), 'longer than it was given'), (dict(pace=1.), 'only waited'), (dict(talking=1.), 'only talked'),
+                             (dict(files=(.03, .8)), 'in ordinary time')):
+            self.assertIn(what, self.wrong(lambda t: t.update(change))[0])
+        self.assertEqual(self.wrong(lambda t: t.update(drift=[.001, -.001], over=.001, pace=500., talking=20., files=(.03, .05))), [])
+
+    def test_whoever_called_from_outside_and_was_not_served(self):
+        self.assertEqual(self.wrong(lambda t: t.update(calls=[['-', '0.8']])), [])
+        self.assertIn('called from outside', self.wrong(lambda t: t.update(calls=[['-', '0.8'], ['TimeoutError()', '10.0']]))[0])
+
+    def test_clocks_of_two_machines(self):
+        looks = lambda *ahead: dict(compared=[dict(whom='10.0.0.2', before=at, theirs=at + .0001 + by, after=at + .0002) for at, by in enumerate(ahead)])
+        self.assertEqual(self.wrong(lambda t: t.update(looks(3, 3, 3.0001))), [])
+        self.assertIn('drifted apart', self.wrong(lambda t: t.update(looks(3, 3, 3.001)))[0])
+
+    def test_what_shows_only_in_many_trips(self):
+        late = copy.deepcopy(RIGHT)
+        late['steps'][0].update(took=10.02, date=10.02)
+        self.assertEqual(judge.faults(late), [])
+        self.assertEqual(judge.together([RIGHT, RIGHT, late]), [])
+        self.assertIn('naps were late', judge.together([RIGHT, late, late])[0])
+
     def test_the_totals(self):
         bad = copy.deepcopy(RIGHT)
         bad['steps'][1].update(ok=None, error='timed out', took=4.0, date=4.0)

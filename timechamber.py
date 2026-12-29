@@ -12,7 +12,7 @@ something slow and hang up after the answer, such as an AI at the other end of a
 As soon as this program ends, however it ends, the machine goes on by itself in ordinary time. Only root may control time,
 so it starts itself again with sudo.
 """
-import argparse, json, os, re, socket, subprocess, sys, time
+import argparse, json, os, re, socket, stat, subprocess, sys, time
 
 # Where each monitor makes its time control findable, by the names of its machine's disks.
 BY_DISK = '/run/virtax/vmm/time'
@@ -62,6 +62,11 @@ class Chamber:
         somebody hangs up."""
         self.ask(f'patience {round(seconds * 1e9)}' + (' whole' if whole_calls else ''))
 
+    def share(self, others):
+        """From now on these machines share this one's time, as named() gives them: whatever is done to it is done to all."""
+        if others:
+            self.ask('with ' + ' '.join(control(other) for other in others))
+
     def live(self, seconds, how='live'):
         """Lets the machine live that long and holds it again. Gives back what it lived, how long that took here, how
         often it was taken to its next timer, and for how long it only waited for an answer from outside."""
@@ -93,24 +98,31 @@ def named(name):
     raise Refused(f'{len(running)} machines named {name} run' if running else f'{name} does not run' if machines else f'there is no machine {name}')
 
 
-def find(machine, patience=.5):
-    """The time control of a machine, as named() gives it. Serves one caller at a time."""
+def control(machine):
+    """Where the time control of a machine listens, as named() gives it."""
     for disk in sorted(disks(machine)):
+        at = os.path.join(BY_DISK, disk)
         try:
-            chamber = Chamber(os.path.join(BY_DISK, disk))
+            if stat.S_ISSOCK(os.stat(at).st_mode):
+                return os.path.realpath(at)
         except PermissionError:
             raise Refused('controlling the time of machines needs sudo') from None
         except OSError:
             continue
-        chamber.socket.settimeout(patience)
-        try:
-            chamber.ask('here')
-        except TimeoutError:
-            chamber.close()
-            raise Refused(f'somebody else controls the time of {machine["id"]} right now') from None
-        chamber.socket.settimeout(None)
-        return chamber
     raise Refused(f'{machine["id"]} has no time control here. Does it run on this server, and was it started after Timechamber was installed?')
+
+
+def find(machine, patience=.5):
+    """The time control of a machine, as named() gives it. Serves one caller at a time."""
+    chamber = Chamber(control(machine))
+    chamber.socket.settimeout(patience)
+    try:
+        chamber.ask('here')
+    except TimeoutError:
+        chamber.close()
+        raise Refused(f'somebody else controls the time of {machine["id"]} right now') from None
+    chamber.socket.settimeout(None)
+    return chamber
 
 
 def span(text):

@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Real programs, unchanged, whose waits are skipped with `vx machine skip`, and what must be true of them afterwards.
+
+  prove/real.py database [--rounds 100]   A shop takes orders for days and writes them into PostgreSQL in another machine. The
+                                          database's machine is cut off at a random moment, again and again, while time is
+                                          skipped. No order that was confirmed may ever be missing.
+  prove/real.py cluster [--hours 1]       Three machines are an etcd cluster, whose leader is voted out if it is not heard for
+                                          two and a half seconds. It must stay the leader for all of their time.
+  prove/real.py calendar [--days 7]       A cron job for every minute, and keys in a Redis on another machine that run out on
+                                          their day. Every minute has to come once, and no key may go early or late.
+  prove/real.py year [--days 365]         A machine lives for a year: with a diary that cron writes into every hour, a web
+                                          server with a database, and one connection to it that is never closed. After every
+                                          month virtax does something else with it. No hour and no answer may be missing, the
+                                          date has to be right, and nothing may have grown.
+"""
+import argparse, itertools, json, pathlib, random, subprocess, sys, time
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+import prove
+from prove import inside, vx
+
+FROM = 'public.ecr.aws/docker/library/'
+
+
+def image(name, what):
+    disk = json.loads(vx('disk', 'from-image', what, '--name', name, '--json'))['id']
+    vx('disk', 'wait', disk)
+    return disk
+
+
+def machine(name, disk, net, *more, memory='1G', cpus='1'):
+    return json.loads(vx('machine', 'create', disk, '--name', name, '--cpus', cpus, '--memory', memory, '--net', f'eth0={net}', *more[:more.index('--')] if '--' in more else more, '--wait', '--json', *more[more.index('--'):] if '--' in more else ()))
+
+
+def address(made):
+    return next(device['address'] for device in made['shape']['devices'] if device['kind'] == 'net')
+
+
+class Skipping:
+    """`vx machine skip` for these machines, until it is ended or ends by itself."""
+
+    def __init__(self, *machines, span=None):
+        self.asked = subprocess.Popen(['vx', 'machine', 'skip', *machines, *(['--for', span] if span else []), '--json'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def end(self, patience=600):
+        """What it says in the end: how long they lived, or why it ended."""
+        try:
+            said, problem = self.asked.communicate(timeout=patience)
+        except subprocess.TimeoutExpired:
+            self.asked.kill()
+            raise prove.Broken('vx machine skip does not end') from None
+        return json.loads(said) if self.asked.returncode == 0 else problem.strip()
+
+
+def lived(answer):
+    return int(answer['lived']) / 1e9, int(answer['took']) / 1e9
+
+
+SHOP = r'''
+n=0
+while true; do
+    n=$((n + 1))
+    if psql -h {db} -U postgres -qAt -v ON_ERROR_STOP=1 -c "insert into orders values ($n, now())" 2> /dev/null; then echo $n >> /confirmed; fi
+    sleep $(awk -v s=$n 'BEGIN {{ srand(s); print rand() * 40 }}')
+done
+'''
+
+
+def database(given, network, keep):
+    disk = image('real-postgres', f'{FROM}postgres:17-alpine')
+    keep(disk=disk)
+    second = json.loads(vx('disk', 'copy', disk, '--name', 'real-shop', '--json'))['id']
+    vx('disk', 'wait', second)
+    db = keep(machine('real-db', disk, network, '--env', 'POSTGRES_HOST_AUTH_METHOD=trust', cpus='2'))
+    shop = keep(machine('real-shop', second, network, '--command', 'sleep', '--', '1000000000'))
+    ask = lambda query: inside(shop['id'], f'psql -h {address(db)} -U postgres -qAtc "{query}"')
+
+    def answers():
+        for _ in range(200):
+            try:
+                return ask('select 1')
+            except prove.Broken:
+                time.sleep(.1)
+        raise prove.Broken('the database does not come back')
+
+    answers()
+    ask('create table orders (id bigint primary key, at timestamptz)')
+    inside(shop['id'], f"cat > /shop.sh <<'X'\n{SHOP.format(db=address(db))}\nX\nnohup sh /shop.sh > /dev/null 2>&1 &")
+    dice, cuts, told, began = random.Random(given.seed), 0, 0, time.monotonic()
+    # By the shop's clock: a machine that is started anew has the server's date again.
+    born = int(inside(shop['id'], 'date +%s'))
+    for number in range(given.rounds):
+        skipping = Skipping(db['id'], shop['id'])
+        time.sleep(dice.uniform(.2, 2.5))
+        # As if somebody pulled the plug.
+        vx('machine', 'stop', db['id'], '--force')
+        said = skipping.end(10)
+        told += isinstance(said, str)
+        vx('machine', 'wait', db['id'], 'stopped')
+        vx('machine', 'start', db['id'])
+        vx('machine', 'wait', db['id'], 'running')
+        answers()
+        cuts += 1
+        missing = inside(shop['id'], f"sort -n /confirmed > /tmp/a; psql -h {address(db)} -U postgres -qAtc 'select id from orders order by id' > /tmp/b; grep -vxFf /tmp/b /tmp/a | head -5 | tr '\\n' ' '")
+        if missing.strip():
+            return False, f'after cut {cuts} these confirmed orders are missing: {missing}'
+    confirmed = int(inside(shop['id'], 'wc -l < /confirmed'))
+    hours = (int(inside(shop['id'], 'date +%s')) - born) / 3600
+    right = told == cuts and confirmed > given.rounds
+    return right, f'{cuts} times cut off in the middle, {confirmed} orders confirmed in {hours:.1f} hours of the shop, none missing; whoever skipped was told {told} times; {time.monotonic() - began:.0f} s here'
+
+
+def cluster(given, network, keep):
+    base = keep(disk=image('real-etcd', given.etcd))
+    disks = []
+    for at in range(3):
+        disk = json.loads(vx('disk', 'copy', base, '--name', f'real-etcd-{at}', '--json'))['id']
+        vx('disk', 'wait', disk)
+        disks.append(disk)
+    hosts = [f'{given.addresses}.{120 + at}' for at in range(3)]
+    everybody = ','.join(f'n{at}=http://{host}:2380' for at, host in enumerate(hosts))
+    made = []
+    for at, host in enumerate(hosts):
+        made.append(keep(machine(f'real-etcd-{at}', disks[at], f'{network}:{host}', '--command', '/usr/local/bin/etcd', '--',
+                                 '--name', f'n{at}', '--data-dir', '/data', '--heartbeat-interval', '500', '--election-timeout', '2500', '--listen-peer-urls', 'http://0.0.0.0:2380', '--listen-client-urls', 'http://0.0.0.0:2379',
+                                 '--advertise-client-urls', f'http://{host}:2379', '--initial-advertise-peer-urls', f'http://{host}:2380', '--initial-cluster', everybody)))
+    ids = [one['id'] for one in made]
+    ctl = lambda at, *words: vx('machine', 'exec', ids[at], '--', '/usr/local/bin/etcdctl', *words)
+
+    def state():
+        """Who leads, and how many elections there were."""
+        for _ in range(100):
+            try:
+                said = [json.loads(ctl(at, 'endpoint', 'status', '-w', 'json'))[0]['Status'] for at in range(3)]
+                if len({one['leader'] for one in said}) == 1 and said[0]['leader']:
+                    return said[0]['leader'], max(int(one['raftTerm']) for one in said)
+            except (prove.Broken, ValueError, KeyError):
+                pass
+            time.sleep(.2)
+        raise prove.Broken('the cluster has no leader')
+
+    before = state()
+    ctl(0, 'put', 'before', 'x')
+    answer = Skipping(*ids, span=f'{given.hours}h').end()
+    if isinstance(answer, str):
+        return False, answer
+    after = state()
+    ctl(1, 'put', 'after', 'x')
+    whole = ctl(2, 'get', 'before', '--print-value-only').strip() == 'x' == ctl(0, 'get', 'after', '--print-value-only').strip()
+    # One of them by itself: it always waits for the others, who live in ordinary time, and so does it.
+    alone = Skipping(ids[0], span='10s').end()
+    span, took = lived(answer)
+    right = before == after and whole and not isinstance(alone, str)
+    return right, (f'{span / 3600:.0f} hours with one time in {took:.0f} s, {span / took:.0f} times as fast: {after[1] - before[1]} elections, the leader {"is still the same" if before[0] == after[0] else "changed"}, '
+                   f'{"everything written is there" if whole else "something is missing"}; one of them by itself: {lived(alone)[0] / lived(alone)[1]:.1f} times as fast')
+
+
+KEYS = r'''
+import random, socket, time
+line = socket.create_connection(('{redis}', 6379))
+def ask(*words):
+    line.sendall(b'*%d\r\n' % len(words) + b''.join(b'$%d\r\n%s\r\n' % (len(w), w) for w in (str(w).encode() for w in words)))
+    return line.recv(100)
+dice, now = random.Random(1), time.time()
+due = sorted(now + dice.uniform(60, {span}) for _ in range({keys}))
+for at, when in enumerate(due):
+    ask('SET', f'key{{at}}', 'x'); ask('PEXPIREAT', f'key{{at}}', int(when * 1000))
+early = late = 0
+for at, when in enumerate(due):
+    time.sleep(max(0, when - .5 - time.time()))
+    early += ask('EXISTS', f'key{{at}}') != b':1\r\n'
+    time.sleep(max(0, when + .5 - time.time()))
+    late += ask('EXISTS', f'key{{at}}') != b':0\r\n'
+print(early, late, len(due))
+'''
+
+
+def calendar(given, network, keep):
+    disk = keep(disk=image('real-calendar', f'{FROM}python:3.12-alpine'))
+    made = keep(machine('real-calendar', disk, network, '--', 'sleep', '1000000000'))['id']
+    redis = keep(machine('real-redis', keep(disk=image('real-redis', f'{FROM}redis:7-alpine')), network, '--', 'redis-server', '--save', '', '--protected-mode', 'no'))
+    inside(made, '(echo "* * * * * date +%s >> /minutes" | crontab -; SHELL=/bin/sh crond) > /dev/null 2>&1 < /dev/null')
+    code = KEYS.replace('{{', '{').replace('}}', '}').replace('{redis}', address(redis)).replace('{span}', str(given.days * 86400 - 120)).replace('{keys}', '300')
+    inside(made, f"cat > /keys.py <<'X'\n{code}\nX\nnohup sh -c 'python3 /keys.py > /keys 2>&1' > /dev/null 2>&1 &")
+    answer = Skipping(made, redis['id'], span=f'{given.days}d').end(3000)
+    if isinstance(answer, str):
+        return False, answer
+    time.sleep(1)
+    early, late, keys = (int(word) for word in inside(made, 'cat /keys').split())
+    minutes = [int(word) for word in inside(made, 'cat /minutes').split()]
+    wrong = sum(not 59 <= b - a <= 61 for a, b in zip(minutes, minutes[1:]))
+    span, took = lived(answer)
+    right = not early and not late and not wrong and abs(len(minutes) - given.days * 1440) <= 2
+    return right, f'{span / 86400:.0f} days in {took:.0f} s: cron ran {len(minutes)} times in {given.days * 1440} minutes, {wrong} times not a minute after the time before; of {keys} keys {early} went early and {late} late'
+
+
+SERVICE = r'''
+import http.client, json, os, sqlite3, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+base = sqlite3.connect('/base.db', check_same_thread=False, isolation_level=None)
+base.execute('create table if not exists asked (id integer primary key, at real)')
+class Answers(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def do_GET(self):
+        base.execute('insert into asked values (?, ?)', (int(self.path[1:]), time.time()))
+        said = str(base.execute('select count(*) from asked').fetchone()[0]).encode()
+        self.send_response(200); self.send_header('Content-Length', str(len(said))); self.end_headers(); self.wfile.write(said)
+    def log_message(self, *_): pass
+server = ThreadingHTTPServer(('127.0.0.1', 8000), Answers)
+threading.Thread(target=server.serve_forever, kwargs=dict(poll_interval=3600), daemon=True).start()
+line = http.client.HTTPConnection('127.0.0.1', 8000); line.connect(); mine = line.sock.getsockname()
+noted = dict(asked=0, wrong=0, back=0, apart=0, connections=1)
+last, gap = time.monotonic(), time.time() - time.monotonic()
+while True:
+    time.sleep(600 - time.time() % 600)
+    now = time.monotonic(); noted['back'] += now < last; last = now
+    noted['apart'] = max(noted['apart'], round(abs(time.time() - time.monotonic() - gap), 3))
+    noted['asked'] += 1
+    line.request('GET', f'/{noted["asked"]}'); said = line.getresponse().read()
+    noted['wrong'] += said != str(noted['asked']).encode()
+    if line.sock is None or line.sock.getsockname() != mine: noted['connections'] += 1; line.connect(); mine = line.sock.getsockname()
+    with open('/noted.new', 'w') as f: json.dump(noted, f)
+    os.rename('/noted.new', '/noted')
+'''
+
+
+def year(given, network, keep):
+    disk = keep(disk=image('real-year', f'{FROM}python:3.12-alpine'))
+    made = keep(machine('real-year', disk, network, '--most-cpus', '4', '--', 'sleep', '1000000000'))
+    at, began = made['id'], time.monotonic()
+    inside(at, '(echo "0 * * * * date +%s >> /diary" | crontab -; SHELL=/bin/sh crond) > /dev/null 2>&1 < /dev/null')
+    inside(at, f"cat > /service.py <<'X'\n{SERVICE}\nX\nnohup python3 /service.py > /service.log 2>&1 &")
+    size = lambda: int(inside(at, "awk '/VmRSS/ {print $2}' /proc/1/status"))
+    born, here = int(inside(at, 'date +%s')), time.time()
+    first, lived, took, points = None, 0., 0., []
+
+    def pause():
+        vx('machine', 'pause', at)
+        vx('machine', 'resume', at)
+
+    def hibernate():
+        vx('machine', 'hibernate', at)
+        vx('machine', 'wake', at)
+
+    def capture():
+        points.append(json.loads(vx('machine', 'capture', at, '--json'))['id'])
+        vx('point', 'wait', points[-1])
+        vx('point', 'remove', points[-1])
+
+    def resize():
+        vx('machine', 'resize', at, '--cpus', '3')
+        vx('machine', 'resize', at, '--cpus', '1')
+
+    left, month = given.days, 0
+    for what in itertools.cycle((pause, hibernate, capture, resize)):
+        days = min(30, left)
+        answer = Skipping(at, span=f'{days}d').end(20000)
+        if isinstance(answer, str):
+            return False, f'month {month + 1}: {answer}'
+        left, month, lived, took = left - days, month + 1, lived + int(answer['lived']) / 1e9, took + int(answer['took']) / 1e9
+        noted = json.loads(inside(at, 'cat /noted'))
+        first = first or size()
+        print(f'{lived / 86400:.0f} days in {took / 60:.0f} minutes: {inside(at, "date")}; {noted}; init has {size()} KB; next: {what.__name__}', flush=True)
+        if not left:
+            break
+        what()
+        for _ in range(100):
+            try:
+                inside(at, 'true')
+                break
+            except prove.Broken:
+                time.sleep(.2)
+    # The date is ahead of here by what was skipped, whatever was done with the machine in between.
+    now, there = int(inside(at, 'date +%s')), time.time()
+    off = now - there - (lived - took) - (born - here)
+    diary = [int(word) for word in inside(at, 'cat /diary').split()]
+    hours = sum(b - a == 3600 for a, b in zip(diary, diary[1:]))
+    grown = size() - first
+    whole = inside(at, "python3 -c \"import sqlite3; b = sqlite3.connect('/base.db'); print(b.execute('pragma integrity_check').fetchone()[0], b.execute('select count(*) from asked').fetchone()[0])\"").split()
+    right = (abs(len(diary) - lived / 3600) <= 2 and hours >= len(diary) - 1 - 2 * month and abs(off) < 3 and not noted['wrong'] and not noted['back']
+             and noted['connections'] == 1 and whole == ['ok', str(noted['asked'])] and abs(noted['asked'] - lived / 600) <= 2 and grown < 4096)
+    return right, (f'{lived / 86400:.0f} days in {(time.monotonic() - began) / 3600:.1f} hours: {len(diary)} hours in the diary, {hours} of them a full one after the one before; {noted["asked"]} questions, '
+                   f'{noted["wrong"]} answered wrong, all over {noted["connections"]} connection; the date is off by {off:.1f} s; the machine\'s init has grown by {grown} KB')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('what', choices=('database', 'cluster', 'calendar', 'year'))
+    parser.add_argument('--rounds', type=int, default=100)
+    parser.add_argument('--hours', type=int, default=1)
+    parser.add_argument('--days', type=int)
+    parser.add_argument('--seed', type=int, default=1)
+    parser.add_argument('--etcd', default='quay.io/coreos/etcd:v3.5.17')
+    parser.add_argument('--addresses', default='10.64.0', help='how the addresses of the network begin')
+    parser.add_argument('--network', help='a virtax network to use, instead of a new one')
+    given = parser.parse_args()
+    given.days = given.days or (365 if given.what == 'year' else 7)
+    network = given.network or json.loads(vx('network', 'create', '--name', f'real-{given.what}', '--json'))['id']
+    machines, disks = [], []
+
+    def keep(made=None, disk=None):
+        (machines if made else disks).append(made['id'] if made else disk)
+        return made or disk
+
+    try:
+        right, said = dict(database=database, cluster=cluster, calendar=calendar, year=year)[given.what](given, network, keep)
+    except (prove.Broken, ValueError) as error:
+        right, said = False, str(error)
+    finally:
+        for one in machines:
+            prove.remove(one)
+        for one in disks:
+            subprocess.run(['vx', 'disk', 'remove', one], capture_output=True)
+        if given.network is None:
+            subprocess.run(['vx', 'network', 'remove', network], capture_output=True)
+    print(f'{given.what}: {"right" if right else "WRONG"}: {said}', flush=True)
+    return int(not right)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

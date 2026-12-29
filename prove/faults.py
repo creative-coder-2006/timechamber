@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Plants one fault at a time into the monitor, has real machines live with it, and says whether the tests notice.
+
+  prove/faults.py prove BUILD [PART/OF]                  each fault in turn, or every so many: builds it and has machines
+                                                         live with it. BUILD is build/, as tools/build.sh leaves it
+  prove/faults.py build SOURCE TARGET FOLDER [NAME...]   only builds a monitor with each fault: FOLDER/NAME
+  prove/faults.py list                                   the faults, and which test has to notice each
+  prove/faults.py plan                                   the same, for a program to read
+
+virtax's source is put back as it was after each build. The monitor that people get has none of this in it: each fault is a
+line of the source that is changed for one build. A line that is no longer there ends this with an error, so that the list
+cannot fall behind the source.
+"""
+import dataclasses, os, pathlib, subprocess, sys, time
+
+HERE = pathlib.Path(__file__).resolve().parent
+VM = 'worker/vmm/src/vm/'
+
+
+@dataclasses.dataclass
+class Fault:
+    name: str
+    words: str          # what goes wrong, for people
+    file: str
+    old: str
+    new: str
+    test: str           # which test has to notice it: what it is called with
+    noticed: bool = True
+
+
+ONE, FAR, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', 'safe'
+TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 5'
+
+FAULTS = [
+    Fault('one-counter-stays', "one processor's counter is not moved with the others", 'clocks.rs',
+          'one.shift(fds[id], step.load(Ordering::Acquire))', 'one.shift(fds[id], if id == 1 { 0 } else { step.load(Ordering::Acquire) })', ONE),
+    Fault('kvm-clock-stays', "KVM's own clock is not moved", 'clocks.rs',
+          'self.clock(Some(clock + nanos(now.saturating_sub(counter), self.khz)))?;', 'let _ = (now, clock, counter);', ONE),
+    Fault('kvm-clock-overshoots', "KVM's own clock is moved a hundredth too far", 'clocks.rs',
+          'self.clock(Some(clock + nanos(now.saturating_sub(counter), self.khz)))?;', 'self.clock(Some(clock + nanos(now.saturating_sub(counter) / 100 * 101, self.khz)))?;', ONE),
+    Fault('timers-not-set-again', 'timers go off when they would have without the leap', 'clocks.rs',
+          'set_msr(fd, TSC_DEADLINE, self.armed)?;', 'let _ = set_msr;', ONE),
+    Fault('first-timer-passed', 'the machine is taken to its last timer instead of its first', 'leap.rs',
+          '            .min()\n', '            .max()\n', ONE),
+    Fault('interrupts-ignored', 'an interrupt on its way to a sleeping processor is not looked at', 'clocks.rs',
+          'asleep: !(requested && takes_interrupts),', 'asleep: requested || !requested || takes_interrupts,', ONE),
+    Fault('work-is-rest', 'a processor that works is taken for one that sleeps', 'clocks.rs',
+          '        _ => return Ok(Sleep::default()),\n', '        _ => {\n            return Ok(Sleep {\n                asleep: true,\n                hidden: false,\n            });\n        }\n', ONE),
+    Fault('disk-ignored', 'a disk that still works for the machine is not waited for', 'virtio/mod.rs',
+          'any |= !room && laid != back;', 'any |= !room && laid != back && self.label.kind != saved::Kind::Block;', ONE),
+    Fault('helper-forgotten', "virtax's helper processor is not moved with the machine's own", 'clocks.rs',
+          'if let Some(helper) = self.helper {', 'if let Some(helper) = self.helper.filter(|_| false) {', ONE, noticed=False),
+    Fault('held-time-counts', "time goes on for a machine whose time stands still", 'chamber.rs',
+          'self.leader.moves(time.wrapping_sub(now).cast_signed());', 'let _ = (time, now);', ONE),
+    Fault('held-time-counts-back', 'time that stood still is taken off twice', 'chamber.rs',
+          'self.leader.moves(time.wrapping_sub(now).cast_signed());', 'self.leader.moves(time.wrapping_sub(now).cast_signed() * 2 - self.leader.moved());', ONE),
+    Fault('end-ignored', 'the machine lives longer than it was given', 'group.rs',
+          'let first = timers.fold(end, u64::min);', 'let first = timers.fold(end.max(u64::MAX), u64::min);', ONE),
+    Fault('network-ignored', 'nobody listens to what the machine waits for from outside', 'wire.rs',
+          'self.talks.waits(Instant::now(), patience, whole)', 'self.talks.waits(Instant::now(), patience, whole) && false', ONE),
+    Fault('datagrams-ignored', 'only connections are listened to, not datagrams', 'talk.rs',
+          'TCP | UDP => {', 'TCP => {', ONE),
+    Fault('pings-ignored', 'a ping is no question', 'talk.rs',
+          'ICMP => (kind == IPV4', 'ICMP => (kind == IPV6', FAR),
+    Fault('distance-ignored', 'the next part of an answer is expected as soon from far away as from near by', 'talk.rs',
+          'let part = MORE + 2 * self.way.unwrap_or_default();', 'let part = MORE;', FAR),
+    Fault('hanging-up-ends-it', 'whoever hangs up its own end is taken to wait for nothing', 'talk.rs',
+          'self.over = self.we.ended && self.asked.is_none() && (hangs_up || !self.they.under_way());', 'self.over = self.we.ended || (hangs_up && self.asked.is_none());', FAR),
+    Fault('callers-forgotten', 'what the machine sends to a caller is not followed until it has come', 'talk.rs',
+          '&& (self.we.under_way() || self.they.under_way()', '&& (self.they.under_way()', FAR),
+    Fault('init-forgotten', 'a machine that asks whether its caller is still there is not given the time for the answer', 'virtio/vsock/connections.rs',
+          '|| self.pings.open(Instant::now()))', '|| (self.pings.open(Instant::now()) && false))', SAFE),
+    Fault('second-part-ignored', 'an answer counts as whole when its first part has come', 'talk.rs',
+          'const MORE: Duration = Duration::from_millis(120);', 'const MORE: Duration = Duration::from_millis(0);', ONE),
+    Fault('caller-not-missed', 'nobody notices that whoever controls the time is gone', 'chamber.rs',
+          'if called(from) {', 'if called(from) && false {', ONE),
+    Fault('left-standing', 'a machine that virtax paused in the middle of a skip is not let go afterwards', 'chamber.rs',
+          '        self.clocks.leave();\n', '', SAFE),
+    Fault('long-spans-run-over', 'numbers are too small for spans of hours', 'leap.rs',
+          'u64::try_from(u128::from(cycles) * 1_000_000 / u128::from(khz.max(1))).unwrap_or(u64::MAX)', 'cycles.wrapping_mul(1_000_000) / khz.max(1)', '--machines 1 --processors 2 --long'),
+    Fault('date-falls-back', "virtax's own pause sets the date back to the server's", 'comeback.rs',
+          '.saturating_add_signed(super::clocks::ahead())', '.saturating_add_signed(0)', SAFE),
+    Fault('date-not-saved', 'a saved machine forgets how far ahead its date is', 'arch/x86_64/legacy.rs',
+          '    pub fn setting(&self) -> i64 {\n        ahead()\n', '    pub fn setting(&self) -> i64 {\n        0\n', SAFE),
+    Fault('one-machine-stays', 'one machine of a group is not moved with the others', 'chamber.rs',
+          'if step != 0 {', 'if step != 0 && !self.lines.is_empty() {', TWO),
+    Fault('others-timers-ignored', "only the first machine's timers are looked at", 'group.rs',
+          'let timers = self.how.iter().flatten().filter_map(|how| how.until);', 'let timers = self.how.iter().take(1).flatten().filter_map(|how| how.until);', TWO),
+    Fault('frames-under-way-ignored', 'time is skipped while something is under way between two machines', 'group.rs',
+          '(self.quiet() && sent.wrapping_sub(got) != self.lost).then_some((sent, got))', '(self.quiet() && sent.wrapping_sub(got) != self.lost && false).then_some((sent, got))', SLOW),
+    Fault('hand-over-ignored', 'a frame that came is not waited for until the machine has it', 'wire.rs',
+          '        let Some(came) = self.came else {\n            return true;\n        };\n', '        let Some(came) = self.came.filter(|_| false) else {\n            return true;\n        };\n', TWO, noticed=False),
+    Fault('answers-lie-unseen', "a device's answer that the machine has not noticed is not waited for", 'chamber.rs',
+          'owes || (!self.unseen.0.is_empty() && self.unseen.1.elapsed() < UNCARED)', 'owes', ONE, noticed=False),
+]
+
+
+def planted(source, fault):
+    """The file with the fault in it, and what it was."""
+    path = pathlib.Path(source, VM, fault.file)
+    was = path.read_text()
+    if was.count(fault.old) != 1:
+        sys.exit(f'{fault.name}: {fault.file} has the line {was.count(fault.old)} times')
+    path.write_text(was.replace(fault.old, fault.new))
+    return path, was
+
+
+def build(source, target, folder, names, quiet=False):
+    pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
+    environment = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_PROFILE_RELEASE_LTO='off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS='16')
+    for fault in FAULTS:
+        if names and fault.name not in names:
+            continue
+        path, was = planted(source, fault)
+        try:
+            done = subprocess.run(['cargo', 'build', '--release', '--locked', '--package', 'virtax-vmm'], cwd=source, env=environment, capture_output=True, text=True)
+            if done.returncode:
+                sys.exit(f'{fault.name} does not build: {done.stderr[-1500:]}')
+            subprocess.run(['install', '-m', '755', f'{target}/release/virtax-vmm', f'{folder}/{fault.name}'], check=True)
+            if not quiet:
+                print(f'{fault.name}: {fault.words}', flush=True)
+        finally:
+            path.write_text(was)
+
+
+def prove(folder, part):
+    """Has machines live with each fault. Gives how many were not noticed though they had to be."""
+    folder, (number, of), missed = pathlib.Path(folder).resolve(), map(int, part.split('/')), 0
+    version = (folder / 'VERSION').read_text().strip()
+    os.environ.update(PATH=f'{folder}/kit/zig:{os.environ["PATH"]}', VIRTAX_RELEASE=version)
+    for fault in FAULTS[number::of]:
+        if not fault.noticed:
+            print(f'not tried    {fault.name}: {fault.words}: no machine can tell', flush=True)
+            continue
+        build(folder / f'virtax-{version}', folder / 'target', folder / 'faulty', [fault.name], quiet=True)
+        with_it = ['--fault', str(folder / 'faulty' / fault.name)]
+        test = [HERE / 'safe.py', *with_it] if fault.test == SAFE else [HERE / 'prove.py', '--rounds', '8', '--seed', '500', *with_it, *fault.test.split()]
+        since = time.monotonic()
+        ran = subprocess.run([str(word) for word in test], capture_output=True, text=True)
+        noticed = ran.returncode == 0
+        missed += not noticed
+        said = (ran.stdout + ran.stderr).strip().splitlines() or ['nothing']
+        print(f'{"noticed" if noticed else "NOT NOTICED":12} {fault.name}: {fault.words}: {said[0][:260]} ({time.monotonic() - since:.0f} s)', flush=True)
+    return missed
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['prove'] and len(sys.argv) in (3, 4):
+        sys.exit(prove(sys.argv[2], sys.argv[3] if sys.argv[3:] else '0/1') > 0)
+    elif sys.argv[1:2] == ['build'] and len(sys.argv) > 4:
+        build(*sys.argv[2:5], sys.argv[5:])
+    elif sys.argv[1:] == ['plan']:
+        for fault in FAULTS:
+            print(fault.name, fault.test)
+    elif sys.argv[1:] == ['list']:
+        for fault in FAULTS:
+            print(f'{fault.name:26} {fault.words}  [{fault.test}]' + ('' if fault.noticed else '  (only the walk notices this)'))
+    else:
+        sys.exit(__doc__)
