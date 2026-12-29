@@ -78,7 +78,7 @@ def banner(theme):
         at += share
     p.say(142, 116, 'Timechamber', 76, weight=800, more=' letter-spacing="-2.5"')
     p.say(146, 162, 'Skip the waiting, not the work.', 31, 'dim')
-    for k, words in enumerate(('One real task, second by second', 'The same live AI makes the text on a Linux', 'desktop larger. Both times it passed.')):
+    for k, words in enumerate(('One real task, second by second', 'The same live AI copies a picture from GIMP', 'into a Writer document. Both times it passed.')):
         p.say(1240, 84 + 31 * k, words, 22, 'dim' if k else 'ink', 400 if k else 600, 'end')
     left, scale, high, tops = 226, 900 / a, 50, {'normal speed': 214, 'Timechamber': 326}
     lasts, whole = a / 12, a / 12 + 4.3
@@ -94,7 +94,7 @@ def banner(theme):
             p.add(f'<g {group}><g clip-path="url(#{speed[0]})">')
             for r in track:
                 begin, end = float(r['start']) * scale, float(r['end']) * scale
-                p.box(left + begin, top, max(end - begin - 2, 1.2), high, 'url(#w)' if r['what'] == 'wait' else r['what'])
+                p.box(left + begin, top, end - begin - min(2, (end - begin) / 4), high, 'url(#w)' if r['what'] == 'wait' else r['what'])
             p.add('</g></g>')
         for r in pauses[0] if speed == 'normal speed' else ():
             begin, end = float(r['start']), float(r['end'])

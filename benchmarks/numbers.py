@@ -68,6 +68,12 @@ def money():
     yield '| **An AI\'s tokens** | the same | the same | nothing: it thinks as much as before |'
 
 
+def film():
+    """The filmed task, whose every second is in one-task.csv."""
+    a, b = (max(float(row['end']) for row in read('one-task.csv') if row['speed'] == speed) for speed in ('normal speed', 'Timechamber'))
+    yield f'**{a:.0f} s at normal speed, {b:.0f} s with Timechamber.**'
+
+
 def proof():
     rows = read('rounds.csv')
     of = lambda rows, column: sum(int(row[column]) for row in rows)
@@ -82,7 +88,7 @@ def proof():
 
 if __name__ == '__main__':
     readme, wrong = (HERE.parent / 'README.md').read_text(encoding='utf-8'), []
-    for table in (results, savings, money, proof):
+    for table in (film, results, savings, money, proof):
         said = '\n'.join(table())
         if '--check' not in sys.argv:
             print(said, end='\n\n')

@@ -1,7 +1,7 @@
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/banner-dark.svg">
-<img src="docs/pictures/banner-light.svg" width="100%" alt="Timechamber: skip the waiting, not the work. One real task of a live AI, second by second: 129 s at normal speed, 58 s with Timechamber. Its waiting fell from 82 s to 6 s, while the computer worked and the AI thought about as long as before.">
+<img src="docs/pictures/banner-light.svg" width="100%" alt="Timechamber: skip the waiting, not the work. One real task of a live AI, second by second: 194 s at normal speed, 68 s with Timechamber. The waiting fell from 113 s to 12 s, while the computer worked about as long as before.">
 </picture>
 </p>
 
@@ -33,11 +33,15 @@ internet. Its programs need no change, and they still see every second go by.
 
 ## See it run
 
-<img src="docs/pictures/task.webp" width="100%" alt="Two screen recordings side by side. With Timechamber the task is passed after 58 s, when the AI at normal speed has not clicked yet. That one passes after 129 s.">
+<img src="docs/pictures/task.webp" width="100%" alt="Two screen recordings side by side. After 68 s with Timechamber the AI has opened a picture in GIMP, copied it, pasted it into a Writer document and saved that. Normal speed is still in its first pause then, and is done after 194 s.">
 
-A real recording, eight times as fast. A live AI is told: *"My glasses are broken, and I'm having trouble seeing small things
-clearly. Could you help me enlarge the text on my screen?"* With Timechamber it is done before the one at normal speed makes its
-first click.
+A real recording, eight times as fast. A live AI is told: *"I've stored my .xcf file on the Desktop. Can you assist me in copying
+the image and pasting it into a LibreOffice Writer document? Save the document as 'image.docx' on the Desktop, please."* It opens
+the picture in GIMP, copies it, pastes it into Writer and saves the document, in 16 steps at both speeds.
+**194 s at normal speed, 68 s with Timechamber.**
+
+This is more than usual, and about 19 s of it are luck: the AI's answers came sooner the second time. In the benchmark this task went
+from 186 s to 81 s, 2.3x, and the average over all tasks is 1.7x ([all takes](docs/benchmarks.md#the-film)).
 
 On the command line, an hour looks like this:
 

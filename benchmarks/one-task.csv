@@ -1,42 +1,103 @@
 speed,start,end,own_clock_at_the_end,what,note
-normal speed,0,14.48,5.38,work,the computer starts and the task is set up
-normal speed,14.48,74.48,65.38,wait,the benchmark's pause of 60 s
-normal speed,74.48,75.83,66.72,work,a picture of the screen
-normal speed,75.83,78.28,69.17,think,thought 1
-normal speed,78.28,82.17,73.06,work,"click, and the screen"
-normal speed,82.17,83.45,74.34,think,thought 2
-normal speed,83.45,87.32,78.21,work,"click, and the screen"
-normal speed,87.32,88.51,79.40,think,thought 3
-normal speed,88.51,90.51,81.40,wait,the AI waits 2 s
-normal speed,90.51,91.47,82.36,work,a picture of the screen
-normal speed,91.47,93.82,84.71,think,thought 4
-normal speed,93.82,97.07,87.96,work,"scroll, and the screen"
-normal speed,97.07,98.14,89.03,think,thought 5
-normal speed,98.14,101.7,92.59,work,"click, and the screen"
-normal speed,101.7,102.83,93.72,think,thought 6
-normal speed,102.83,106.25,97.14,work,"click, and the screen"
-normal speed,106.25,107.85,98.74,think,thought 7
-normal speed,107.85,108.28,99.17,work,the AI is done
-normal speed,108.28,128.28,119.17,wait,the benchmark's pause of 20 s
-normal speed,128.28,128.52,119.41,work,the benchmark checks the result
-Timechamber,0,15.09,6.31,work,the computer starts and the task is set up
-Timechamber,15.09,19.32,66.33,wait,the benchmark's pause of 60 s
-Timechamber,19.32,21.0,68.31,work,a picture of the screen
-Timechamber,21.0,23.03,70.34,think,thought 1
-Timechamber,23.03,25.75,74.22,work,"click, and the screen"
-Timechamber,25.75,26.86,75.34,think,thought 2
-Timechamber,26.86,33.9,82.05,work,"write, and the screen"
-Timechamber,33.9,35.03,83.18,think,thought 3
-Timechamber,35.03,40.82,88.57,work,"click, and the screen"
-Timechamber,40.82,42.4,90.15,think,thought 4
-Timechamber,42.4,44.07,93.24,work,"click, and the screen"
-Timechamber,44.07,45.78,94.95,think,thought 5
-Timechamber,45.78,47.23,97.71,work,"scroll, and the screen"
-Timechamber,47.23,48.38,98.86,think,thought 6
-Timechamber,48.38,50.04,101.74,work,"click, and the screen"
-Timechamber,50.04,52.42,104.12,think,thought 7
-Timechamber,52.42,54.21,106.89,work,"click, and the screen"
-Timechamber,54.21,56.16,108.84,think,thought 8
-Timechamber,56.16,56.59,109.41,work,the AI is done
-Timechamber,56.59,57.98,129.43,wait,the benchmark's pause of 20 s
-Timechamber,57.98,58.17,130.05,work,the benchmark checks the result
+normal speed,0.0,11.78,2.93,work,the computer starts and the task is set up
+normal speed,11.78,71.78,62.93,wait,the benchmark's pause of 60 s
+normal speed,71.78,81.54,72.69,work,a picture of the screen
+normal speed,81.54,85.26,76.41,think,thought 1
+normal speed,85.26,87.97,79.12,work,"shell, and the screen"
+normal speed,87.97,89.99,81.14,think,thought 2
+normal speed,89.99,90.75,81.89,work,"double click, and the screen"
+normal speed,90.75,92.75,83.89,wait,the pause of 2 s after it
+normal speed,92.75,94.7,85.84,work,a picture of the screen
+normal speed,94.7,95.45,86.60,think,thought 3
+normal speed,95.45,98.45,89.60,wait,the AI waits 3 s
+normal speed,98.45,100.55,91.69,work,a picture of the screen
+normal speed,100.55,101.5,92.65,think,thought 4
+normal speed,101.5,102.38,93.52,work,"click, and the screen"
+normal speed,102.38,104.38,95.52,wait,the pause of 2 s after it
+normal speed,104.38,105.75,96.89,work,a picture of the screen
+normal speed,105.75,106.67,97.81,think,thought 5
+normal speed,106.67,111.67,102.81,wait,the AI waits 5 s
+normal speed,111.67,113.86,105.01,work,a picture of the screen
+normal speed,113.86,121.01,112.16,think,thought 6
+normal speed,121.01,121.62,112.77,work,"click, and the screen"
+normal speed,121.62,123.62,114.77,wait,the pause of 2 s after it
+normal speed,123.62,124.5,115.65,work,a picture of the screen
+normal speed,124.5,128.6,119.74,think,thought 7
+normal speed,128.6,129.08,120.23,work,"click, and the screen"
+normal speed,129.08,131.08,122.23,wait,the pause of 2 s after it
+normal speed,131.08,131.95,123.10,work,a picture of the screen
+normal speed,131.95,137.25,128.39,think,thought 8
+normal speed,137.25,137.71,128.86,work,"click, and the screen"
+normal speed,137.71,139.71,130.86,wait,the pause of 2 s after it
+normal speed,139.71,140.59,131.73,work,a picture of the screen
+normal speed,140.59,141.95,133.10,think,thought 9
+normal speed,141.95,144.95,136.10,wait,the AI waits 3 s
+normal speed,144.95,146.08,137.23,work,a picture of the screen
+normal speed,146.08,147.37,138.52,think,thought 10
+normal speed,147.37,148.02,139.17,work,"click, and the screen"
+normal speed,148.02,150.02,141.17,wait,the pause of 2 s after it
+normal speed,150.02,150.62,141.76,work,a picture of the screen
+normal speed,150.62,151.55,142.70,think,thought 11
+normal speed,151.55,152.03,143.18,work,"hotkey, and the screen"
+normal speed,152.03,154.03,145.18,wait,the pause of 2 s after it
+normal speed,154.03,154.48,145.63,work,a picture of the screen
+normal speed,154.48,155.33,146.48,think,thought 12
+normal speed,155.33,155.76,146.91,work,"hotkey, and the screen"
+normal speed,155.76,157.76,148.91,wait,the pause of 2 s after it
+normal speed,157.76,158.02,149.17,work,a picture of the screen
+normal speed,158.02,159.18,150.32,think,thought 13
+normal speed,159.18,159.67,150.82,work,"click, and the screen"
+normal speed,159.67,161.67,152.82,wait,the pause of 2 s after it
+normal speed,161.67,161.94,153.09,work,a picture of the screen
+normal speed,161.94,163.0,154.15,think,thought 14
+normal speed,163.0,163.78,154.92,work,"write, and the screen"
+normal speed,163.78,165.78,156.92,wait,the pause of 2 s after it
+normal speed,165.78,166.09,157.23,work,a picture of the screen
+normal speed,166.09,166.88,158.03,think,thought 15
+normal speed,166.88,167.18,158.32,work,"click, and the screen"
+normal speed,167.18,169.18,160.32,wait,the pause of 2 s after it
+normal speed,169.18,169.57,160.72,work,a picture of the screen
+normal speed,169.57,170.67,161.82,think,thought 16
+normal speed,170.67,170.88,162.03,work,the AI is done
+normal speed,170.88,190.88,182.03,wait,the benchmark's pause of 20 s
+normal speed,190.88,193.68,184.82,work,the benchmark checks the result
+Timechamber,0.0,11.03,3.26,work,the computer starts and the task is set up
+Timechamber,11.03,13.5,63.28,wait,the benchmark's pause of 60 s
+Timechamber,13.5,14.64,64.50,work,a picture of the screen
+Timechamber,14.64,15.34,65.20,think,thought 1
+Timechamber,15.34,16.47,66.10,work,"shell, and the screen"
+Timechamber,16.47,17.73,67.37,think,thought 2
+Timechamber,17.73,21.44,70.72,work,"double click, and the screen"
+Timechamber,21.44,22.14,71.42,think,thought 3
+Timechamber,22.14,25.16,74.42,wait,the AI waits 3 s
+Timechamber,25.16,26.36,75.20,work,a picture of the screen
+Timechamber,26.36,27.27,76.12,think,thought 4
+Timechamber,27.27,28.78,77.23,work,"shell, and the screen"
+Timechamber,28.78,29.7,78.15,think,thought 5
+Timechamber,29.7,33.35,83.15,wait,the AI waits 5 s
+Timechamber,33.35,33.85,83.53,work,a picture of the screen
+Timechamber,33.85,34.79,84.47,think,thought 6
+Timechamber,34.79,35.82,87.24,work,"hotkey, and the screen"
+Timechamber,35.82,36.54,87.96,think,thought 7
+Timechamber,36.54,37.48,90.61,work,"hotkey, and the screen"
+Timechamber,37.48,38.47,91.59,think,thought 8
+Timechamber,38.47,41.3,94.14,work,"click, and the screen"
+Timechamber,41.3,42.34,95.18,think,thought 9
+Timechamber,42.34,45.35,97.95,work,"click, and the screen"
+Timechamber,45.35,46.04,98.64,think,thought 10
+Timechamber,46.04,48.13,103.64,wait,the AI waits 5 s
+Timechamber,48.13,48.42,103.76,work,a picture of the screen
+Timechamber,48.42,49.18,104.52,think,thought 11
+Timechamber,49.18,50.68,107.08,work,"hotkey, and the screen"
+Timechamber,50.68,51.59,108.00,think,thought 12
+Timechamber,51.59,54.26,110.54,work,"hotkey, and the screen"
+Timechamber,54.26,55.29,111.57,think,thought 13
+Timechamber,55.29,58.03,114.15,work,"click, and the screen"
+Timechamber,58.03,59.14,115.26,think,thought 14
+Timechamber,59.14,61.32,117.98,work,"write, and the screen"
+Timechamber,61.32,62.31,118.97,think,thought 15
+Timechamber,62.31,64.12,121.59,work,"click, and the screen"
+Timechamber,64.12,65.31,122.78,think,thought 16
+Timechamber,65.31,65.45,122.99,work,the AI is done
+Timechamber,65.45,66.61,143.01,wait,the benchmark's pause of 20 s
+Timechamber,66.61,67.87,145.87,work,the benchmark checks the result

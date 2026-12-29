@@ -35,8 +35,28 @@ desktop, with its own set-up, waits and checkers. Each was done once at each spe
 - A server does not get through more of these tasks. We ran 5 computers side by side on a server with Timechamber and 11 at
   normal speed. What gets shorter is the single task.
 
-The film in the README shows one of these tasks in a run of its own, on the same day. What happened in it, to the hundredth
-of a second, is in [`one-task.csv`](../benchmarks/one-task.csv).
+### The film
+
+The film in the README shows one of these tasks, in runs of its own on 29 December. The AI opens a picture in GIMP, copies it,
+pastes it into a Writer document and saves that.
+
+| | Normal speed | Timechamber |
+|---|---|---|
+| In the big run | 186 s, 19 steps | 81 s, 15 steps |
+| Take a | 271 s, 33 steps | 73 s, 17 steps |
+| **Take b, which is shown** | **194 s, 16 steps** | **68 s, 16 steps** |
+
+- **Why take b:** the AI took as many steps at both speeds. Take a looks better, but there it needed twice as many at normal
+  speed, and that is luck.
+- **About 19 s of take b are luck too.** The AI thought for 33 s in all at normal speed and for 15 s with Timechamber, because
+  its answers came sooner.
+- Every take passed the benchmark's own check. The servers were warm. At normal speed two computers ran side by side, and with
+  Timechamber one after the other.
+- **Two earlier rounds were thrown away.** The servers had just been woken up, and several computers started at about the same
+  time, so a start took up to 79 s. There this task took 188 and 195 s at normal speed, and 84 to 157 s with Timechamber. It passed every time.
+
+What happened in take b, to the hundredth of a second, is in [`one-task.csv`](../benchmarks/one-task.csv). The benchmark's pauses
+after each click count as waiting there. With Timechamber they cannot be told apart from the click, and count as work.
 
 ## SentinelBench
 
