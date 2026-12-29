@@ -64,10 +64,10 @@ impl Sealed {
                     *self = Self::Tls(Tls::new(piece, web));
                 }
             }
-            [first, ..] if !connection && web && first & QUIC != 0 => {
-                if !matches!(self, Self::Quic(_)) {
-                    *self = Self::Quic(Quic::default());
-                }
+            [first, ..]
+                if !connection && web && first & QUIC != 0 && !matches!(self, Self::Quic(_)) =>
+            {
+                *self = Self::Quic(Quic::default());
             }
             _ => {}
         }

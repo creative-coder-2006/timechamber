@@ -495,7 +495,7 @@ impl Asked {
 
 /// Why a machine cannot be held any more: virtax has its own hands on it.
 pub fn taken() -> std::io::Error {
-    std::io::Error::other("the machine was paused, saved or stopped")
+    std::io::Error::other("the machine was paused, saved, moved or stopped")
 }
 
 pub struct Clocks {

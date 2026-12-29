@@ -207,7 +207,7 @@ fn what_a_server_seals_before_it_answers_is_not_the_answer() {
         assert!(line.after(Duration::from_secs(3)), "tickets");
         line.carries(TCP, false, far_port, &records(23, &[short]));
         assert_eq!(!line.after(MORE), answers, "{far_port} {short}");
-        assert_eq!(!line.after(Duration::from_secs(3)), answers);
+        assert_eq!(!line.after(Duration::from_secs(2)), answers);
         line.carries(TCP, false, far_port, &records(23, &[250]));
         assert!(line.after(MORE - ms(1)), "the answer");
         assert!(!line.after(ms(1)));
@@ -218,7 +218,7 @@ fn what_a_server_seals_before_it_answers_is_not_the_answer() {
 fn what_only_confirms_over_quic_is_neither_a_question_nor_an_answer() {
     let datagram = |first: u8, length: usize| [vec![first], vec![0; length - 1]].concat();
     let mut line = Line::new();
-    for far_port in [443, 53] {
+    for far_port in [443, 4433] {
         // One that is answered at once: the way there and back is short.
         line.carries(UDP, true, far_port, &datagram(0x41, 300));
         line.carries(UDP, false, far_port, &datagram(0x41, 900));
@@ -231,10 +231,11 @@ fn what_only_confirms_over_quic_is_neither_a_question_nor_an_answer() {
     assert!(line.after(MORE - ms(1)));
     assert!(!line.after(ms(1)), "that the answer came is no question");
     // The same to another port, where nothing is known of what is said.
-    line.carries(UDP, true, 53, &datagram(0x41, 40));
+    line.carries(UDP, true, 4433, &datagram(0x41, 40));
     assert!(line.after(Duration::from_secs(3)));
-    line.carries(UDP, false, 53, &datagram(0x41, 40));
-    assert!(!line.after(MORE));
+    line.carries(UDP, false, 4433, &datagram(0x41, 40));
+    assert!(line.after(MORE - ms(1)));
+    assert!(!line.after(ms(1)));
 }
 
 #[test]
@@ -367,6 +368,29 @@ fn whoever_hangs_up_after_a_question_waits_for_the_answer() {
 }
 
 #[test]
+fn whoever_asks_for_several_names_at_once_waits_for_each() {
+    let mut line = Line::new();
+    let name = |line: &mut Line, ours| line.carries(UDP, ours, 53, &[7; 40]);
+    name(&mut line, true);
+    name(&mut line, true);
+    assert!(line.after(ms(100)));
+    name(&mut line, false);
+    assert!(line.after(PATIENCE - ms(101)), "one of them is still open");
+    name(&mut line, false);
+    assert!(!line.after(Duration::ZERO));
+    // One that comes after all is nobody's: the next one is waited for no less.
+    name(&mut line, false);
+    name(&mut line, true);
+    assert!(line.after(PATIENCE - ms(1)));
+    assert!(!line.after(ms(1)), "nobody answers");
+    // The machine is asked for names itself.
+    let mut line = Line::new();
+    line.hears(&frame(UDP, false, 53, THERE, 40000, 0, 40), false);
+    line.hears(&frame(UDP, true, 53, THERE, 40000, 0, 40), true);
+    assert!(!line.after(ms(1)));
+}
+
+#[test]
 fn a_name_is_waited_for_and_a_call_to_everybody_is_not() {
     let now = Instant::now();
     let mut talks = Talks::default();
@@ -380,8 +404,7 @@ fn a_name_is_waited_for_and_a_call_to_everybody_is_not() {
         &[],
         then,
     );
-    assert!(talks.waits(then + MORE + ms(199), PATIENCE, false));
-    assert!(!talks.waits(then + MORE + ms(200), PATIENCE, false));
+    assert!(!talks.waits(then, PATIENCE, false), "it has no parts");
     // One that says it is shorter than its own head carries nothing.
     let mut short = asks.clone();
     short[17] = 27;
@@ -425,9 +448,9 @@ fn a_ping_is_waited_for_until_it_is_back() {
     }
     let mut line = Line::new();
     line.hears(&ping(true, 5), true);
-    assert!(line.after(2 * MORE));
+    assert!(line.after(MORE));
     line.hears(&ping(false, 6), false);
-    assert!(line.after(2 * MORE), "that was another one's");
+    assert!(line.after(MORE), "that was another one's");
     line.hears(&ping(false, 5), false);
     assert!(!line.after(Duration::ZERO), "and nothing comes after it");
     line.hears(&ping(true, 5), true);
@@ -587,6 +610,12 @@ fn a_longer_patience_outlasts_the_usual_one() {
     assert!(line.talks.waits(line.now, Duration::from_secs(100), false));
     line.now += Duration::from_secs(41);
     assert!(!line.talks.waits(line.now, Duration::from_secs(100), false));
+    // The next part of an answer is expected for no longer than usual, and for a quarter of a shorter one.
+    line.tcp(false, 40000, 443, ACK | PSH, 1400);
+    for (patience, part) in [(100_000, 2000), (8000, 2000), (3000, 750), (1000, 250)] {
+        let waits = |after| line.talks.waits(line.now + after, ms(patience), false);
+        assert_eq!([ms(part) - ms(1), ms(part)].map(waits), [true, false]);
+    }
 }
 
 /// One thing said in a conversation: when, by whom, and what.
@@ -642,9 +671,22 @@ impl Book<'_> {
         (!told.ours && (told.words || told.flags & SYN != 0)).then_some(!more && !hung_up)
     }
 
-    /// The question that is still open, or the last part of an answer that is not all of it.
+    fn names(&self) -> bool {
+        self.with.protocol == UDP && self.with.far_port == 53
+    }
+
+    /// The question that is still open, or the last part of an answer that is not all of it. Of several names that were
+    /// asked for the last one, as long as there are fewer answers.
     fn open(&self) -> Option<usize> {
         let asks = |one: &Told| one.ours && (one.words || one.flags & (SYN | ACK) == SYN);
+        if self.names() {
+            let count = |open: usize, one: &(Told, Said)| match one.0.ours {
+                true => open + usize::from(one.0.words),
+                false => open.saturating_sub(usize::from(one.0.words)),
+            };
+            let open = self.told.iter().fold(0, count) > 0;
+            return self.last(asks).filter(|_| open);
+        }
         let last = (0..self.told.len())
             .rfind(|at| asks(&self.told[*at].0) || self.answers(*at).is_some())?;
         let open = self.end(false).is_none() && self.answers(last) != Some(true);
@@ -756,7 +798,8 @@ impl Book<'_> {
         let tcp = self.with.protocol == TCP;
         let parts = (0..n)
             .rfind(|at| self.answers(*at) == Some(true))
-            .filter(|_| self.end(false).is_none() && matches!(self.with.protocol, TCP | UDP));
+            .filter(|_| self.end(false).is_none() && !self.names())
+            .filter(|_| matches!(self.with.protocol, TCP | UDP));
         let asks = if self.with.protocol == CARD {
             ms(500)
         } else {
@@ -770,7 +813,9 @@ impl Book<'_> {
                 || (whole && self.own())
                 || self.under_way(true, n)
                 || self.under_way(false, n));
-        (self.own() && (within(self.open(), asks) || within(parts, ms(500) + self.way() * 2)))
+        (self.own()
+            && (within(self.open(), asks)
+                || within(parts, ms(2000).min(patience / 4) + self.way() * 2)))
             || (line && within(Some(n - 1), patience))
     }
 }
@@ -939,6 +984,7 @@ fn whatever_is_said_the_rule_is_the_one_in_the_book() {
         (TCP, 40000, 443),
         (TCP, 5000, 48592),
         (UDP, 40000, 9),
+        (UDP, 40000, 53),
         (UDP, 53, 40000),
         (ICMP, 5, 0),
         (CARD, 0, 0),
@@ -1060,7 +1106,7 @@ fn what_goes_between_two_machines_counts_the_same_however_it_is_cut() {
 #[test]
 fn the_numbers_are_those_that_were_chosen() {
     assert_eq!(PATIENCE, Duration::from_secs(8));
-    assert_eq!((MORE, NEAR), (ms(500), ms(500)));
+    assert_eq!((MORE, NEAR, PARTS), (ms(2000), ms(500), 4));
     assert_eq!(
         (FAR, FORGOTTEN),
         (Duration::from_secs(1), Duration::from_secs(120))

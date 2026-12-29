@@ -21,8 +21,10 @@ pub const PATIENCE: Duration = Duration::from_secs(8);
 const NEAR: Duration = Duration::from_millis(500);
 /// How long after a part of an answer the next part is expected, besides twice the way there and back: a server sends no
 /// more than a few parts before it hears that they came. And many send the top of a page before they have made the rest: at
-/// the front pages of 132 websites each of 10237 later parts came within 440 ms.
-const MORE: Duration = Duration::from_millis(500);
+/// the front pages of 132 websites, asked from four servers, none of 70650 later parts came more than 880 ms after the one
+/// before. Whoever has less patience with answers has less with their parts: such a share of it.
+const MORE: Duration = Duration::from_secs(2);
+const PARTS: u32 = 4;
 /// No way there and back is longer.
 const FAR: Duration = Duration::from_secs(1);
 /// How long a conversation in which nothing is said is remembered.
@@ -34,6 +36,8 @@ const EMPTY: u64 = 1 << 40;
 const EPHEMERAL: u16 = 32768;
 /// Where the web's servers listen, over TLS as well as over QUIC.
 const WEB: u16 = 443;
+/// Where names are asked for. Each is asked for by a datagram of its own, and answered by one.
+const NAMES: u16 = 53;
 
 const IPV4: u16 = 0x0800;
 const IPV6: u16 = 0x86dd;
@@ -68,6 +72,11 @@ impl With {
             UDP => ours || self.port >= EPHEMERAL,
             _ => true,
         }
+    }
+
+    /// Whether it is asked for names here.
+    fn names(&self) -> bool {
+        self.protocol == UDP && self.far_port == NAMES
     }
 }
 
@@ -274,8 +283,10 @@ struct Talk {
     own: bool,
     /// Whether it has ended: whatever is still said is no part of it.
     over: bool,
-    /// Since when a question of the machine's is open, and when the last part of an answer came that may have more parts.
+    /// Since when a question of the machine's is open, how many names it asked for that are not answered yet, and when the
+    /// last part of an answer came that may have more parts.
     asked: Option<Instant>,
+    names: u32,
     part: Option<Instant>,
     /// What the machine has said and what the other side has, and whether that one takes no more now.
     we: Side,
@@ -296,6 +307,7 @@ impl Talk {
             own,
             over: false,
             asked: None,
+            names: 0,
             part: None,
             we: Side::default(),
             they: Side::default(),
@@ -345,6 +357,7 @@ impl Talk {
         }
         if (words || said.opens()) && !self.they.ended {
             self.asked = Some(now);
+            self.names += u32::from(said.with.names());
         }
     }
 
@@ -375,9 +388,13 @@ impl Talk {
         } else if answers && (self.we.ended || self.they.more) {
             self.asked = Some(now);
         } else if answers {
-            self.asked = None;
-            // The answer to a ping has no parts, and neither has a card.
-            self.part = matches!(said.with.protocol, TCP | UDP).then_some(now);
+            self.names = self.names.saturating_sub(1);
+            if self.names == 0 {
+                self.asked = None;
+            }
+            // The answer to a ping has no parts, and neither has a card or a name.
+            let parts = matches!(said.with.protocol, TCP | UDP) && !said.with.names();
+            self.part = parts.then_some(now);
         }
     }
 
@@ -385,7 +402,7 @@ impl Talk {
     fn waits(&self, protocol: u8, now: Instant, patience: Duration, whole: bool) -> bool {
         let within = |since: Instant, span| now.saturating_duration_since(since) < span;
         let asks = if protocol == CARD { NEAR } else { patience };
-        let part = MORE + 2 * self.way.unwrap_or_default();
+        let part = MORE.min(patience / PARTS) + 2 * self.way.unwrap_or_default();
         let answer = self.asked.is_some_and(|asked| within(asked, asks))
             || self.part.is_some_and(|came| within(came, part));
         let line = protocol == TCP

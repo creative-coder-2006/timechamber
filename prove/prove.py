@@ -24,7 +24,8 @@ import timechamber
 
 # Where a machine answers the others of its group, and where the world outside answers.
 FELLOW, WORLD = 7200, 7100
-# No span that a machine is let live takes longer here, in seconds, unless its waits are not skipped.
+# No span that a machine is let live takes so many seconds more here than at the least pace that judge.py allows, unless
+# its waits are not skipped.
 LONGEST = 100
 
 
@@ -190,17 +191,18 @@ class Round:
         self.chamber = timechamber.find(self.machines[0])
         self.chamber.patience(3)
         self.chamber.share(self.machines[1:])
-        self.chamber.socket.settimeout(LONGEST)
 
     def close(self):
         if self.chamber:
             self.chamber.close()
 
     def lives(self, span):
+        longest = LONGEST + span / judge.PACE
+        self.chamber.socket.settimeout(longest)
         try:
             return self.chamber.live(span)
         except TimeoutError:
-            raise Broken(f'{span:.0f} s of its life took more than {LONGEST} s here') from None
+            raise Broken(f'{span:.0f} s of its life took more than {longest:.0f} s here') from None
 
     def live(self, turn):
         """Some of their life with its waits skipped, and what else whoever has their time in hand may do."""

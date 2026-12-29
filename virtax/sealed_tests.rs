@@ -315,7 +315,7 @@ fn what_is_not_sealed_counts_whatever_it_is() {
 /// Which records are answers, worked out from all that were said after the machine's question.
 fn book(web: bool, older: bool, records: &[usize]) -> Vec<bool> {
     let short = |length: usize| web && length < 80;
-    let ticket = |length: usize| length >= 64 && length <= 1500 && !short(length);
+    let ticket = |length: usize| (64..=1500).contains(&length) && !short(length);
     let tickets = match records {
         _ if older => 0,
         [one, other, ..] if ticket(*one) && ticket(*other) && one.abs_diff(*other) <= 16 => 2,

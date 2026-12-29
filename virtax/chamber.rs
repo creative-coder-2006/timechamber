@@ -445,7 +445,7 @@ impl Control {
     fn hold(&mut self) -> std::io::Result<()> {
         if self.parted {
             return Err(std::io::Error::other(
-                "the machines do not share one time any more: one of them was paused, saved or stopped",
+                "the machines do not share one time any more: one of them was paused, saved, moved or stopped",
             ));
         }
         if self.still.is_none() {

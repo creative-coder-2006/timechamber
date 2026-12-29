@@ -36,11 +36,12 @@ def main():
             there, before = next(worker for worker in workers if worker != here), apart()
             skipping = Skipping(at)
             time.sleep(dice.uniform(.5, 3))
+            ordered = time.monotonic()
             vx('machine', 'move', at, '--to', there, '--wait', patience=120)
             said = skipping.end(20)
             runs(at)
             still.append(apart() - before)
-            life.stood += still[-1]
+            life.stands(0, time.monotonic() - ordered)
             what = f'move {number + 1}, from {here} to {there}'
             check(f'{what}: it hardly stands still', 0 <= still[-1] < .5, f'{still[-1]:.3f} s')
             check(f'{what}: it is there', where() == there, where())
@@ -48,7 +49,7 @@ def main():
             life.look(what)
             answer = Skipping(at, span='1h').end(120)
             check(f'{what}: an hour can be skipped there', not isinstance(answer, str) and abs(lived(answer)[0] - 3600) < .01, answer)
-            skipped = life.last
+            skipped = life.skipped
         seconds = [[float(word) for word in line.split()] for line in inside(at, 'cat /tmp/seconds').splitlines()]
         check('no second went backwards or was longer than a second', all(1 <= row[0] < 1.5 for row in seconds), f'{min(seconds)[0]:.3f} s to {max(seconds)[0]:.3f} s')
         check('the date and the stopwatch never part', all(abs(row[1] - row[0]) < 1.2 for row in seconds), max(abs(row[1] - row[0]) for row in seconds))

@@ -22,7 +22,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import prove
 from prove import IMAGES, fetch, inside, vx
-from safe import clocks
+from safe import Clocks, runs
 
 
 
@@ -237,7 +237,7 @@ def year(given, network, keep):
     inside(at, '(echo "0 * * * * date +%s >> /diary" | crontab -; SHELL=/bin/sh crond) > /dev/null 2>&1 < /dev/null')
     inside(at, f"cat > /service.py <<'X'\n{SERVICE}\nX\nnohup python3 /service.py > /service.log 2>&1 &")
     size = lambda: int(inside(at, "awk '/VmRSS/ {print $2}' /proc/1/status"))
-    (ahead, watch), stood, points, broken = clocks(at), 0., [], []
+    points, broken = [], []
 
     def off_and_on(off, is_off, on):
         vx('machine', off, at, patience=300)
@@ -260,11 +260,12 @@ def year(given, network, keep):
         vx('machine', 'resize', at, '--cpus', '3')
         vx('machine', 'resize', at, '--cpus', '1')
 
-    lived, first, month = 0., None, 0
-    does = itertools.cycle((pause, hibernate, capture, resize))
+    lived, first, month, off, jumps, start = 0., None, 0, 0., [], Clocks(at)
+    does, last = itertools.cycle((pause, hibernate, capture, resize)), start
     while lived < given.days * 86400 - 1:
         answer = Skipping(at, span=f'{min(given.days, 30 * (month + 1)) * 86400 - lived:.0f}s').end(20000)
-        lived = clocks(at)[1] - watch
+        now = Clocks(at)
+        lived = now.since(start)[0]
         if isinstance(answer, str):
             # virtax hangs up on whoever is not heard for a while, as on a server with too much to do. The machine lives on.
             broken.append(answer)
@@ -275,26 +276,23 @@ def year(given, network, keep):
             continue
         month, noted, first, what = month + 1, json.loads(inside(at, 'cat /noted')), first or size(), next(does)
         print(f'{lived / 86400:.0f} days in {(time.monotonic() - began) / 60:.0f} minutes: {inside(at, "date")}; {noted}; init has {size()} KB; next: {what.__name__}', flush=True)
-        since = time.monotonic()
+        # While its waits are skipped its date and its stopwatch go on by the same. Only while it stands still the date goes on
+        # by itself.
+        off, since = off + now.since(last)[2], time.monotonic()
         what()
-        for _ in range(100):
-            try:
-                inside(at, 'true')
-                break
-            except prove.Broken:
-                time.sleep(.2)
-        stood += time.monotonic() - since if what in (pause, hibernate) else 0
-    # Its date is ahead of here by what was skipped, which its stopwatch tells, whatever was done with it in between.
-    noted, (date, now) = json.loads(inside(at, 'cat /noted')), clocks(at)
-    off = date - ahead - (now - watch - (time.monotonic() - began - stood))
-    diary = [int(word) for word in inside(at, 'cat /diary').split()]
+        runs(at)
+        last, most = Clocks(at), time.monotonic() - since
+        if not -.1 < (stood := last.since(now)[2]) < (0 if what is resize else most) + .1:
+            jumps.append(f'; {what.__name__} took {most:.1f} s, and the date {stood:.1f} s on')
+    off += Clocks(at).since(last)[2]
+    noted, diary = json.loads(inside(at, 'cat /noted')), [int(word) for word in inside(at, 'cat /diary').split()]
     hours = sum(abs(b - a - 3600) <= 1 for a, b in zip(diary, diary[1:]))
     grown = size() - first
     whole = inside(at, "python3 -c \"import sqlite3; b = sqlite3.connect('/base.db'); print(b.execute('pragma integrity_check').fetchone()[0], b.execute('select count(*) from asked').fetchone()[0])\"").split()
-    right = (abs(len(diary) - lived / 3600) <= 2 and hours >= len(diary) - 1 - month and abs(off) < 2 + month / 4 and not noted['wrong'] and not noted['back']
+    right = (abs(len(diary) - lived / 3600) <= 2 and hours >= len(diary) - 1 - month and abs(off) < .5 and not jumps and not noted['wrong'] and not noted['back']
              and noted['connections'] == 1 and whole[0] == 'ok' and abs(int(whole[1]) - noted['asked']) <= 1 and abs(noted['asked'] - lived / 600) <= 2 and grown < 4096)
     return right, (f'{lived / 86400:.0f} days in {(time.monotonic() - began) / 3600:.1f} hours: {len(diary)} hours in the diary, {hours} of them a full one after the one before; {noted["asked"]} questions, '
-                   f'{noted["wrong"]} answered wrong, all over {noted["connections"]} connection; the date is off by {off:.1f} s; the machine\'s init has grown by {grown} KB; broken off {len(broken)} times')
+                   f'{noted["wrong"]} answered wrong, all over {noted["connections"]} connection; the date is off by {off:.1f} s; the machine\'s init has grown by {grown} KB; broken off {len(broken)} times' + ''.join(jumps))
 
 
 # One question after the other, with a rest after each that is long enough to notice.
@@ -324,10 +322,11 @@ def web(given, network, keep):
             raise prove.Broken(ran.stderr.strip()[-300:])
         return {(how, where): (int(code), float(took)) for how, where, code, took in map(str.split, ran.stdout.splitlines())}
 
-    ordinary, skipped = said(asks, False), said(asks, True)
+    # In ordinary time twice, since some of them do not always answer then either.
+    ordinary, usual, skipped = said(asks, False), said(asks, False), said(asks, True)
     answer = [ask for ask in asks if ordinary[ask][0] == 0]
     late = [ask for ask in answer if skipped[ask][0]]
-    # Some of them do not always answer, in ordinary time either: whoever did not is asked again.
+    # Whoever did not answer is asked again.
     wrong = late
     for _ in range(4):
         wrong = [ask for ask, (code, _) in said(wrong, True).items() if code] if wrong else []
@@ -335,10 +334,10 @@ def web(given, network, keep):
     wrong = [ask for ask in wrong if not again[ask][0]]
     count = lambda how: sum(ask[0] == how and ask[1] not in SLOW for ask in answer)
     for how, where in late:
-        print(f'{how} {where}: {skipped[how, where]} while waits were skipped, {ordinary[how, where]} in ordinary time', flush=True)
+        print(f'{how} {where}: {skipped[how, where]} while waits were skipped, {ordinary[how, where]} and {usual[how, where]} in ordinary time', flush=True)
     return not wrong and len(answer) > len(asks) * .8, (
         f'{len(sites)} websites and 2 slow services, each with a limit of 10 s: over HTTP/2 {count("--http2")}, over HTTP/1.1 {count("--http1.1")} and over HTTP/3 {count("--http3-only")} websites answer in ordinary time; '
-        f'while waits were skipped {len(answer) - len(late)} of these {len(answer)} answers came at once, {len(late) - len(wrong)} when asked again and {len(wrong)} not' + ''.join(f'; {how} {where}' for how, where in wrong[:9]))
+        f'while waits were skipped {len(answer) - len(late)} of these {len(answer)} answers came at once, {len(late) - len(wrong)} when asked again and {len(wrong)} not; in ordinary time {sum(usual[ask][0] == 0 for ask in answer)} came when all were asked a second time' + ''.join(f'; {how} {where}' for how, where in wrong[:9]))
 
 
 def main():

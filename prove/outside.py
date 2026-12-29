@@ -19,7 +19,8 @@ outside.py --chat HOST...         says something to each of these ten times a se
 import itertools, random, socket, ssl, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-# How long after a part of an answer the next one comes, in seconds. Timechamber expects it within half a second.
+# How long after a part of an answer the next one comes, in seconds. Timechamber expects it within a quarter of its patience,
+# which is 3 s for the machines of prove.py.
 BETWEEN = .25
 # How much it writes at a time: as much as goes out before anybody has to say that some of it came. Whoever is far away gets
 # the next of it only after one more way there and back.

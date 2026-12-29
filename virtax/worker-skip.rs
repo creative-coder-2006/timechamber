@@ -147,10 +147,7 @@ async fn heard(said: &mut Lines<BufReader<OwnedReadHalf>>) -> Result<SkipAnswer,
         .await
         .map_err(|_| gone())?
         .ok_or_else(gone)?;
-    match line
-        .split_once(' ')
-        .map_or((line.as_str(), ""), |parts| parts)
-    {
+    match line.split_once(' ').unwrap_or((line.as_str(), "")) {
         // "so" is how far it is, and "ok" that it is done.
         (word @ ("so" | "ok"), numbers) => {
             let mut numbers = numbers.split(' ').map(|word| word.parse().unwrap_or(0));

@@ -30,8 +30,8 @@ class Fault:
     amd: bool = False   # on Intel's processors KVM does by itself what is left out here: nothing goes wrong there
 
 
-ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 700', 'safe'
-TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 5'
+ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 900', 'safe'
+TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 50'
 # Between a disk's answer and the interrupt that tells of it lie a few microseconds. Here it is half a millisecond.
 LATE = ('virtio/vhost_user.rs', '                link.frontend.set_vring_call(index, event)?;\n', '''                let late = vmm_sys_util::eventfd::EventFd::new(0)?;
                 let (heard, event) = (late.try_clone()?, event.try_clone()?);
@@ -95,7 +95,7 @@ FAULTS = [
     Fault('pings-ignored', 'a ping is no question', 'talk.rs',
           'ICMP => (kind == IPV4', 'ICMP => (kind == IPV6', FAR),
     Fault('distance-ignored', 'the next part of an answer is expected as soon from far away as from near by', 'talk.rs',
-          'let part = MORE + 2 * self.way.unwrap_or_default();', 'let part = MORE;', FARTHER),
+          'let part = MORE.min(patience / PARTS) + 2 * self.way.unwrap_or_default();', 'let part = MORE.min(patience / PARTS);', FARTHER),
     Fault('hanging-up-ends-it', 'whoever hangs up its own end is taken to wait for nothing', 'talk.rs',
           'self.over = self.we.ended && self.asked.is_none() && (hangs_up || !self.they.under_way());', 'self.over = self.we.ended || (hangs_up && self.asked.is_none());', FAR),
     Fault('callers-forgotten', 'what the machine sends to a caller is not followed until it has come', 'talk.rs',
@@ -105,7 +105,7 @@ FAULTS = [
     Fault('tickets-are-answers', 'the tickets that a server hands out over HTTPS are taken for its answer', 'sealed.rs',
           'Self::Tls(tls) => tls.counts(piece),', 'Self::Tls(tls) => tls.counts(piece) || true,', FAR),
     Fault('second-part-ignored', 'an answer counts as whole when its first part has come', 'talk.rs',
-          'const MORE: Duration = Duration::from_millis(500);', 'const MORE: Duration = Duration::from_millis(0);', ONE),
+          'const MORE: Duration = Duration::from_secs(2);', 'const MORE: Duration = Duration::from_secs(0);', ONE),
     Fault('caller-not-missed', 'nobody notices that whoever controls the time is gone', 'chamber.rs',
           'if called(from) {', 'if called(from) && false {', ONE),
     Fault('left-standing', 'a machine that virtax paused in the middle of a skip is not let go afterwards', 'chamber.rs',

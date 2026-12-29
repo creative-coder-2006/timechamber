@@ -63,38 +63,46 @@ def runs(at):
     raise prove.Broken(f'{at} does not run')
 
 
-def clocks(at):
-    """How far a machine's date is ahead of this server's, and what its stopwatch says."""
-    a = time.time()
-    date, watch = inside(at, "python3 -c 'import time; print(time.time(), time.monotonic())'").split()
-    b = time.time()
-    return float(date) - (a + b) / 2, float(watch)
+class Clocks:
+    """What a machine's date and stopwatch say at one moment, and this server's before and after they were asked."""
+
+    def __init__(self, at):
+        self.before = time.monotonic()
+        self.date, self.watch = map(float, inside(at, "python3 -c 'import time; print(time.time(), time.monotonic())'").split())
+        self.after, self.offset = time.monotonic(), time.time() - time.monotonic()
+        # How far its date is ahead of this server's, at least and at most.
+        self.ahead = [self.date - self.offset - at for at in (self.after, self.before)]
+
+    def since(self, other):
+        """How long its stopwatch went on since then; how long this server's did, at least and at most; and by how much more
+        its date went on than its stopwatch did, which does not depend on how long the machine took to say so."""
+        return self.watch - other.watch, (self.before - other.after, self.after - other.before), self.date - self.watch - other.date + other.watch - self.offset + other.offset
 
 
 class Life:
-    """What a machine's clocks must say, by all that was done to it."""
+    """What a machine's clocks must say, by all that was done to it since they were looked at last."""
 
     def __init__(self, at):
-        self.at, self.stood, self.last = at, 0., 0.
-        (self.ahead, self.watch), self.began = clocks(at), time.monotonic()
+        self.at, self.stood, self.skipped, self.last = at, (0., 0.), 0., Clocks(at)
 
-    def stands(self, since):
-        """It stood still, paused or saved, from `since` until now."""
-        self.stood += time.monotonic() - since
+    def stands(self, least, most):
+        """It stood still, paused or saved, for so long at least and at most."""
+        self.stood = least, most
 
     def look(self, what):
-        """Whether its date is ahead by all that was skipped, which its stopwatch tells: it counts what the machine lived.
-        And whether it lives in ordinary time now."""
-        ahead, watch = clocks(self.at)
-        now = time.monotonic()
-        skipped = watch - self.watch - (now - self.began - self.stood)
-        check(f'{what}: something was skipped', skipped > self.last + 1, f'{skipped:.2f} s in all, {self.last:.2f} s before')
-        check(f'{what}: the date stays ahead by what was skipped', abs(ahead - self.ahead - skipped) < .5, f'{ahead - self.ahead:.2f} s ahead, {skipped:.2f} s skipped')
+        """Whether its date is ahead by all that was skipped: then it went on by what the stopwatch did and for as long as the
+        machine stood still, and by nothing else. And whether the machine lives in ordinary time now."""
+        now, (least, most) = Clocks(self.at), self.stood
+        lived, (_, here), apart = now.since(self.last)
+        check(f'{what}: something was skipped', lived + apart - here > 1, f'{lived + apart - here:.2f} s')
+        check(f'{what}: the date stays ahead by what was skipped', least - .1 < apart < most + .1,
+              f'it went on by {apart:.2f} s more than the stopwatch, and the machine stood still for {least:.2f} to {most:.2f} s')
+        self.skipped += lived + apart - here
         time.sleep(1)
-        then = clocks(self.at)
-        check(f'{what}: the machine goes on in ordinary time', abs(then[1] - watch - (time.monotonic() - now)) < .3 and abs(then[0] - ahead) < .3, f'{then[1] - watch:.2f} s in {time.monotonic() - now:.2f} s')
-        self.last = skipped
-        return then[0]
+        self.last, self.stood = Clocks(self.at), (0., 0.)
+        lived, (least, most), apart = self.last.since(now)
+        check(f'{what}: the machine goes on in ordinary time', least - .05 < lived < most + .05 and abs(apart) < .05, f'{lived:.2f} s in {least:.2f} to {most:.2f} s, the date {apart:.2f} s more')
+        return self.last
 
 
 class Skipping(threading.Thread):
@@ -119,7 +127,7 @@ class Skipping(threading.Thread):
 
 
 def during(what, machines, *order):
-    """Gives virtax an order while the waits of machines are skipped."""
+    """Gives virtax an order while the waits of machines are skipped. What it said, and when it was given."""
     skipping = Skipping(machines)
     time.sleep(.5)
     began = time.monotonic()
@@ -128,7 +136,7 @@ def during(what, machines, *order):
     skipping.join(3)
     check(f'{what}: whoever skips is told', isinstance(skipping.said, str) and ('paused' in skipping.said or 'left' in skipping.said), skipping.said)
     check(f'{what}: the order is not kept waiting', took < 3, f'{took:.1f} s')
-    return said
+    return said, began
 
 
 def changes(name, network, machines):
@@ -227,39 +235,45 @@ def one_round(name, processors, network, machines, points):
     made, other = machine(name), machine(f'{name}-other')
     at, life, others = made['id'], Life(made['id']), Life(other['id'])
     for what, stop, stopped, go_on in (('pause', 'pause', 'paused', 'resume'), ('hibernation', 'hibernate', 'hibernated', 'wake')):
-        during(what, [made], 'machine', stop, at)
-        since = time.monotonic()
+        _, ordered = during(what, [made], 'machine', stop, at)
         vx('machine', 'wait', at, stopped, patience=120)
+        stands = time.monotonic()
         time.sleep(1)
+        goes_on = time.monotonic()
         vx('machine', go_on, at)
         runs(at)
-        life.stands(since)
+        life.stands(goes_on - stands, time.monotonic() - ordered)
         life.look(what)
 
-    point = json.loads(during('capture', [made], 'machine', 'capture', at, '--json'))
+    said, ordered = during('capture', [made], 'machine', 'capture', at, '--json')
+    point = json.loads(said)
     points.append(point['id'])
     runs(at)
-    ahead = life.look('capture')
+    life.stands(0, time.monotonic() - ordered)
+    captured = life.look('capture').ahead
     vx('point', 'wait', point['id'])
     copy = json.loads(vx('disk', 'copy', point['disks'][0]['disk'], '--name', f'{name}-again', '--json'))['id']
     vx('disk', 'wait', copy)
     again = json.loads(vx('machine', 'create', copy, '--point', point['id'], '--name', f'{name}-again', '--net', f'eth0={network}', '--wait', '--json'))
     machines.append(again['id'])
-    first = clocks(again['id'])[0]
-    check('from a point: the machine has the date that it was captured at', abs(first - ahead) < .5, f'{first:.2f} s ahead, the one it was taken of {ahead:.2f} s')
+    first = Clocks(again['id'])
+    check('from a point: the machine has the date that it was captured at', first.ahead[0] - .3 < captured[1] and captured[0] - .3 < first.ahead[1], f'{first.ahead} s ahead, the one it was taken of {captured} s')
     chamber = timechamber.find(again)
     lived, took, _, _ = chamber.live(3600)
     chamber.close()
-    then = clocks(again['id'])[0]
-    check('from a point: its waits can be skipped too', abs(then - first - lived + took) < 1, f'{lived:.0f} s in {took:.1f} s took the date from {first:.2f} s to {then:.2f} s ahead')
+    then = Clocks(again['id'])
+    more = [(then.ahead[at] - first.ahead[1 - at]) for at in (0, 1)]
+    check('from a point: its waits can be skipped too', more[0] - .3 < lived - took < more[1] + .3, f'{lived:.0f} s in {took:.1f} s took the date {more} s further ahead')
 
     # One of two that share one time is paused: the other goes on, in ordinary time.
-    during('one of a group is paused', [made, other], 'machine', 'pause', other['id'])
-    since = time.monotonic()
+    _, ordered = during('one of a group is paused', [made, other], 'machine', 'pause', other['id'])
+    vx('machine', 'wait', other['id'], 'paused')
+    stands = time.monotonic()
     life.look('one of a group is paused')
+    goes_on = time.monotonic()
     vx('machine', 'resume', other['id'])
     runs(other['id'])
-    others.stands(since)
+    others.stands(goes_on - stands, time.monotonic() - ordered)
     others.look('the paused one of a group')
 
     for one in (made, other):

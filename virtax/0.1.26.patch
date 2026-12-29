@@ -814,10 +814,10 @@ index 28446e5..210f387 100644
          request: Request<Streaming<CallRequest>>,
 diff --git a/worker/bin/src/skip.rs b/worker/bin/src/skip.rs
 new file mode 100644
-index 0000000..3ed6ace
+index 0000000..f5e1ce2
 --- /dev/null
 +++ b/worker/bin/src/skip.rs
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,169 @@
 +//! The time control of machines, as the worker passes it on: each machine's vmm listens for it at a socket beside that of
 +//! its orders, and takes one line for each order and answers it with one. The first machine's leads the others'.
 +
@@ -967,10 +967,7 @@ index 0000000..3ed6ace
 +        .await
 +        .map_err(|_| gone())?
 +        .ok_or_else(gone)?;
-+    match line
-+        .split_once(' ')
-+        .map_or((line.as_str(), ""), |parts| parts)
-+    {
++    match line.split_once(' ').unwrap_or((line.as_str(), "")) {
 +        // "so" is how far it is, and "ok" that it is done.
 +        (word @ ("so" | "ok"), numbers) => {
 +            let mut numbers = numbers.split(' ').map(|word| word.parse().unwrap_or(0));
@@ -1236,7 +1233,7 @@ index 091604a..e80158d 100644
          let of_day = seconds % 86_400;
 diff --git a/worker/vmm/src/vm/chamber.rs b/worker/vmm/src/vm/chamber.rs
 new file mode 100644
-index 0000000..13fab1d
+index 0000000..908509e
 --- /dev/null
 +++ b/worker/vmm/src/vm/chamber.rs
 @@ -0,0 +1,932 @@
@@ -1687,7 +1684,7 @@ index 0000000..13fab1d
 +    fn hold(&mut self) -> std::io::Result<()> {
 +        if self.parted {
 +            return Err(std::io::Error::other(
-+                "the machines do not share one time any more: one of them was paused, saved or stopped",
++                "the machines do not share one time any more: one of them was paused, saved, moved or stopped",
 +            ));
 +        }
 +        if self.still.is_none() {
@@ -2174,7 +2171,7 @@ index 0000000..13fab1d
 +}
 diff --git a/worker/vmm/src/vm/clocks.rs b/worker/vmm/src/vm/clocks.rs
 new file mode 100644
-index 0000000..253fc69
+index 0000000..34230fa
 --- /dev/null
 +++ b/worker/vmm/src/vm/clocks.rs
 @@ -0,0 +1,878 @@
@@ -2675,7 +2672,7 @@ index 0000000..253fc69
 +
 +/// Why a machine cannot be held any more: virtax has its own hands on it.
 +pub fn taken() -> std::io::Error {
-+    std::io::Error::other("the machine was paused, saved or stopped")
++    std::io::Error::other("the machine was paused, saved, moved or stopped")
 +}
 +
 +pub struct Clocks {
@@ -4775,7 +4772,7 @@ index 577fc5a..96a673d 100644
      }
 diff --git a/worker/vmm/src/vm/sealed.rs b/worker/vmm/src/vm/sealed.rs
 new file mode 100644
-index 0000000..eff467a
+index 0000000..6864e36
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed.rs
 @@ -0,0 +1,248 @@
@@ -4845,10 +4842,10 @@ index 0000000..eff467a
 +                    *self = Self::Tls(Tls::new(piece, web));
 +                }
 +            }
-+            [first, ..] if !connection && web && first & QUIC != 0 => {
-+                if !matches!(self, Self::Quic(_)) {
-+                    *self = Self::Quic(Quic::default());
-+                }
++            [first, ..]
++                if !connection && web && first & QUIC != 0 && !matches!(self, Self::Quic(_)) =>
++            {
++                *self = Self::Quic(Quic::default());
 +            }
 +            _ => {}
 +        }
@@ -5029,7 +5026,7 @@ index 0000000..eff467a
 +mod tests;
 diff --git a/worker/vmm/src/vm/sealed_tests.rs b/worker/vmm/src/vm/sealed_tests.rs
 new file mode 100644
-index 0000000..9cb36f7
+index 0000000..b4dbd21
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed_tests.rs
 @@ -0,0 +1,496 @@
@@ -5350,7 +5347,7 @@ index 0000000..9cb36f7
 +/// Which records are answers, worked out from all that were said after the machine's question.
 +fn book(web: bool, older: bool, records: &[usize]) -> Vec<bool> {
 +    let short = |length: usize| web && length < 80;
-+    let ticket = |length: usize| length >= 64 && length <= 1500 && !short(length);
++    let ticket = |length: usize| (64..=1500).contains(&length) && !short(length);
 +    let tickets = match records {
 +        _ if older => 0,
 +        [one, other, ..] if ticket(*one) && ticket(*other) && one.abs_diff(*other) <= 16 => 2,
@@ -5531,10 +5528,10 @@ index 0000000..9cb36f7
 +}
 diff --git a/worker/vmm/src/vm/talk.rs b/worker/vmm/src/vm/talk.rs
 new file mode 100644
-index 0000000..652b550
+index 0000000..dffa2a5
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk.rs
-@@ -0,0 +1,469 @@
+@@ -0,0 +1,486 @@
 +//! What a machine waits for on its nets. Somebody outside answers in real time, whatever the machine's clocks say, so
 +//! while the machine has asked something and no answer has come, its time may not be skipped. Knows nothing of sockets,
 +//! so that it can be tested by itself; wire.rs listens for it.
@@ -5558,8 +5555,10 @@ index 0000000..652b550
 +const NEAR: Duration = Duration::from_millis(500);
 +/// How long after a part of an answer the next part is expected, besides twice the way there and back: a server sends no
 +/// more than a few parts before it hears that they came. And many send the top of a page before they have made the rest: at
-+/// the front pages of 132 websites each of 10237 later parts came within 440 ms.
-+const MORE: Duration = Duration::from_millis(500);
++/// the front pages of 132 websites, asked from four servers, none of 70650 later parts came more than 880 ms after the one
++/// before. Whoever has less patience with answers has less with their parts: such a share of it.
++const MORE: Duration = Duration::from_secs(2);
++const PARTS: u32 = 4;
 +/// No way there and back is longer.
 +const FAR: Duration = Duration::from_secs(1);
 +/// How long a conversation in which nothing is said is remembered.
@@ -5571,6 +5570,8 @@ index 0000000..652b550
 +const EPHEMERAL: u16 = 32768;
 +/// Where the web's servers listen, over TLS as well as over QUIC.
 +const WEB: u16 = 443;
++/// Where names are asked for. Each is asked for by a datagram of its own, and answered by one.
++const NAMES: u16 = 53;
 +
 +const IPV4: u16 = 0x0800;
 +const IPV6: u16 = 0x86dd;
@@ -5605,6 +5606,11 @@ index 0000000..652b550
 +            UDP => ours || self.port >= EPHEMERAL,
 +            _ => true,
 +        }
++    }
++
++    /// Whether it is asked for names here.
++    fn names(&self) -> bool {
++        self.protocol == UDP && self.far_port == NAMES
 +    }
 +}
 +
@@ -5811,8 +5817,10 @@ index 0000000..652b550
 +    own: bool,
 +    /// Whether it has ended: whatever is still said is no part of it.
 +    over: bool,
-+    /// Since when a question of the machine's is open, and when the last part of an answer came that may have more parts.
++    /// Since when a question of the machine's is open, how many names it asked for that are not answered yet, and when the
++    /// last part of an answer came that may have more parts.
 +    asked: Option<Instant>,
++    names: u32,
 +    part: Option<Instant>,
 +    /// What the machine has said and what the other side has, and whether that one takes no more now.
 +    we: Side,
@@ -5833,6 +5841,7 @@ index 0000000..652b550
 +            own,
 +            over: false,
 +            asked: None,
++            names: 0,
 +            part: None,
 +            we: Side::default(),
 +            they: Side::default(),
@@ -5882,6 +5891,7 @@ index 0000000..652b550
 +        }
 +        if (words || said.opens()) && !self.they.ended {
 +            self.asked = Some(now);
++            self.names += u32::from(said.with.names());
 +        }
 +    }
 +
@@ -5912,9 +5922,13 @@ index 0000000..652b550
 +        } else if answers && (self.we.ended || self.they.more) {
 +            self.asked = Some(now);
 +        } else if answers {
-+            self.asked = None;
-+            // The answer to a ping has no parts, and neither has a card.
-+            self.part = matches!(said.with.protocol, TCP | UDP).then_some(now);
++            self.names = self.names.saturating_sub(1);
++            if self.names == 0 {
++                self.asked = None;
++            }
++            // The answer to a ping has no parts, and neither has a card or a name.
++            let parts = matches!(said.with.protocol, TCP | UDP) && !said.with.names();
++            self.part = parts.then_some(now);
 +        }
 +    }
 +
@@ -5922,7 +5936,7 @@ index 0000000..652b550
 +    fn waits(&self, protocol: u8, now: Instant, patience: Duration, whole: bool) -> bool {
 +        let within = |since: Instant, span| now.saturating_duration_since(since) < span;
 +        let asks = if protocol == CARD { NEAR } else { patience };
-+        let part = MORE + 2 * self.way.unwrap_or_default();
++        let part = MORE.min(patience / PARTS) + 2 * self.way.unwrap_or_default();
 +        let answer = self.asked.is_some_and(|asked| within(asked, asks))
 +            || self.part.is_some_and(|came| within(came, part));
 +        let line = protocol == TCP
@@ -6006,10 +6020,10 @@ index 0000000..652b550
 +mod tests;
 diff --git a/worker/vmm/src/vm/talk_tests.rs b/worker/vmm/src/vm/talk_tests.rs
 new file mode 100644
-index 0000000..8e41f74
+index 0000000..e51081f
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk_tests.rs
-@@ -0,0 +1,1294 @@
+@@ -0,0 +1,1340 @@
 +use super::*;
 +
 +const HERE: [u8; 4] = [10, 64, 0, 3];
@@ -6219,7 +6233,7 @@ index 0000000..8e41f74
 +        assert!(line.after(Duration::from_secs(3)), "tickets");
 +        line.carries(TCP, false, far_port, &records(23, &[short]));
 +        assert_eq!(!line.after(MORE), answers, "{far_port} {short}");
-+        assert_eq!(!line.after(Duration::from_secs(3)), answers);
++        assert_eq!(!line.after(Duration::from_secs(2)), answers);
 +        line.carries(TCP, false, far_port, &records(23, &[250]));
 +        assert!(line.after(MORE - ms(1)), "the answer");
 +        assert!(!line.after(ms(1)));
@@ -6230,7 +6244,7 @@ index 0000000..8e41f74
 +fn what_only_confirms_over_quic_is_neither_a_question_nor_an_answer() {
 +    let datagram = |first: u8, length: usize| [vec![first], vec![0; length - 1]].concat();
 +    let mut line = Line::new();
-+    for far_port in [443, 53] {
++    for far_port in [443, 4433] {
 +        // One that is answered at once: the way there and back is short.
 +        line.carries(UDP, true, far_port, &datagram(0x41, 300));
 +        line.carries(UDP, false, far_port, &datagram(0x41, 900));
@@ -6243,10 +6257,11 @@ index 0000000..8e41f74
 +    assert!(line.after(MORE - ms(1)));
 +    assert!(!line.after(ms(1)), "that the answer came is no question");
 +    // The same to another port, where nothing is known of what is said.
-+    line.carries(UDP, true, 53, &datagram(0x41, 40));
++    line.carries(UDP, true, 4433, &datagram(0x41, 40));
 +    assert!(line.after(Duration::from_secs(3)));
-+    line.carries(UDP, false, 53, &datagram(0x41, 40));
-+    assert!(!line.after(MORE));
++    line.carries(UDP, false, 4433, &datagram(0x41, 40));
++    assert!(line.after(MORE - ms(1)));
++    assert!(!line.after(ms(1)));
 +}
 +
 +#[test]
@@ -6379,6 +6394,29 @@ index 0000000..8e41f74
 +}
 +
 +#[test]
++fn whoever_asks_for_several_names_at_once_waits_for_each() {
++    let mut line = Line::new();
++    let name = |line: &mut Line, ours| line.carries(UDP, ours, 53, &[7; 40]);
++    name(&mut line, true);
++    name(&mut line, true);
++    assert!(line.after(ms(100)));
++    name(&mut line, false);
++    assert!(line.after(PATIENCE - ms(101)), "one of them is still open");
++    name(&mut line, false);
++    assert!(!line.after(Duration::ZERO));
++    // One that comes after all is nobody's: the next one is waited for no less.
++    name(&mut line, false);
++    name(&mut line, true);
++    assert!(line.after(PATIENCE - ms(1)));
++    assert!(!line.after(ms(1)), "nobody answers");
++    // The machine is asked for names itself.
++    let mut line = Line::new();
++    line.hears(&frame(UDP, false, 53, THERE, 40000, 0, 40), false);
++    line.hears(&frame(UDP, true, 53, THERE, 40000, 0, 40), true);
++    assert!(!line.after(ms(1)));
++}
++
++#[test]
 +fn a_name_is_waited_for_and_a_call_to_everybody_is_not() {
 +    let now = Instant::now();
 +    let mut talks = Talks::default();
@@ -6392,8 +6430,7 @@ index 0000000..8e41f74
 +        &[],
 +        then,
 +    );
-+    assert!(talks.waits(then + MORE + ms(199), PATIENCE, false));
-+    assert!(!talks.waits(then + MORE + ms(200), PATIENCE, false));
++    assert!(!talks.waits(then, PATIENCE, false), "it has no parts");
 +    // One that says it is shorter than its own head carries nothing.
 +    let mut short = asks.clone();
 +    short[17] = 27;
@@ -6437,9 +6474,9 @@ index 0000000..8e41f74
 +    }
 +    let mut line = Line::new();
 +    line.hears(&ping(true, 5), true);
-+    assert!(line.after(2 * MORE));
++    assert!(line.after(MORE));
 +    line.hears(&ping(false, 6), false);
-+    assert!(line.after(2 * MORE), "that was another one's");
++    assert!(line.after(MORE), "that was another one's");
 +    line.hears(&ping(false, 5), false);
 +    assert!(!line.after(Duration::ZERO), "and nothing comes after it");
 +    line.hears(&ping(true, 5), true);
@@ -6599,6 +6636,12 @@ index 0000000..8e41f74
 +    assert!(line.talks.waits(line.now, Duration::from_secs(100), false));
 +    line.now += Duration::from_secs(41);
 +    assert!(!line.talks.waits(line.now, Duration::from_secs(100), false));
++    // The next part of an answer is expected for no longer than usual, and for a quarter of a shorter one.
++    line.tcp(false, 40000, 443, ACK | PSH, 1400);
++    for (patience, part) in [(100_000, 2000), (8000, 2000), (3000, 750), (1000, 250)] {
++        let waits = |after| line.talks.waits(line.now + after, ms(patience), false);
++        assert_eq!([ms(part) - ms(1), ms(part)].map(waits), [true, false]);
++    }
 +}
 +
 +/// One thing said in a conversation: when, by whom, and what.
@@ -6654,9 +6697,22 @@ index 0000000..8e41f74
 +        (!told.ours && (told.words || told.flags & SYN != 0)).then_some(!more && !hung_up)
 +    }
 +
-+    /// The question that is still open, or the last part of an answer that is not all of it.
++    fn names(&self) -> bool {
++        self.with.protocol == UDP && self.with.far_port == 53
++    }
++
++    /// The question that is still open, or the last part of an answer that is not all of it. Of several names that were
++    /// asked for the last one, as long as there are fewer answers.
 +    fn open(&self) -> Option<usize> {
 +        let asks = |one: &Told| one.ours && (one.words || one.flags & (SYN | ACK) == SYN);
++        if self.names() {
++            let count = |open: usize, one: &(Told, Said)| match one.0.ours {
++                true => open + usize::from(one.0.words),
++                false => open.saturating_sub(usize::from(one.0.words)),
++            };
++            let open = self.told.iter().fold(0, count) > 0;
++            return self.last(asks).filter(|_| open);
++        }
 +        let last = (0..self.told.len())
 +            .rfind(|at| asks(&self.told[*at].0) || self.answers(*at).is_some())?;
 +        let open = self.end(false).is_none() && self.answers(last) != Some(true);
@@ -6768,7 +6824,8 @@ index 0000000..8e41f74
 +        let tcp = self.with.protocol == TCP;
 +        let parts = (0..n)
 +            .rfind(|at| self.answers(*at) == Some(true))
-+            .filter(|_| self.end(false).is_none() && matches!(self.with.protocol, TCP | UDP));
++            .filter(|_| self.end(false).is_none() && !self.names())
++            .filter(|_| matches!(self.with.protocol, TCP | UDP));
 +        let asks = if self.with.protocol == CARD {
 +            ms(500)
 +        } else {
@@ -6782,7 +6839,9 @@ index 0000000..8e41f74
 +                || (whole && self.own())
 +                || self.under_way(true, n)
 +                || self.under_way(false, n));
-+        (self.own() && (within(self.open(), asks) || within(parts, ms(500) + self.way() * 2)))
++        (self.own()
++            && (within(self.open(), asks)
++                || within(parts, ms(2000).min(patience / 4) + self.way() * 2)))
 +            || (line && within(Some(n - 1), patience))
 +    }
 +}
@@ -6951,6 +7010,7 @@ index 0000000..8e41f74
 +        (TCP, 40000, 443),
 +        (TCP, 5000, 48592),
 +        (UDP, 40000, 9),
++        (UDP, 40000, 53),
 +        (UDP, 53, 40000),
 +        (ICMP, 5, 0),
 +        (CARD, 0, 0),
@@ -7072,7 +7132,7 @@ index 0000000..8e41f74
 +#[test]
 +fn the_numbers_are_those_that_were_chosen() {
 +    assert_eq!(PATIENCE, Duration::from_secs(8));
-+    assert_eq!((MORE, NEAR), (ms(500), ms(500)));
++    assert_eq!((MORE, NEAR, PARTS), (ms(2000), ms(500), 4));
 +    assert_eq!(
 +        (FAR, FORGOTTEN),
 +        (Duration::from_secs(1), Duration::from_secs(120))

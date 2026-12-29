@@ -65,7 +65,8 @@ once did not answer for five seconds, and virtax held the machine still until it
   or late.
 - **A year:** a machine with a diary, a web server and a database, to which virtax does something else after every month.
 - **132 well-known websites**, asked by curl over HTTP/2, HTTP/1.1 and, where they speak it, HTTP/3. It gives up after ten seconds by the
-  machine's clock, and must not give up on any that answers in ordinary time.
+  machine's clock, and must not give up on any that answers in ordinary time. Some do not always answer then either, so all are asked
+  twice in ordinary time, to compare.
 
 ## Faults on purpose
 
@@ -87,7 +88,7 @@ What decides whether time may be skipped knows nothing of KVM or sockets ([`leap
   each state it is checked that no time was skipped that somebody needed. Twenty rules are broken on purpose, one at a time, and the
   walk has to notice each.
 - **The network rule is written down twice**, once as the monitor carries it along and once worked out anew from all that was ever said.
-  Both have to agree in 43 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)). What 25 real websites said before their first
+  Both have to agree in 44 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)). What 25 real websites said before their first
   answer is a test of its own ([`sealed_tests.rs`](../virtax/sealed_tests.rs)).
 - **Every rule is changed in every small way** by [`alter.py`](alter.py): each comparison turned round, each number one more, each line
   left out. Each change has to make a test fail.
@@ -104,6 +105,7 @@ lives, too.
 | A lost packet was written off by what the machines had said before it could arrive | the walk through all orders | time skipped while something was under way |
 | Pings, lines that were hung up halfway, and the later parts of an answer from far away were not waited for | the world outside moved 150 ms away | time limits that ran out, in the very first round |
 | What a server says over HTTPS before it answers was taken for the answer, and the top of a page for the page | [132 real websites](real.py) | 27 of 309 answers ran into the time limit |
+| The next part of an answer was expected for half a second only | the same websites, asked from three other servers | Facebook pauses for up to 0.9 s in the middle of its page, and curl gave up on it |
 | A server with too much to do seemed gone to the machine, because the answer to its own question came too late | a monitor starved on purpose | one of two commands inside machines broke off |
 | Machines that talk without a break began to count at different moments, and never agreed | the etcd cluster | no time was skipped at all: safe, but slow |
 | A packet that came between two looks was counted wrongly, and every one after it then cost a tenth of a second | machines that tell each other ten times a second that they are still there | the same |

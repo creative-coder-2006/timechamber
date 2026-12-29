@@ -55,8 +55,8 @@ flags, numbers and lengths ([`talk.rs`](../virtax/talk.rs), [`wire.rs`](../virta
   on them, datagrams, pings, and the search for the card that has an address.
 - **An answer may come in parts.** A far server sends a few, and waits to hear that they came before it sends more. TCP marks the
   last of what a sender has to say: as long as that mark is missing, more is on its way. After the mark, a next part is still
-  expected for half a second, plus twice the way there and back, since many websites send the top of a page before they have made
-  the rest. At the front pages of 132 of them, every one of 10,237 later parts came within that, the last one after 0.44 s.
+  expected for 2 s, plus twice the way there and back, since many websites send the top of a page before they have made the rest. At
+  the front pages of 132 of them, asked from four servers, none of 70,650 later parts came more than 0.88 s after the one before.
 - **Over HTTPS a server has a few things to say before it answers:** tickets for the next time, and how it wants to speak HTTP/2. They
   come at once, however long the answer takes. Nobody else can read them, but how long they are can be seen, and at those 132
   websites that told all of them from the answer ([`sealed.rs`](../virtax/sealed.rs)). Over HTTP/3 the packets that only confirm are
@@ -64,7 +64,9 @@ flags, numbers and lengths ([`talk.rs`](../virtax/talk.rs), [`wire.rs`](../virta
 - **Whoever hangs up its own end after a question still waits.** The answer ends when the other side hangs up too.
 - **Whoever calls the machine waits for it, not it for them.** But what it sends them has to be confirmed, or it takes the line for
   dead. So that is waited for, and so is a caller that takes no more for now.
-- **Nothing is waited for longer than 8 s**, such as a connection that is kept open for news. `--patience` sets another limit.
+- **Names are counted.** Each is asked for by one packet and answered by one, so nothing more is expected once every one has its answer.
+- **Nothing is waited for longer than 8 s**, such as a connection that is kept open for news. `--patience` sets another limit. With a
+  shorter one the next part of an answer is expected for a quarter of it.
 - **`--whole-calls` counts a connection as one question** until somebody hangs up. That is for a program that calls an AI, which may
   begin its answer at once and go on with it seconds later.
 
@@ -88,8 +90,8 @@ The machines have to be on one server, and every one of them needs virtax with T
 ## While virtax does something else with the machine
 
 Pause, hibernate, capture, stop, move: virtax may do any of it in the middle of a skip. It gets the machine at once, whoever skips is
-told, and the machine goes on in ordinary time afterwards. Its date stays as far ahead as it was, also when it is started again from a
-captured point. Processors, memory, disks and nets may come and go while the skipping goes on.
+told, and the machine goes on in ordinary time afterwards, or is skipped again, on the other server too. Its date stays as far ahead as
+it was, also when it is started again from a captured point. Processors, memory, disks and nets may come and go while the skipping goes on.
 
 ## What happens when something goes wrong
 
@@ -110,8 +112,9 @@ Measured on a rented server with an AMD EPYC processor, from one timer to the ne
 | two machines with one time | not possible | **152 µs** |
 | three machines with one time | not possible | **156 to 187 µs** |
 
-A machine that does nothing still wakes about twelve times a second, for its kernel's housekeeping. That makes an idle day about 100 s.
-While time is skipped, a machine with one processor keeps about two of the server's processors busy.
+A machine that does nothing still wakes about twelve times a second, for its kernel's housekeeping. That makes an idle day about 80 s.
+While time is skipped, a machine with one processor keeps about two of the server's processors busy. If the server has none to spare,
+because the machine has as many as the server, whoever waits sleeps instead of watching, and a leap costs about 300 µs.
 
 ## Limits
 
@@ -126,6 +129,6 @@ While time is skipped, a machine with one processor keeps about two of the serve
   before.
 - **A connection that is kept busy keeps the machine at normal speed**, as it should. Chromium does this to fetch its own updates, so
   for SentinelBench it was kept from calling outside.
-- **An answer that a server writes in pieces more than half a second apart** counts as complete too early. `--whole-calls` is for that.
+- **An answer that a server writes in pieces more than 2 s apart** counts as complete too early. `--whole-calls` is for that.
 - **Other ways to ask are not known**, such as tunnels that are neither TCP nor UDP.
 - **Memory that virtax has put away on a disk** comes back in real time. A machine that waits for it may see that wait longer than it is.
