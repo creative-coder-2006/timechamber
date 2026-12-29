@@ -1,0 +1,26 @@
+program,figure,value
+PostgreSQL,cuts,300
+PostgreSQL,confirmed,3210
+PostgreSQL,missing,0
+etcd,minutes,60
+etcd,took,234
+etcd,elections,0
+cron and Redis,took,1352
+cron and Redis,runs,1440
+cron and Redis,minutes,1440
+cron and Redis,keys,300
+cron and Redis,early,0
+cron and Redis,late,0
+a year,days,30
+a year,hours,0.6
+a year,diary,720
+a year,questions,4320
+a year,wrong,0
+a year,off,-1.1
+websites,websites,132
+websites,times,3
+websites,questions,934
+websites,in_time,931
+websites,in_time_ordinarily,932
+websites,questions_at_first,309
+websites,in_time_at_first,282

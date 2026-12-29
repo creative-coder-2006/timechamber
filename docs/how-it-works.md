@@ -131,4 +131,6 @@ because the machine has as many as the server, whoever waits sleeps instead of w
   for SentinelBench it was kept from calling outside.
 - **An answer that a server writes in pieces more than 2 s apart** counts as complete too early. `--whole-calls` is for that.
 - **Other ways to ask are not known**, such as tunnels that are neither TCP nor UDP.
+- **On a server that is overloaded beyond measure** a packet may lie on a machine's net for more than a tenth of a second. Then the
+  machine's time may go on before it gets that packet.
 - **Memory that virtax has put away on a disk** comes back in real time. A machine that waits for it may see that wait longer than it is.

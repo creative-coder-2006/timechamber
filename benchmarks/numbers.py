@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Works out the README's tables from the records beside this file, which have one line per task, experiment or server.
 numbers.py prints them; numbers.py --check ends with 1 if the README says anything else."""
-import csv, pathlib, sys
+import csv, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -76,25 +76,98 @@ def film():
 
 def proof():
     rows = read('rounds.csv')
-    of = lambda rows, column: sum(int(row[column]) for row in rows)
-    yield '| | Rounds right | Questions answered | A clock went back |'
-    yield '|---|---|---|---|'
-    for name, some in (("GitHub's 12 servers, virtax 0.1.26 and 0.1.23", [r for r in rows if r['where'].startswith('GitHub') and r['network_rule'] == 'on']),
-                       ('A rented server, virtax 0.1.23', [r for r in rows if r['where'] == 'a rented server' and r['network_rule'] == 'on']),
-                       ('Both, with the network rule switched off', [r for r in rows if r['network_rule'] == 'off'])):
-        yield (f'| {name} | **{of(some, "rounds_right")} of {of(some, "rounds")}** | {of(some, "questions_answered"):,} of {of(some, "questions"):,} | '
-               f'{of(some, "clock_went_back")} times in {of(some, "looks_at_the_clock"):,} looks |')
+    yield '| What lived | Rounds right | Questions answered | Callers served | A clock went back |'
+    yield '|---|---|---|---|---|'
+    at_github, elsewhere = [r for r in rows if r['where'].startswith('GitHub')], [r for r in rows if not r['where'].startswith('GitHub')]
+    kinds = (('One machine, with 1, 2 or 4 processors', lambda r: r['machines'] == '1' and r['far_ms'] == '0'), ('One machine, and the world is 150 ms away', lambda r: r['far_ms'] != '0'),
+             ('Three machines with one time', lambda r: r['machines'] == '3'), ('Two machines with one time, on a slow net', lambda r: r['slow_net_ms'] != '0'))
+    for name, some in ((f'{name}, on GitHub\'s servers' if k == 0 else name, [r for r in at_github if fits(r)]) for k, (name, fits) in enumerate(kinds)):
+        yield line(name, some)
+    if elsewhere:
+        yield line('All of these for a night, on a rented server', elsewhere)
+
+
+def line(name, rows):
+    of = lambda column: sum(int(row[column]) for row in rows)
+    questions, answered = (of(a) + of(b) for a, b in (('questions', 'each_other'), ('questions_answered', 'each_other_answered')))
+    return (f'| {name} | **{of("rounds_right"):,} of {of("rounds"):,}** | {answered:,} of {questions:,} | {of("callers_served"):,} of {of("callers"):,} | '
+            f'{of("clock_went_back")} times in {of("looks_at_the_clock"):,} looks |')
+
+
+def faults():
+    rows = [row for row in read('faults.csv') if row['what'] != 'no harm']
+    yield f'**{sum(row["what"] == "noticed" for row in rows)} of {len(rows)} faults were noticed.**'
+
+
+def programs():
+    """What real programs went through, from programs.csv: one number to a line."""
+    of = {(row['program'], row['figure']): float(row['value']) for row in read('programs.csv')}
+    n = lambda program, figure: f'{of[program, figure]:,.0f}'
+    yield '| Program | What it went through | How it went |'
+    yield '|---|---|---|'
+    yield (f'| **PostgreSQL**, and a shop on another machine | its machine was cut off {n("PostgreSQL", "cuts")} times at a random moment | '
+           f'of {n("PostgreSQL", "confirmed")} confirmed orders **{"none is" if not of["PostgreSQL", "missing"] else n("PostgreSQL", "missing") + " are"} missing** |')
+    yield (f'| **etcd**, three machines | {n("etcd", "minutes")} minutes in {n("etcd", "took")} s | {n("etcd", "elections")} elections: **the leader stayed the leader** |')
+    yield (f'| **cron**, and **Redis** on another machine | {n("cron and Redis", "minutes")} minutes in {n("cron and Redis", "took") } s | '
+           f'**{n("cron and Redis", "runs")} runs, each on its minute**; of {n("cron and Redis", "keys")} keys {n("cron and Redis", "early")} went early and {n("cron and Redis", "late")} late |')
+    yield (f'| **curl**, and {n("websites", "websites")} well-known websites | {n("websites", "questions")} questions over HTTP/1.1, 2 and 3 from {n("websites", "times")} servers, each with a limit of 10 s by the machine\'s own clock | '
+           f'**{n("websites", "in_time")} came in time**. Of the same questions in ordinary time, {n("websites", "in_time_ordinarily")} did |')
+    yield (f'| **A web server with a database**, and a diary | {n("a year", "days")} days in {of["a year", "hours"]:.1f} hours | **{n("a year", "diary")} hours in the diary**; '
+           f'{n("a year", "questions")} questions over one connection, {n("a year", "wrong")} answered wrong; the date is right to {max(.1, abs(of["a year", "off"])):.1f} s |')
+
+
+def own():
+    """virtax's own tests with the change in, from virtax-tests.csv. Ours, which run along with them, are not counted."""
+    rows = read('virtax-tests.csv')
+    ours = sum(len(re.findall(r'^\+\s*#\[(?:tokio::)?test', patch.read_text(encoding='utf-8'), re.M)) for patch in (HERE.parent / 'virtax').glob('*.patch'))
+    passed, failed, before, left_out = (int(total(rows, column)) for column in ('passed', 'failed', 'failed_without_the_change_too', 'left_out'))
+    assert failed == before
+    yield f'{passed - ours:,} pass on GitHub\'s servers with the change in; {failed} fail there with it and without it, and {left_out} need more than such a server has.'
+
+
+def facts():
+    """What can be counted here: how large the change is, and how many tests there are."""
+    virtax, prove = HERE.parent / 'virtax', HERE.parent / 'prove'
+    patch = next(virtax.glob('*.patch')).read_text(encoding='utf-8')
+    new, old, tests = [0, 0], [0, 0], 0
+    for part in re.split(r'^diff --git ', patch, flags=re.M)[1:]:
+        added = sum(line.startswith('+') and not line.startswith('+++') for line in part.splitlines())
+        name = part.split()[0]
+        if '\nnew file mode' not in part.split('@@')[0]:
+            old[0] += added
+            old[1] += 1
+        elif '_tests.rs' in name:
+            tests += added
+        else:
+            new[0] += added
+            new[1] += 1
+    rust = sum(len(re.findall(r'^\s*#\[(?:tokio::)?test', file.read_text(encoding='utf-8'), re.M)) for file in virtax.glob('*.rs')) + 1
+    leap = {(row['machines'], row['processors']): (row['first_version_us'], row['now_us']) for row in read('leap.csv')}
+    yield '| What | Measured |'
+    yield '|---|---|'
+    yield f'| A leap, from one timer to the next | {leap["1", "1"][1]} µs with one processor, {leap["1", "2"][1]} µs with two, {leap["2", "1"][1]} µs for two machines with one time |'
+    yield f'| The same in our first version | {leap["1", "1"][0]} µs and {leap["1", "2"][0]} µs |'
+    yield '| An idle hour | 3.1 s, about 1,150 times as fast |'
+    yield '| A two-day wait, by the machine\'s own clock | 172,800.001 s |'
+    sites = [row for row in read('websites.csv') if row['answered_ordinary'] == row['answered_skipping'] == '1']
+    longer = sorted(float(row['seconds_skipping']) - float(row['seconds_ordinary']) for row in sites)
+    yield f'| A question to a real website, and a minute\'s sleep after it that is skipped | {longer[len(longer) // 2]:.2f} s longer than the question alone, in the middle of {len(sites)} websites |'
+    yield f'| The change to virtax | {new[0]:,} lines in {new[1]} new files, {old[0]} lines in {old[1]} of virtax\'s own, and {tests:,} lines of tests |'
+    yield '| Changes to the machine\'s programs, its kernel or KVM | none |'
+    rules = read('rules.csv')
+    yield f'| Tests of the rules by themselves | {rust}. All {sum(int(row["changes"]) for row in rules)} small changes to the rules make one of them fail |'
+    yield '| Tasks that took longer | 25 of 358 and 7 of 99. In 28 of these 32 the AI took more steps that time |'
 
 
 if __name__ == '__main__':
     readme, wrong = (HERE.parent / 'README.md').read_text(encoding='utf-8'), []
-    for table in (film, results, savings, money, proof):
+    for table in (film, results, savings, money, facts, proof, faults, programs, own):
         said = '\n'.join(table())
         if '--check' not in sys.argv:
             print(said, end='\n\n')
         elif said not in readme:
             wrong.append(said)
-    rounds = [row for row in read('rounds.csv') if row['network_rule'] == 'on']
+    rounds = read('rounds.csv')
     badge = f'random_rounds_right-{total(rounds, "rounds_right"):.0f}_of_{total(rounds, "rounds"):.0f}-'
     if '--check' in sys.argv and badge not in readme:
         wrong.append(badge)

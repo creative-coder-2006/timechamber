@@ -7,8 +7,8 @@
 
 <p align="center">
 <a href="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml"><img src="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml/badge.svg" alt="The tests"></a>
-<a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-420_of_420-257de0" alt="420 of 420 random rounds right"></a>
-<a href="#try-it"><img src="https://img.shields.io/badge/virtax-0.1.26_and_0.1.23-59636e" alt="For virtax 0.1.26 and 0.1.23"></a>
+<a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-275_of_275-257de0" alt="275 of 275 random rounds right"></a>
+<a href="#try-it"><img src="https://img.shields.io/badge/virtax-0.1.26-59636e" alt="For virtax 0.1.26"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/our_code-Apache_2.0-59636e" alt="Our code is under Apache 2.0"></a>
 </p>
 
@@ -22,13 +22,13 @@
 <a href="#try-it">Try it</a>
 </p>
 
-**Computers spend much of their time waiting: for a timer, for a pause to end, for the next try.** Timechamber lets a
-[virtax](https://github.com/boxd-sh/virtax) machine skip that waiting and nothing else, even while a live AI uses it over the
-internet. Its programs need no change, and they still see every second go by.
+**Computers spend much of their time waiting: for a timer, for a pause to end, for the next try.** Timechamber gives
+[virtax](https://github.com/boxd-sh/virtax) one more command, `vx machine skip`. It lets machines skip that waiting and nothing else, even
+while a live AI uses them over the internet. Their programs need no change, and they still see every second go by.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/tiles-dark.svg">
-<img src="docs/pictures/tiles-light.svg" width="100%" alt="1.7x on office tasks and 2.5x on website tasks by a live AI, with the same score. 44x to 65x for a lab robot. 420 of 420 random rounds right, and 0 of 58 with our network rule switched off.">
+<img src="docs/pictures/tiles-light.svg" width="100%" alt="1.7x office tasks, a live AI, same score. 2.5x website tasks, a live AI, same score. 44x to 65x a lab robot, from an hour to four days. 275 random rounds, all right, 30 of 30 planted faults noticed.">
 </picture>
 
 ## See it run
@@ -46,17 +46,17 @@ from 186 s to 81 s, 2.3x, and the average over all tasks is 1.7x ([all takes](do
 On the command line, an hour looks like this:
 
 ```console
-$ ./timechamber.py run demo -- sh -c 'date; sleep 3600; date'
-Tue Dec 29 21:33:14 UTC 2026
-Tue Dec 29 22:33:14 UTC 2026
-The machine lived 60.4 minutes in 5.8 seconds: 626.1 times as fast.
+$ vx machine skip $machine -- sh -c 'date; sleep 3600; date'
+Tue Dec 29 19:50:51 UTC 2026
+Tue Dec 29 20:50:51 UTC 2026
+│ The machine lived 60.0 minutes in 3.1 seconds: 1159.5 times as fast
 ```
 
 > [!TIP]
-> **Judging this?** One minute: the recording above. Three more: [how it works](#how-it-works) and
-> [the proof](#does-it-skip-anything-it-must-not). Then the code: [`leap.rs`](virtax/leap.rs) decides, [`chamber.rs`](virtax/chamber.rs)
-> moves the clocks, [`wire.rs`](virtax/wire.rs) listens to the network. [A whole test run](https://github.com/creative-coder-2006/timechamber/actions/runs/52507789253)
-> is public.
+> **Judging this?** One minute: the recording above. Three more: [how it works](#how-it-works), [what was hard](#what-was-hard-about-it)
+> and [the proof](#does-it-skip-anything-it-must-not). Then the code: [`leap.rs`](virtax/leap.rs) decides, [`clocks.rs`](virtax/clocks.rs)
+> moves the clocks, [`talk.rs`](virtax/talk.rs) and [`sealed.rs`](virtax/sealed.rs) follow the network, [`group.rs`](virtax/group.rs) keeps
+> several machines together. To see it run: [one line](#try-it) on an empty server.
 
 ## Who it is for
 
@@ -73,10 +73,11 @@ stayed as they were, because the whole machine has one clock.
 Robots, schedulers, backups, retries, sign-ins that expire. The software of a real lab robot went through a four-day experiment
 in 90 minutes. It did all 510 steps, and by its own clock it took the full four days.
 
-### Your tests are slow because they sleep: an idle hour in 6 seconds
+### Your tests are slow because they sleep: an idle hour in 3 seconds
 
-`./timechamber.py run MACHINE -- YOUR-TEST` runs a test in a machine and skips whatever it waits for. When the test calls a
-service outside, that call gets the real time it needs.
+`vx machine skip MACHINE -- YOUR-TEST` runs a test in a machine, skips whatever it waits for, and ends with what the test ends with.
+When the test calls a service outside, that call gets the real time it needs. A client, a server and a database may be three machines:
+they share one time.
 
 ### It is not for you if your computer never rests, or if you want the internet to be faster
 
@@ -118,7 +119,7 @@ most. If it waits nine tenths of the time, ten times.
 ### When it saves time but no money
 
 - **Your card is busy anyway.** If other runs use it while one waits, there is nothing to save on the card.
-- **Your server is full.** Skipping takes about one processor for as long as it lasts, so fewer machines fit on a server. We ran 5
+- **Your server is full.** Skipping keeps processors busy for as long as it lasts, so fewer machines fit on a server. We ran 5
   office computers side by side instead of 11.
 - **Waiting costs you next to nothing.** 121 waiting robots fit on one server at normal speed. With Timechamber that server got through
   2.5 times as much lab time, not 65 times. Filled like that, normal speed comes to about $0.34 instead of $0.45
@@ -132,7 +133,8 @@ most. If it waits nine tenths of the time, ten times.
 <br><sub>Click a chart to look up every single task.</sub>
 </p>
 
-In both, a live AI ([Holo4-35B](https://huggingface.co/Hcompany), asked over the internet) decided every step, once at each speed.
+In both, a live AI ([Holo4-35B](https://huggingface.co/Hcompany), asked over the internet) decided every step, once at each speed. All
+benchmarks here were run with Timechamber's first version, on virtax 0.1.23. A leap has become about twice as cheap since.
 
 ### Where the time goes: the AI thinks as long as before
 
@@ -160,17 +162,15 @@ maker's simulator in place of the motors.
 
 | What | Measured |
 |---|---|
-| An idle hour | 5.8 s, 626 times as fast |
-| An hour's wait, by the robot's own clock | 3,600.003 s |
-| A two-day wait, by its own clock | 172,800.001 s |
-| Leaps in the four-day experiment | 26,262,004 |
-| A nap ends too late by | 0.09 to 0.67 ms in the middle, 18.7 ms at most |
-| How often it looks for rest | every 25 µs |
-| Lab time that a full server gets through | 2.5 times as much |
-| Tasks that took longer | 25 of 358 and 7 of 99. In 28 of these 32 the AI took more steps that time |
-| The patch | 1,222 lines in four new files, 86 lines in six of virtax's own |
+| A leap, from one timer to the next | 71 µs with one processor, 97 µs with two, 152 µs for two machines with one time |
+| The same in our first version | 157 µs and 190 µs |
+| An idle hour | 3.1 s, about 1,150 times as fast |
+| A two-day wait, by the machine's own clock | 172,800.001 s |
+| A question to a real website, and a minute's sleep after it that is skipped | 0.12 s longer than the question alone, in the middle of 128 websites |
+| The change to virtax | 3,903 lines in 11 new files, 519 lines in 28 of virtax's own, and 3,185 lines of tests |
 | Changes to the machine's programs, its kernel or KVM | none |
-| Tests for every change | 14 in Rust, 18 in Python, 200,000 made-up situations, 348 random rounds on 12 servers |
+| Tests of the rules by themselves | 69. All 543 small changes to the rules make one of them fail |
+| Tasks that took longer | 25 of 358 and 7 of 99. In 28 of these 32 the AI took more steps that time |
 
 ## How it works
 
@@ -179,10 +179,12 @@ maker's simulator in place of the motors.
 <img src="docs/pictures/fold-light.svg" width="100%" alt="A sketch of a machine's time. Its own clock counts work, long waits and a question to the internet. On the world's clock the work and the wait for the answer are as long as before, and every other wait is gone.">
 </picture>
 
-For every machine, virtax starts one program on the server, the monitor. Timechamber is a patch to that program.
+For every machine, virtax starts one program on the server, the monitor. Timechamber is a change to that program, and to those that
+pass the command on to it.
 
-1. **Look.** When no processor of the machine does anything, all of them are held for a moment.
-2. **Ask.** Does anything but time keep the machine? An interrupt on its way, a disk, an answer from the internet? Then it is let go.
+1. **Look.** KVM counts what each processor does. When all of them seem to sleep, they are held for a moment.
+2. **Ask.** Does anything but time keep the machine? An interrupt on its way, a disk, an answer from the internet, another machine?
+   Then it is let go.
 3. **Leap.** If not, all of its clocks move to its next timer at once. The timer goes off, and the work goes on.
 
 [How it works in full, with its limits](docs/how-it-works.md)
@@ -191,7 +193,7 @@ For every machine, virtax starts one program on the server, the monitor. Timecha
 
 ```mermaid
 flowchart LR
-    look("Look<br/>every 25 µs") -- "all processors rest" --> hold("Hold them all")
+    look("Look<br/>at KVM's counts") -- "all processors sleep" --> hold("Hold them all")
     hold --> ask{"Is anything<br/>but time<br/>awaited?"}
     ask -- "no" --> leap("Leap<br/>all clocks to<br/>the next timer")
     ask -- "yes: an interrupt, a disk,<br/>an answer from outside" --> go("Let go")
@@ -203,68 +205,108 @@ flowchart LR
     style ask fill:#d9591a,stroke:#d9591a,color:#ffffff
 ```
 
+### Several machines, one time
+
+`vx machine skip ONE TWO THREE` lets machines that work together share one time. If a web server asks its database, or three
+machines elect a leader, none of them may run ahead. They leap together, and only when all of them rest and nothing is under way
+between them. A machine with nothing to do stays asleep through the others' leaps, so each leap costs only those that have work.
+
 ### What was hard about it
 
-- **A machine has many clocks, and they must never disagree.** Each processor has a counter and a timer of its own, and KVM keeps one
-  more clock for all of them. They move by the same step, while no processor runs
-  ([`set`](virtax/chamber.rs#L230-L245)).
-- **"Does nothing" is not "waits for nothing".** Before every leap, each processor's waiting interrupts and virtax's disk queues are
-  looked at. If anything is on its way, nothing moves ([`halted`](virtax/chamber.rs#L107-L117), [`leap`](virtax/leap.rs#L20-L34)).
+- **A machine has many clocks, and they must never disagree.** Each processor has a counter and a timer of its own, KVM keeps one more
+  clock, and there are an ACPI timer, a battery clock and the date. All move by the same step while no processor runs, and each
+  processor's own thread moves its processor ([`Clocks::shift`](virtax/clocks.rs#L751-L787), [`Errands`](virtax/clocks.rs#L64-L72)).
+- **"Does nothing" is not "waits for nothing".** Between a disk's answer and the interrupt that tells of it lie a few microseconds in
+  which the machine looks idle and nothing is open. We made that gap longer on purpose: without the rule for it, a file that takes
+  0.15 s took 46 s by the machine's own clock ([`Control::stop`](virtax/chamber.rs#L254-L296), [`rests_until`](virtax/leap.rs#L23-L35)).
 - **The internet answers in real time.** Skip a second while a question is out, and the machine gives up before the answer can come. So
-  the ports and flags of every packet tell who owes whom an answer. What the packets carry is not looked at
-  ([`hear`](virtax/wire.rs#L161-L198)).
-- **It must never leave a machine standing.** If whoever controls the time crashes, or a clock cannot be set, the machine goes on by
-  itself in ordinary time ([`free`](virtax/chamber.rs#L255-L263)).
-- **virtax 0.1.26 has a processor that no machine knows of.** It brings memory back faster. Its counter has to move with the others, or
-  KVM keeps the machine's clock less well.
-- **Long waits broke the sums.** Beyond about two hours in one leap, 64 bits were not enough. Now spans of years are tested
-  ([`cycles`](virtax/leap.rs#L37-L40)).
+  every conversation is followed by the ports, flags, numbers and lengths of its packets, never by what they say: answers in parts,
+  from far away, over lines that were hung up halfway ([`Talk`](virtax/talk.rs#L281-L302)).
+- **Over HTTPS a server talks before it answers.** It hands out tickets for the next time and settles how to speak HTTP/2, all of it
+  sealed. As long as that was taken for the answer, 27 of 309 questions to real websites ran into their time limit. The lengths of
+  what it says give it away. Now as many answers come in time as without skipping ([`is_answer`](virtax/sealed.rs#L194-L210)).
+- **Several machines cannot be stopped at the same instant.** While one is looked at, another may just be sending it something. So each
+  says what it ever sent and got, and only if the sums agree is nothing under way. Every order in which this can happen was walked
+  through ([`Leader`](virtax/group.rs#L107-L113)).
+- **virtax has its own hands on the machine.** It may pause, save or move it in the middle of a skip, or give it another processor. It
+  gets the machine at once, and the machine's date stays as far ahead as it was ([`Chamber::let_go`](virtax/chamber.rs#L893-L898)). A
+  machine that was moved between two servers 60 times in the middle of a skip stood still for 28 ms, against 25 ms without one.
+- **It must never leave a machine standing.** If whoever controls the time crashes, or a monitor is killed, every machine goes on by
+  itself in ordinary time ([`Control::part`](virtax/chamber.rs#L475-L485)).
+- **Speed is all in the leap.** A year has about 380 million of them. Processors are watched without being stopped, and read and moved by
+  their own threads at the same time: 71 µs from timer to timer instead of 157 µs in our first version.
 
 ## Does it skip anything it must not?
 
 <p align="center">
-<a href="benchmarks/rounds.csv"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/rounds-dark.svg"><img src="docs/pictures/rounds-light.svg" width="100%" alt="300 of 300 rounds were right on 12 of GitHub's servers with every wait skipped, and 0 of 48 with the network rule switched off."></picture></a>
+<a href="prove/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/rounds-dark.svg"><img src="docs/pictures/rounds-light.svg" width="100%" alt="275 of 275 random rounds were right with every wait skipped, and 30 of 30 faults built in on purpose were noticed."></picture></a>
 </p>
 
-[`prove/`](prove) tries to catch it. In every round a machine naps, asks a server outside, writes files and does sums, all at random
-and all at once, with every wait skipped. Then everything is checked by the machine's own clocks.
+[`prove/`](prove) tries to catch it. In every round, machines nap, ask servers outside and each other, write files and do sums, all at
+random and all at once, with every wait skipped. Then everything is checked by the machines' own clocks.
 
-**The crosses matter as much as the squares.** With our network rule switched off, the test has to notice, and it did in every round.
+| What lived | Rounds right | Questions answered | Callers served | A clock went back |
+|---|---|---|---|---|
+| One machine, with 1, 2 or 4 processors, on GitHub's servers | **125 of 125** | 2,124 of 2,124 | 1,476 of 1,476 | 0 times in 1,874,612 looks |
+| One machine, and the world is 150 ms away | **50 of 50** | 830 of 830 | 506 of 506 | 0 times in 633,680 looks |
+| Three machines with one time | **50 of 50** | 3,520 of 3,520 | 865 of 865 | 0 times in 90,631 looks |
+| Two machines with one time, on a slow net | **50 of 50** | 2,325 of 2,325 | 1,075 of 1,075 | 0 times in 117,496 looks |
 
-| | Rounds right | Questions answered | A clock went back |
-|---|---|---|---|
-| GitHub's 12 servers, virtax 0.1.26 and 0.1.23 | **300 of 300** | 2,580 of 2,580 | 0 times in 312,859 looks |
-| A rented server, virtax 0.1.23 | **120 of 120** | 1,001 of 1,001 | 0 times in 116,190 looks |
-| Both, with the network rule switched off | **0 of 58** | 141 of 453 | 0 times in 51,473 looks |
+**The crosses matter as much as the squares.** Each stands for a fault that we built into the monitor on purpose, one at a time, such as
+"one processor's counter is not moved with the others". Real machines lived with it, and the tests had to notice. **30 of 30 faults were noticed.**
 
-Every change to the code [is tried again on 12 fresh servers](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml).
+### Real programs, unchanged
+
+| Program | What it went through | How it went |
+|---|---|---|
+| **PostgreSQL**, and a shop on another machine | its machine was cut off 300 times at a random moment | of 3,210 confirmed orders **none is missing** |
+| **etcd**, three machines | 60 minutes in 234 s | 0 elections: **the leader stayed the leader** |
+| **cron**, and **Redis** on another machine | 1,440 minutes in 1,352 s | **1,440 runs, each on its minute**; of 300 keys 0 went early and 0 late |
+| **curl**, and 132 well-known websites | 934 questions over HTTP/1.1, 2 and 3 from 3 servers, each with a limit of 10 s by the machine's own clock | **931 came in time**. Of the same questions in ordinary time, 932 did |
+| **A web server with a database**, and a diary | 30 days in 0.6 hours | **720 hours in the diary**; 4,320 questions over one connection, 0 answered wrong; the date is right to 1.1 s |
+
+### Every way that things can go
+
+The rules that decide know nothing of KVM or sockets, so they can be tested to the end. For small groups of machines, every order in
+which processors, network cards, packets and the monitors' own words can take turns was walked through: 45 million states, and in none
+was time skipped that somebody needed. Twenty rules broken on purpose were noticed there too, and so was each of 543 small changes to
+the code that decides.
+
+virtax has tests of its own, too. Of those for the four programs that are changed, 2,108 pass on GitHub's servers with the change in; 2 fail there with it and without it, and 197 need more than such a server has.
+
+[How all of this is tested, and what it does not show](prove/README.md)
 
 ## Try it
 
-**What it takes:** a server for experiments, not one that others rely on. x86-64, KVM, `sudo`, and Linux 6.17 or newer.
+**What it takes:** a server of your own to try things out on, not one that others rely on. x86-64, KVM, `sudo` without a password, and
+Linux 6.17 or newer.
+
+```sh
+curl -fsSL https://github.com/creative-coder-2006/timechamber/releases/latest/download/try.sh | bash
+```
+
+That installs virtax 0.1.26 if it is not there, puts four of its programs in place with Timechamber in them, starts a machine and has it
+sleep for an hour. Then:
+
+```sh
+vx machine skip $machine --for 1d              # a day of its life
+vx machine skip $machine -- sleep 3600         # as long as a command runs in it
+vx machine skip $web $database $cache          # with one time for all three, until ctrl-c
+vx machine skip --help
+```
+
+`sudo tools/install.sh undo` puts virtax's own programs back.
+
+### Build it yourself
 
 ```sh
 git clone https://github.com/creative-coder-2006/timechamber && cd timechamber
-tools/virtax.sh && . ~/virtax/env      # only if virtax is not on the server yet; installs 0.1.26
-tools/build.sh                         # needs git, gcc, make and rustup's cargo
-sudo tools/install.sh                  # sudo tools/install.sh undo puts virtax's own monitor back
+tools/virtax.sh && . ~/virtax/env      # only if virtax is not on the server yet
+tools/build.sh                         # needs git, curl, gcc, make and rustup's cargo; a quarter of an hour
+sudo tools/install.sh
 ```
 
-Then start a machine, and take its waits away:
-
-```sh
-disk=$(vx disk from-image docker.io/library/alpine:3.22 --name demo --json | jq -r .id) && vx disk wait $disk
-net=$(vx network create --name demo --json | jq -r .id)
-vx machine create $disk --name demo --cpus 1 --memory 256M --net eth0=$net --wait -- sleep 10000000
-
-./timechamber.py run demo -- sleep 3600     # an hour, in a few seconds
-./timechamber.py skip demo --for 1d         # a day in the machine's life
-./timechamber.py --help
-```
-
-### For virtax 0.1.23
-
-There is a patch for each of the two releases. Write `VIRTAX=0.1.23` in front of `tools/virtax.sh` and `tools/build.sh`.
+[`timechamber.py`](timechamber.py) does the same from Python, straight at the monitor, and can also hold a machine's time still.
 
 ## What is new here
 
@@ -272,30 +314,35 @@ Everything in this repository was made for the virtax holiday hackathon by team 
 it apart:
 
 - **A live AI goes on working while the machine's waits are skipped, with the internet on.** That is what the network rule is for.
-- **One clock for the whole machine.** [AgentEnv](https://www.agentenvframework.com/docs/environments/virtual-clock) by Scale AI gives a set of
-  apps for training agents a virtual clock too, but its app servers need code to follow it. Here programs need nothing.
+- **One clock for whole machines, and for several of them.** [AgentEnv](https://www.agentenvframework.com/docs/environments/virtual-clock) by
+  Scale AI gives a set of apps for training agents a virtual clock too, but its app servers need code to follow it. Here programs need
+  nothing.
+- **It is a command of virtax's own**, and goes the way that every other one goes: from `vx` through the control plane and the worker to the
+  monitor.
 - **It works from outside.** [libfaketime](https://github.com/wolfcw/libfaketime) tells single programs another time from inside, and programs
   that ask the kernel themselves, such as those written in Go, get past it.
 - **Measured with a live AI**, on two public benchmarks, task by task at both speeds.
 
 ## Limits
 
-- For virtax **0.1.26 and 0.1.23**, on x86-64. All benchmarks were run on 0.1.23.
+- For virtax **0.1.26**, on x86-64.
 - The machine's date runs ahead of the world's.
-- Machines that work together do not share one time.
+- Machines that share one time have to be on one server.
 - What never rests gains nothing.
-- Skipping costs about one processor for as long as it lasts.
+- While a machine's waits are skipped, about two of the server's processors are busy with it.
+
+[All limits](docs/how-it-works.md#limits)
 
 ## Find your way around
 
 | Where | What |
 |---|---|
-| [`timechamber.py`](timechamber.py) | the command |
-| [`virtax/`](virtax) | the patch for each release of virtax, and the four files it adds, to read |
-| [`prove/`](prove) | the test that tries to catch it |
+| [`virtax/`](virtax) | the change to virtax: one patch, and the files it adds, to read |
+| [`prove/`](prove) | the tests that try to catch it |
 | [`benchmarks/`](benchmarks) | every record. The tables and pictures on this page are made from them, and GitHub checks that they agree |
 | [`docs/`](docs) | [how it works](docs/how-it-works.md) and [the benchmarks](docs/benchmarks.md) in full |
 | [`tools/`](tools) | build it, install it, take it off again |
+| [`timechamber.py`](timechamber.py) | the same from Python |
 
 **Licences.** Our own programs are under [Apache 2.0](LICENSE). Everything in [`virtax/`](virtax) is a change to boxd's virtax, so virtax's own
 licence applies to it: [PolyForm Noncommercial, with the Virtax Small Company Exception](virtax/LICENSE.md).

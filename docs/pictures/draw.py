@@ -130,12 +130,12 @@ def results():
 
 def tiles(theme):
     """The four numbers to remember."""
-    lines, rows = results(), read('rounds.csv')
-    of = lambda rule, column: sum(int(r[column]) for r in rows if r['network_rule'] == rule)
+    lines, rows, faults = results(), read('rounds.csv'), planted()
+    of = lambda column: sum(int(r[column]) for r in rows)
     times = [a / b for _, _, a, b in lines]
     four = ((f'{times[0]:.1f}x', 'office tasks', 'a live AI, same score'), (f'{times[1]:.1f}x', 'website tasks', 'a live AI, same score'),
             (f'{times[2]:.0f}x to {times[-1]:.0f}x', 'a lab robot', 'from an hour to four days'),
-            (f'{of("on", "rounds_right")} of {of("on", "rounds")}', 'random rounds right', f'{of("off", "rounds_right")} of {of("off", "rounds")} with our rule off'))
+            (f'{of("rounds_right"):,}', 'random rounds, all right' if of('rounds_right') == of('rounds') else f'of {of("rounds"):,} rounds right', f'{sum(faults)} of {len(faults)} planted faults noticed'))
     p = Picture(theme, 172, '. '.join(f'{number} {what}, {more}' for number, what, more in four))
     for k, (number, what, more) in enumerate(four):
         x = 18 + 316 * k
@@ -267,30 +267,51 @@ def fold(theme):
     return p.file()
 
 
+def planted():
+    """For each fault that was built in on purpose, whether the tests noticed."""
+    return [row['what'] == 'noticed' for row in read('faults.csv') if row['what'] != 'no harm']
+
+
+def kind(row):
+    """What lived in some rounds, in words."""
+    machines, processors = int(row['machines']), int(row['processors'])
+    if machines > 1:
+        return f'{machines} machines, one time' if row['slow_net_ms'] == '0' else f'{machines} machines, a slow net'
+    return f'{processors} processor{"s" * (processors > 1)}' if row['far_ms'] == '0' else f'the world {row["far_ms"]} ms away'
+
+
 def rounds(theme):
-    """Every round on GitHub's servers: a square for one that was right, a cross for one in which the test noticed."""
-    rows = [r for r in read('rounds.csv') if r['where'].startswith('GitHub')]
-    of = lambda rule, column: sum(int(r[column]) for r in rows if r['network_rule'] == rule)
-    p = Picture(theme, 330, f'{of("on", "rounds_right")} of {of("on", "rounds")} rounds were right with every wait skipped, and {of("off", "rounds_right")} of {of("off", "rounds")} with the network rule switched off')
-    left, right, step, top = 246, 1100, 16, 106
-    p.say(left, 40, f'{of("on", "rounds_right")} of {of("on", "rounds")} rounds right', 30, weight=800, more=' letter-spacing="-.5"')
-    p.say(left, 72, f'every wait skipped, {of("on", "questions_answered"):,} of {of("on", "questions"):,} questions answered', 21, 'dim')
-    p.say(1240, 40, f'{of("off", "rounds_right")} of {of("off", "rounds")}', 30, weight=800, at='end', more=' letter-spacing="-.5"')
-    p.say(1240, 72, 'network rule off', 21, 'dim', at='end')
-    kinds = sorted({(r['virtax'], int(r['processors'])) for r in rows}, key=lambda k: (k[0] != '0.1.26', k[1]))
-    for k, (virtax, processors) in enumerate(kinds):
-        y = top + 34 * k + (10 if k > 2 else 0)
-        p.say(left - 20, y + 14, f'{virtax}, {processors} processor{"s" * (processors > 1)}', 20, 'dim', at='end')
-        for rule, x in (('on', left), ('off', right)):
-            for r in (r for r in rows if (r['virtax'], int(r['processors']), r['network_rule']) == (virtax, processors, rule)):
-                good = int(r['rounds_right'])
-                for n in range(int(r['rounds'])):
-                    if n < good:
-                        p.box(x, y, 13, 17, 'work', 3)
-                    else:
-                        p.add(f'<path d="M{x + 1.5} {y + 3.5}l10 10m0 -10l-10 10" stroke="{p.colour["bad"]}" stroke-width="2.8" stroke-linecap="round"/>')
-                    x += step
-                x += 8
+    """Every round on GitHub's servers as a square of its own, red if anything was wrong in it. Beside them a cross for every
+    fault that was built in on purpose and noticed."""
+    rows, faults = [r for r in read('rounds.csv') if r['where'].startswith('GitHub')], planted()
+    of = lambda column, some=rows: sum(int(r[column]) for r in some)
+    left, wide, right, top, kinds = 262, 800, 1112, 104, list(dict.fromkeys(kind(r) for r in rows))
+    step = min(15, math.sqrt(wide * 250 / of('rounds')))
+    across = int(wide / step)
+    blocks = [(what, [r for r in rows if kind(r) == what]) for what in kinds]
+    highs = [max(26, math.ceil(of('rounds', some) / across) * step) for _, some in blocks]
+    p = Picture(theme, round(top + sum(highs) + 13 * len(blocks) + 6), f'{of("rounds_right"):,} of {of("rounds"):,} random rounds were right with every wait skipped, and {sum(faults)} of {len(faults)} faults built in on purpose were noticed')
+    p.say(left, 40, f'{of("rounds_right"):,} of {of("rounds"):,} rounds right', 30, weight=800, more=' letter-spacing="-.5"')
+    p.say(left, 72, f'each square is one: {of("questions_answered"):,} of {of("questions"):,} questions answered', 21, 'dim')
+    p.say(1240, 40, f'{sum(faults)} of {len(faults)}', 30, weight=800, at='end', more=' letter-spacing="-.5"')
+    p.say(1240, 72, 'planted faults noticed', 21, 'dim', at='end')
+    y = top
+    for k, ((what, some), high) in enumerate(zip(blocks, highs)):
+        count, good = of('rounds', some), of('rounds_right', some)
+        p.say(left - 20, y + 19, what, 20, 'dim', at='end')
+        p.add(f'<defs><pattern id="r{k}" x="{left}" y="{y:.2f}" width="{step:.3f}" height="{step:.3f}" patternUnits="userSpaceOnUse"><rect width="{step * .8:.2f}" height="{step * .8:.2f}" rx="{step / 9:.2f}" fill="{p.colour["work"]}"/></pattern></defs>')
+        whole, rest = divmod(good, across)
+        p.box(left, y, across * step, whole * step, f'url(#r{k})')
+        p.box(left, y + whole * step, rest * step, step, f'url(#r{k})')
+        for n in range(good, count):
+            p.box(left + n % across * step, y + n // across * step, step * .8, step * .8, 'bad', step / 9)
+        y += high + 13
+    for n, noticed in enumerate(faults):
+        x, z = right + 19 * (n % 7), top + 26 * (n // 7)
+        if noticed:
+            p.add(f'<path d="M{x + 1.5:.1f} {z + 3.5:.1f}l10 10m0 -10l-10 10" stroke="{p.colour["bad"]}" stroke-width="2.8" stroke-linecap="round"/>')
+        else:
+            p.box(x, z, 12.6, 18, 'wait', 3)
     return p.file()
 
 
