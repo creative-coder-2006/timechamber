@@ -1,8 +1,8 @@
 # The benchmarks
 
 All runs: 28 and 29 December 2026, virtax 0.1.23, on rented servers with 8 virtual processors and 32 GB. The records are one
-line per task in [`benchmarks/`](../benchmarks); [`numbers.py`](../benchmarks/numbers.py) works out the README's table from
-them. The monitor used here also could rewind machines, which nothing below uses. That part was taken out before
+line per task in [`benchmarks/`](../benchmarks). [`numbers.py`](../benchmarks/numbers.py) works out the README's tables from
+them, and [`draw.py`](pictures/draw.py) draws its pictures. The monitor used here also could rewind machines, which nothing below uses. That part was taken out before
 publishing: it had no tests, and [virtax-rewind](https://github.com/iamrobertmoore/virtax-rewind) does it better.
 
 In the first two, a live AI decided every step: [Holo4-35B-A3B](https://huggingface.co/Hcompany) by H Company, on one rented
@@ -19,7 +19,10 @@ desktop, with its own set-up, waits and checkers. Each was done once at each spe
 | Score, all 360 tasks | 72.0% | 72.2% |
 | Steps per task | 15.6 | 16.2 |
 
-![Time per task by app, at normal speed and with Timechamber](pictures/osworld-time-per-task.png)
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="pictures/osworld-dark.svg">
+<img src="pictures/osworld-light.svg" width="62%" alt="Seconds a task for each app, at normal speed and with Timechamber">
+</picture>
 
 **What to know before quoting this:**
 
@@ -29,7 +32,11 @@ desktop, with its own set-up, waits and checkers. Each was done once at each spe
 - Two tasks are left out of the times: at normal speed each of their screenshots took about 9 s.
 - The AI's makers report 83% on the 353 tasks that they published, where it scored 72% here. The set-up differs somewhere;
   it is the same for both speeds.
-- A server does not get through more of these tasks. What gets shorter is the single task.
+- A server does not get through more of these tasks. We ran 5 computers side by side on a server with Timechamber and 11 at
+  normal speed. What gets shorter is the single task.
+
+One of these tasks was filmed for the README, on 28 December, after the big run. What happened in it, to the hundredth of a
+second, is in [`one-task.csv`](../benchmarks/one-task.csv).
 
 ## SentinelBench
 
@@ -42,13 +49,26 @@ websites and grader ran unchanged in the machine. The AI had a tool that sleeps 
 | Time per task, 99 tasks | 385 s | 156 s |
 | Passed | 55 | 58 |
 
-![Time per task by website, at normal speed and with Timechamber](pictures/sentinelbench-time-per-task.png)
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="pictures/sentinelbench-dark.svg">
+<img src="pictures/sentinelbench-light.svg" width="62%" alt="Seconds a task for each website, at normal speed and with Timechamber">
+</picture>
 
 **What to know before quoting this:**
 
 - 76% of the time that is left is the AI thinking, which cannot be skipped.
 - 7 of the 99 took longer. One task is missing at normal speed, by a mistake of ours.
 - The paper's own agents complete 46% to 75%.
+
+## Where the time goes
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="pictures/thinking-dark.svg">
+<img src="pictures/thinking-light.svg" width="100%" alt="Seconds a task, split into the AI thinking and everything else, for both benchmarks at both speeds">
+</picture>
+
+The AI thinks outside the machine, on its graphics card. That is not skipped: it takes as long at both speeds. All that is
+gained comes from the rest.
 
 ## Lab robot
 

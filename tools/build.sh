@@ -35,7 +35,8 @@ if [ "$(zig version 2>/dev/null || true)" != "$zig" ]; then
     PATH=$result/zig:$PATH
 fi
 
-# virtax's own release build optimises the whole program at once, which takes much longer and changes nothing here.
+# virtax's own release build optimises the whole program at once. That takes much longer and changes nothing here, as
+# tools/build of github.com/duongnq2798/later (Apache-2.0) says, from which these two settings are.
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 VIRTAX_RELEASE=$version
 export CARGO_TARGET_DIR=$result/target
 if [ "${3:-}" = test ]; then

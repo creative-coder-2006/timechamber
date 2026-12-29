@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 620" role="img"><title>OSWorld, by app: 185 s a task at normal speed, 106 s with Timechamber. Ubuntu itself 114 and 41 s, GIMP 179 and 78 s, Impress 171 and 77 s, VLC 142 and 67 s, Writer 155 and 79 s, Calc 190 and 106 s, Several apps 210 and 130 s, VS Code 131 and 84 s, Thunderbird 130 and 86 s, Chrome 260 and 186 s</title>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+@media(prefers-reduced-motion:reduce){.lit{clip-path:none!important;opacity:1!important}.moves{display:none}}</style>
+<defs><pattern id="w" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#e4e9ee"/><rect width="2.4" height="9" fill="#c8d1da"/></pattern></defs>
+<text x="16.0" y="34.0" font-size="28" font-weight="700" text-anchor="start" fill="#1f2328">OSWorld, by app</text>
+<text x="16.0" y="63.0" font-size="19.5" font-weight="400" text-anchor="start" fill="#59636e">seconds a task, a live AI at both speeds</text>
+<rect x="16.0" y="82.0" width="16.0" height="16.0" rx="4" fill="#a3adb8"/>
+<text x="41.0" y="97.0" font-size="19.5" font-weight="400" text-anchor="start" fill="#59636e">normal speed, 185 s</text>
+<rect x="246.0" y="82.0" width="16.0" height="16.0" rx="4" fill="#257de0"/>
+<text x="271.0" y="97.0" font-size="19.5" font-weight="400" text-anchor="start" fill="#59636e">Timechamber, 106 s</text>
+<text x="624.0" y="97.0" font-size="19.5" font-weight="400" text-anchor="end" fill="#59636e">faster</text>
+<line x1="213.0" y1="112.0" x2="213.0" y2="582.0" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="200.0" y="142.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Ubuntu itself</text>
+<path d="M214.0 119.0h124.5a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-124.5z" fill="#a3adb8"/>
+<text x="350.5" y="132.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">114 s</text>
+<path d="M214.0 136.0h42.3a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-42.3z" fill="#257de0"/>
+<text x="268.3" y="149.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">41 s</text>
+<text x="624.0" y="143.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">2.8x</text>
+<text x="200.0" y="189.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">GIMP</text>
+<path d="M214.0 166.0h197.2a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-197.2z" fill="#a3adb8"/>
+<text x="423.2" y="179.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">179 s</text>
+<path d="M214.0 183.0h83.8a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-83.8z" fill="#257de0"/>
+<text x="309.8" y="196.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">78 s</text>
+<text x="624.0" y="190.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">2.3x</text>
+<text x="200.0" y="236.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Impress</text>
+<path d="M214.0 213.0h188.0a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-188.0z" fill="#a3adb8"/>
+<text x="414.0" y="226.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">171 s</text>
+<path d="M214.0 230.0h82.6a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-82.6z" fill="#257de0"/>
+<text x="308.6" y="243.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">77 s</text>
+<text x="624.0" y="237.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">2.2x</text>
+<text x="200.0" y="283.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">VLC</text>
+<path d="M214.0 260.0h155.7a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-155.7z" fill="#a3adb8"/>
+<text x="381.7" y="273.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">142 s</text>
+<path d="M214.0 277.0h70.9a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-70.9z" fill="#257de0"/>
+<text x="296.9" y="290.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">67 s</text>
+<text x="624.0" y="284.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">2.1x</text>
+<text x="200.0" y="330.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Writer</text>
+<path d="M214.0 307.0h170.6a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-170.6z" fill="#a3adb8"/>
+<text x="396.6" y="320.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">155 s</text>
+<path d="M214.0 324.0h84.8a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-84.8z" fill="#257de0"/>
+<text x="310.8" y="337.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">79 s</text>
+<text x="624.0" y="331.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">2.0x</text>
+<text x="200.0" y="377.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Calc</text>
+<path d="M214.0 354.0h210.0a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-210.0z" fill="#a3adb8"/>
+<text x="436.0" y="367.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">190 s</text>
+<path d="M214.0 371.0h115.7a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-115.7z" fill="#257de0"/>
+<text x="341.7" y="384.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">106 s</text>
+<text x="624.0" y="378.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.8x</text>
+<text x="200.0" y="424.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Several apps</text>
+<path d="M214.0 401.0h232.1a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-232.1z" fill="#a3adb8"/>
+<text x="458.1" y="414.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">210 s</text>
+<path d="M214.0 418.0h141.7a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-141.7z" fill="#257de0"/>
+<text x="367.7" y="431.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">130 s</text>
+<text x="624.0" y="425.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.6x</text>
+<text x="200.0" y="471.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">VS Code</text>
+<path d="M214.0 448.0h143.7a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-143.7z" fill="#a3adb8"/>
+<text x="369.7" y="461.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">131 s</text>
+<path d="M214.0 465.0h90.5a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-90.5z" fill="#257de0"/>
+<text x="316.5" y="478.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">84 s</text>
+<text x="624.0" y="472.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.6x</text>
+<text x="200.0" y="518.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Thunderbird</text>
+<path d="M214.0 495.0h142.3a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-142.3z" fill="#a3adb8"/>
+<text x="368.3" y="508.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">130 s</text>
+<path d="M214.0 512.0h92.5a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-92.5z" fill="#257de0"/>
+<text x="318.5" y="525.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">86 s</text>
+<text x="624.0" y="519.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.5x</text>
+<text x="200.0" y="565.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Chrome</text>
+<path d="M214.0 542.0h288.0a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-288.0z" fill="#a3adb8"/>
+<text x="514.0" y="555.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">260 s</text>
+<path d="M214.0 559.0h205.5a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-205.5z" fill="#257de0"/>
+<text x="431.5" y="572.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">186 s</text>
+<text x="624.0" y="566.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.4x</text>
+<text x="16.0" y="610.0" font-size="17.5" font-weight="400" text-anchor="start" fill="#59636e">Score: 72.0% at normal speed, 72.2% with Timechamber.</text>
+</svg>

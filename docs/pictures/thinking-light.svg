@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 318" role="img"><title>The AI thinks as long as before, and only the rest gets shorter</title>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+@media(prefers-reduced-motion:reduce){.lit{clip-path:none!important;opacity:1!important}.moves{display:none}}</style>
+<defs><pattern id="w" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#e4e9ee"/><rect width="2.4" height="9" fill="#c8d1da"/></pattern></defs>
+<rect x="372.0" y="12.0" width="19.0" height="19.0" rx="5" fill="#f47230"/>
+<text x="401.0" y="29.0" font-size="21" font-weight="400" text-anchor="start" fill="#59636e">the AI thinks</text>
+<rect x="562.0" y="12.0" width="19.0" height="19.0" rx="5" fill="#a3adb8"/>
+<text x="591.0" y="29.0" font-size="21" font-weight="400" text-anchor="start" fill="#59636e">everything else: waiting, clicking, loading</text>
+<text x="40.0" y="105.0" font-size="25" font-weight="600" text-anchor="start" fill="#1f2328">OSWorld</text>
+<text x="358.0" y="84.0" font-size="20" font-weight="400" text-anchor="end" fill="#59636e">normal speed</text>
+<rect x="372.0" y="58.0" width="70.5" height="36.0" rx="3" fill="#f47230"/>
+<path d="M444.5 58.0h281.8a6.0 6.0 0 0 1 6.0 6.0v24.0a6.0 6.0 0 0 1 -6.0 6.0h-281.8z" fill="#a3adb8"/>
+<text x="407.3" y="83.0" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">37 s</text>
+<text x="744.3" y="84.0" font-size="22" font-weight="700" text-anchor="start" fill="#1f2328">185 s</text>
+<text x="358.0" y="130.0" font-size="20" font-weight="400" text-anchor="end" fill="#59636e">Timechamber</text>
+<rect x="372.0" y="104.0" width="73.1" height="36.0" rx="3" fill="#f47230"/>
+<path d="M447.1 104.0h125.9a6.0 6.0 0 0 1 6.0 6.0v24.0a6.0 6.0 0 0 1 -6.0 6.0h-125.9z" fill="#a3adb8"/>
+<text x="408.5" y="129.0" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">39 s</text>
+<text x="591.0" y="130.0" font-size="22" font-weight="700" text-anchor="start" fill="#1f2328">106 s</text>
+<text x="40.0" y="231.0" font-size="25" font-weight="600" text-anchor="start" fill="#1f2328">SentinelBench</text>
+<text x="358.0" y="210.0" font-size="20" font-weight="400" text-anchor="end" fill="#59636e">normal speed</text>
+<rect x="372.0" y="184.0" width="240.7" height="36.0" rx="3" fill="#f47230"/>
+<path d="M614.7 184.0h502.7a6.0 6.0 0 0 1 6.0 6.0v24.0a6.0 6.0 0 0 1 -6.0 6.0h-502.7z" fill="#a3adb8"/>
+<text x="492.4" y="209.0" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">124 s</text>
+<text x="1135.5" y="210.0" font-size="22" font-weight="700" text-anchor="start" fill="#1f2328">385 s</text>
+<text x="358.0" y="256.0" font-size="20" font-weight="400" text-anchor="end" fill="#59636e">Timechamber</text>
+<rect x="372.0" y="230.0" width="229.2" height="36.0" rx="3" fill="#f47230"/>
+<path d="M603.2 230.0h67.9a6.0 6.0 0 0 1 6.0 6.0v24.0a6.0 6.0 0 0 1 -6.0 6.0h-67.9z" fill="#a3adb8"/>
+<text x="486.6" y="255.0" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">119 s</text>
+<text x="689.1" y="256.0" font-size="22" font-weight="700" text-anchor="start" fill="#1f2328">156 s</text>
+</svg>

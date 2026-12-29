@@ -1,12 +1,19 @@
 # How it works
 
-virtax runs each machine in a process of its own, the monitor `virtax-vmm`. Timechamber is a patch to that program: four new
-files of 1,200 lines in all, tests included, and about 85 lines of hooks in six of virtax's own. Nothing changes in the machine, in its kernel or in KVM.
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="pictures/fold-dark.svg">
+<img src="pictures/fold-light.svg" width="100%" alt="A sketch of a machine's time: work and answers from outside keep their length, every other wait is skipped">
+</picture>
+
+For every machine, virtax starts one program on the server: the monitor, `virtax-vmm`. Timechamber is a patch to it, with
+four new files of 1,200 lines in all, tests included, and about 85 lines of hooks in six of virtax's own. The machine, its
+kernel and KVM stay as they are.
 
 ## One leap
 
-A computer that waits does nothing until its next timer goes off. So that wait can be left out, if every clock in the
-machine moves by the same amount. While a machine is let live a span of its time ([`chamber.rs`](../virtax/chamber.rs)):
+A machine at rest has one thing ahead of it: the moment for which it set its next timer. Timechamber brings the machine to
+that moment, by turning all of its clocks forward together. It is told how long the machine is to live, and then goes round
+in a circle ([`chamber.rs`](../virtax/chamber.rs)):
 
 1. **Look.** Every 25 µs: did any processor use processor time since the last look? If so, let it work.
 2. **Hold.** None did, so all processors are stopped for a moment.

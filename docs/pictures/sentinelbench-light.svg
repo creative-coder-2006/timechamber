@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 620" role="img"><title>SentinelBench, by website: 385 s a task at normal speed, 156 s with Timechamber. Email 423 and 61 s, Code hosting 523 and 140 s, Job network 328 and 92 s, Stock trading 386 and 129 s, Papers 434 and 167 s, Video 401 and 188 s, Chat 325 and 169 s, Photos 332 and 174 s, Calendar 389 and 225 s, Music 327 and 220 s</title>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+@media(prefers-reduced-motion:reduce){.lit{clip-path:none!important;opacity:1!important}.moves{display:none}}</style>
+<defs><pattern id="w" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#e4e9ee"/><rect width="2.4" height="9" fill="#c8d1da"/></pattern></defs>
+<text x="16.0" y="34.0" font-size="28" font-weight="700" text-anchor="start" fill="#1f2328">SentinelBench, by website</text>
+<text x="16.0" y="63.0" font-size="19.5" font-weight="400" text-anchor="start" fill="#59636e">seconds a task, a live AI at both speeds</text>
+<rect x="16.0" y="82.0" width="16.0" height="16.0" rx="4" fill="#a3adb8"/>
+<text x="41.0" y="97.0" font-size="19.5" font-weight="400" text-anchor="start" fill="#59636e">normal speed, 385 s</text>
+<rect x="246.0" y="82.0" width="16.0" height="16.0" rx="4" fill="#257de0"/>
+<text x="271.0" y="97.0" font-size="19.5" font-weight="400" text-anchor="start" fill="#59636e">Timechamber, 156 s</text>
+<text x="624.0" y="97.0" font-size="19.5" font-weight="400" text-anchor="end" fill="#59636e">faster</text>
+<line x1="213.0" y1="112.0" x2="213.0" y2="582.0" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="200.0" y="142.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Email</text>
+<path d="M214.0 119.0h231.9a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-231.9z" fill="#a3adb8"/>
+<text x="457.9" y="132.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">423 s</text>
+<path d="M214.0 136.0h30.0a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-30.0z" fill="#257de0"/>
+<text x="256.0" y="149.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">61 s</text>
+<text x="624.0" y="143.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">6.9x</text>
+<text x="200.0" y="189.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Code hosting</text>
+<path d="M214.0 166.0h288.0a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-288.0z" fill="#a3adb8"/>
+<text x="514.0" y="179.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">523 s</text>
+<path d="M214.0 183.0h74.2a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-74.2z" fill="#257de0"/>
+<text x="300.2" y="196.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">140 s</text>
+<text x="624.0" y="190.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">3.7x</text>
+<text x="200.0" y="236.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Job network</text>
+<path d="M214.0 213.0h178.9a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-178.9z" fill="#a3adb8"/>
+<text x="404.9" y="226.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">328 s</text>
+<path d="M214.0 230.0h47.2a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-47.2z" fill="#257de0"/>
+<text x="273.2" y="243.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">92 s</text>
+<text x="624.0" y="237.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">3.6x</text>
+<text x="200.0" y="283.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Stock trading</text>
+<path d="M214.0 260.0h211.7a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-211.7z" fill="#a3adb8"/>
+<text x="437.7" y="273.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">386 s</text>
+<path d="M214.0 277.0h67.8a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-67.8z" fill="#257de0"/>
+<text x="293.8" y="290.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">129 s</text>
+<text x="624.0" y="284.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">3.0x</text>
+<text x="200.0" y="330.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Papers</text>
+<path d="M214.0 307.0h238.5a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-238.5z" fill="#a3adb8"/>
+<text x="464.5" y="320.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">434 s</text>
+<path d="M214.0 324.0h89.0a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-89.0z" fill="#257de0"/>
+<text x="315.0" y="337.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">167 s</text>
+<text x="624.0" y="331.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">2.6x</text>
+<text x="200.0" y="377.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Video</text>
+<path d="M214.0 354.0h219.8a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-219.8z" fill="#a3adb8"/>
+<text x="445.8" y="367.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">401 s</text>
+<path d="M214.0 371.0h100.7a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-100.7z" fill="#257de0"/>
+<text x="326.7" y="384.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">188 s</text>
+<text x="624.0" y="378.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">2.1x</text>
+<text x="200.0" y="424.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Chat</text>
+<path d="M214.0 401.0h177.4a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-177.4z" fill="#a3adb8"/>
+<text x="403.4" y="414.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">325 s</text>
+<path d="M214.0 418.0h90.2a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-90.2z" fill="#257de0"/>
+<text x="316.2" y="431.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">169 s</text>
+<text x="624.0" y="425.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.9x</text>
+<text x="200.0" y="471.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Photos</text>
+<path d="M214.0 448.0h181.6a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-181.6z" fill="#a3adb8"/>
+<text x="407.6" y="461.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">332 s</text>
+<path d="M214.0 465.0h93.1a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-93.1z" fill="#257de0"/>
+<text x="319.1" y="478.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">174 s</text>
+<text x="624.0" y="472.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.9x</text>
+<text x="200.0" y="518.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Calendar</text>
+<path d="M214.0 495.0h213.2a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-213.2z" fill="#a3adb8"/>
+<text x="439.2" y="508.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">389 s</text>
+<path d="M214.0 512.0h121.8a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-121.8z" fill="#257de0"/>
+<text x="347.8" y="525.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">225 s</text>
+<text x="624.0" y="519.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.7x</text>
+<text x="200.0" y="565.0" font-size="20" font-weight="400" text-anchor="end" fill="#1f2328">Music</text>
+<path d="M214.0 542.0h178.5a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-178.5z" fill="#a3adb8"/>
+<text x="404.5" y="555.0" font-size="16.5" font-weight="400" text-anchor="start" fill="#59636e">327 s</text>
+<path d="M214.0 559.0h118.7a4.0 4.0 0 0 1 4.0 4.0v6.0a4.0 4.0 0 0 1 -4.0 4.0h-118.7z" fill="#257de0"/>
+<text x="344.7" y="572.0" font-size="16.5" font-weight="600" text-anchor="start" fill="#1f2328">220 s</text>
+<text x="624.0" y="566.0" font-size="22" font-weight="700" text-anchor="end" fill="#1f2328">1.5x</text>
+<text x="16.0" y="610.0" font-size="17.5" font-weight="400" text-anchor="start" fill="#59636e">Passed: 55 at normal speed, 58 with Timechamber.</text>
+</svg>

@@ -22,6 +22,8 @@ jobs:
       - run: python3 -m unittest discover -s tests
       - name: The README says what the records say
         run: python3 benchmarks/numbers.py --check
+      - name: And so do its pictures
+        run: python3 docs/pictures/draw.py --check
       - run: for script in tools/*.sh; do bash -n "$script"; done
       - name: The files in virtax/ are those of the patches
         run: tools/same.sh

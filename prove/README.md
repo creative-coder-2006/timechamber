@@ -12,8 +12,15 @@ files and do sums, all at once and 36 steps in all, while a fifth looks at the c
 - Every file and every sum is right.
 - No clock went back, on whatever processor it was read, and the date kept step with the stopwatch.
 
-A test that always says yes proves nothing. So the same rounds are run with the rule for the network switched off
-(`--deaf`), and **the test only passes if it notices that in every round**.
+Would it notice a mistake? To find out, the rule for the network is switched off (`--deaf`) and the same kind of rounds are
+run again. **The test only passes if it finds fault with every one of them.**
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../docs/pictures/rounds-dark.svg">
+<img src="../docs/pictures/rounds-light.svg" width="100%" alt="300 of 300 rounds were right with every wait skipped, and 0 of 48 with the network rule switched off">
+</picture>
+
+Every round that is counted here is in [`rounds.csv`](../benchmarks/rounds.csv), server by server.
 
 ## The first rounds of this version
 
