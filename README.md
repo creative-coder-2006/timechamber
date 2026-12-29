@@ -44,7 +44,7 @@ every wait skipped. Then everything is checked by the machine's own clocks.
 | | Rounds right | Questions answered |
 |---|---|---|
 | On a rented server, virtax 0.1.23 | **120 of 120** | 1,001 of 1,001 |
-| [On 12 fresh servers of GitHub's](https://github.com/creative-coder-2006/timechamber/actions/runs/52507789253), virtax 0.1.26 and 0.1.23 | **300 of 300** | all |
+| [On 12 fresh servers of GitHub's](https://github.com/creative-coder-2006/timechamber/actions/runs/52507789253), virtax 0.1.26 and 0.1.23 | **300 of 300** | 2,580 of 2,580 |
 | On both, with the rule for the network switched off | **0 of 58** | about 3 in 10 |
 
 The last row matters as much as the others. It shows that the test notices, and that this rule is what makes skipping safe
