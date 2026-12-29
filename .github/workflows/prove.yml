@@ -1,0 +1,83 @@
+name: prove
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: How many rounds each machine makes.
+        default: "25"
+permissions:
+  contents: read
+concurrency:
+  group: prove-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  # What needs no virtual machine.
+  quick:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests
+      - name: The README says what the records say
+        run: python3 benchmarks/numbers.py --check
+      - run: for script in tools/*.sh; do bash -n "$script"; done
+      - name: The files in virtax/ are those of the patch
+        run: tools/same.sh
+
+  # The monitor with Timechamber, and its own tests.
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/virtax-*/target
+            build/zig
+            ~/.cargo/registry
+          key: build-${{ hashFiles('virtax/**', 'tools/build.sh') }}
+          restore-keys: build-
+      - run: tools/build.sh "" "" test
+      - uses: actions/upload-artifact@v4
+        with: {name: virtax-vmm, path: build/virtax-vmm, retention-days: 30}
+
+  # Real virtax machines on a fresh server each: random rounds with their waits skipped, and the same with the rule for the
+  # network switched off, which has to be noticed.
+  rounds:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        processors: [1, 2, 4]
+        server: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: virtax-vmm, path: build}
+      - run: lscpu | grep -E 'Model name|^CPU\(s\)'; uname -r; ls -l /dev/kvm; df -h / | tail -1
+      - run: tools/virtax.sh
+      - run: chmod +x build/virtax-vmm && sudo tools/install.sh
+      - name: Random rounds, with every wait skipped
+        run: |
+          . ~/virtax/env
+          sudo -E env "PATH=$PATH" python3 prove/prove.py --rounds ${{ inputs.rounds || '25' }} --processors ${{ matrix.processors }} --seed ${{ matrix.server }}0${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The same with the network rule switched off, which has to be noticed
+        run: |
+          . ~/virtax/env
+          sudo -E env "PATH=$PATH" python3 prove/prove.py --deaf --rounds 4 --processors ${{ matrix.processors }} --seed ${{ matrix.server }}9${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "rounds-${{ matrix.processors }}-${{ matrix.server }}", path: kept, retention-days: 30, if-no-files-found: ignore}
+      - if: failure()
+        run: |
+          free -h; df -h /
+          sudo journalctl --no-pager -n 120 -u virtax-worker -u virtax-storage -u virtax-control || true
+          sudo dmesg | tail -40

@@ -1,0 +1,72 @@
+# The benchmarks
+
+All runs: 28 and 29 December 2026, virtax 0.1.23, on rented servers with 8 virtual processors and 32 GB. The records are one
+line per task in [`benchmarks/`](../benchmarks); [`numbers.py`](../benchmarks/numbers.py) works out the README's table from
+them. The monitor used here also could rewind machines, which nothing below uses. That part was taken out before
+publishing: it had no tests, and [virtax-rewind](https://github.com/iamrobertmoore/virtax-rewind) does it better.
+
+In the first two, a live AI decided every step: [Holo4-35B-A3B](https://huggingface.co/Hcompany) by H Company, on one rented
+H100, asked over the internet. While it thinks, the machine's time runs normally.
+
+## OSWorld
+
+The 360 tasks of [OSWorld](https://github.com/xlang-ai/OSWorld) that need no Google account, on the benchmark's own Ubuntu
+desktop, with its own set-up, waits and checkers. Each was done once at each speed.
+
+| | Normal speed | Timechamber |
+|---|---|---|
+| Time per task, 358 tasks | 185 s | 106 s |
+| Score, all 360 tasks | 72.0% | 72.2% |
+| Steps per task | 15.6 | 16.2 |
+
+![Time per task by app, at normal speed and with Timechamber](pictures/osworld-time-per-task.png)
+
+**What to know before quoting this:**
+
+- **78% of the time saved comes from two pauses that the benchmark itself makes**, 60 s before a task and 20 s after it.
+  Without them it is 1.2 times faster. Whoever runs OSWorld could take the pauses out.
+- 25 of the 358 tasks took longer, mostly because the AI took more steps that time.
+- Two tasks are left out of the times: at normal speed each of their screenshots took about 9 s.
+- The AI's makers report 83% on the 353 tasks that they published, where it scored 72% here. The set-up differs somewhere;
+  it is the same for both speeds.
+- A server does not get through more of these tasks. What gets shorter is the single task.
+
+## SentinelBench
+
+[SentinelBench](https://arxiv.org/abs/2606.05342) by Microsoft Research and the University of Florida: 100 tasks of watching
+a website until something happens, such as a price or a message. In 20 of them nothing happens. The benchmark's server,
+websites and grader ran unchanged in the machine. The AI had a tool that sleeps until the page changes, as in the paper.
+
+| | Normal speed | Timechamber |
+|---|---|---|
+| Time per task, 99 tasks | 385 s | 156 s |
+| Passed | 55 | 58 |
+
+![Time per task by website, at normal speed and with Timechamber](pictures/sentinelbench-time-per-task.png)
+
+**What to know before quoting this:**
+
+- 76% of the time that is left is the AI thinking, which cannot be skipped.
+- 7 of the 99 took longer. One task is missing at normal speed, by a mistake of ours.
+- The paper's own agents complete 46% to 75%.
+
+## Lab robot
+
+The software of a real lab robot, the [Opentrons OT-2](https://github.com/Opentrons/opentrons) (version 8.8.2, unchanged), with
+its maker's own simulator in place of the motors and the heater. It ran three experiments that the maker
+[publishes](https://github.com/Opentrons/Protocols), with their default settings.
+
+| Experiment | By the robot's own clock | In reality | Steps |
+|---|---|---|---|
+| Mass spec sample prep, normal speed | 61 min | 61 min | 532 of 532 |
+| Mass spec sample prep, Timechamber | 61 min | 84 s | 532 of 532, the same in the same order |
+| Protein labelling, one day | 25 h | 29 min | 322 of 322 |
+| Protein labelling, four days | 97 h | 90 min | 510 of 510 |
+
+By the robot's clock the one-hour wait took 3,600.003 s, and the two-day wait 172,800.001 s.
+
+**What to know before quoting this:**
+
+- **There is no AI in this one.** The robot follows a fixed list of steps.
+- The simulated arm moves at once. A real robot would need more time for the pipetting, which would not be skipped.
+- Only the one-hour experiment was also run at normal speed.

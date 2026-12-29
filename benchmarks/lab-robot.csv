@@ -1,0 +1,4 @@
+experiment,published_as,seconds_by_its_own_clock,seconds_in_reality,seconds_at_normal_speed,steps,longest_wait_asked,longest_wait_by_its_own_clock
+a one-hour experiment,Mass Spec Sample Prep (459a55),3657.3,83.6,3663.3,532,3600,3600.003
+a one-day experiment,"Protein Labeling with Incubation (407d5e), 1 incubation",90066,1710.5,,322,86400,86400.004
+a four-day experiment,"Protein Labeling with Incubation (407d5e), 3 incubations",349285,5372.5,,510,172800,172800.001
