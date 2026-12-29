@@ -16,9 +16,9 @@ if [ "${1:-}" = undo ]; then
     mv -f "$kept" "$place"
 else
     new=${1:-$here/build/virtax-vmm}
-    wanted=$(cat "$here/virtax/VERSION")
-    has=$("$place" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
-    [ -z "$has" ] || [ "$has" = "$wanted" ] || { echo "this server runs virtax $has, and Timechamber is made for $wanted" >&2; exit 1; }
+    has=$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' /var/lib/virtax/installed-server-version-worker | head -1)
+    brings=$(cat "$new.release")
+    [ "$has" = "$brings" ] || { echo "this server runs virtax $has, and $new is for $brings: build it with VIRTAX=$has" >&2; exit 1; }
     [ -e "$kept" ] || cp -p "$place" "$kept"
     install -m 755 "$new" "$place.new"
     mv -f "$place.new" "$place"

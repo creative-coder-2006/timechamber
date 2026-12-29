@@ -135,6 +135,9 @@ struct Control {
     gate: Arc<Gate>,
     threads: Vec<libc::pthread_t>,
     vcpus: Vec<Vcpu>,
+    /// From virtax 0.1.26 on: the processor that puts the machine's memory back in sight. The machine is never told of
+    /// it, but KVM keeps the machine's clock well only while all its processors count alike, this one too.
+    helper: Option<RawFd>,
     vm: Arc<VmFd>,
     root: Arc<Mutex<pci::Root>>,
     khz: u64,
@@ -229,7 +232,7 @@ impl Control {
     fn set(&self, times: &Times) -> std::io::Result<()> {
         let vcpus = self.descriptors();
         let step = times.tsc.wrapping_sub(msr(vcpus[0], TSC)?);
-        for vcpu in &vcpus {
+        for vcpu in vcpus.iter().chain(&self.helper) {
             offset(*vcpu, Some(offset(*vcpu, None)?.wrapping_add(step)))?;
         }
         self.clock(Some(times.clock))?;
@@ -418,6 +421,7 @@ impl Chamber {
     /// cannot be opened: nothing but the skipping depends on it.
     pub fn open(
         processors: &Processors,
+        helper: Option<RawFd>,
         vm: &Arc<VmFd>,
         root: &Arc<Mutex<pci::Root>>,
         khz: Option<u32>,
@@ -438,6 +442,7 @@ impl Chamber {
             gate: processors.gate(),
             threads: processors.threads(),
             vcpus: processors.vcpus().to_vec(),
+            helper,
             vm: vm.clone(),
             root: root.clone(),
             khz,

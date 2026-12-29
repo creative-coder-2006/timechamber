@@ -1,9 +1,12 @@
 #!/bin/bash
 # Builds virtax's machine monitor with Timechamber in it.  tools/build.sh [FOR_THE_SOURCE] [FOR_THE_RESULT] [test]
+# VIRTAX=0.1.23 in front of it takes another release than the one in virtax/VERSION, if there is a patch for it.
 # Needs git, curl, gcc, make, rustup's cargo, and the headers of the running kernel. Fetches virtax and Zig by itself.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-version=$(cat "$here/virtax/VERSION")
+version=${VIRTAX:-$(cat "$here/virtax/VERSION")}
+patch=$here/virtax/$version.patch
+[ -e "$patch" ] || { echo "there is no patch for virtax $version" >&2; exit 1; }
 source=${1:-$here/build/virtax-$version}
 result=${2:-$here/build}
 zig=0.17.1
@@ -16,8 +19,8 @@ if [ ! -d "$source/.git" ]; then
 fi
 cd "$source"
 [ "$(git describe --tags)" = "v$version" ] || { echo "$source is not virtax $version" >&2; exit 1; }
-if ! git apply --reverse --check "$here/virtax/time-control.patch" 2>/dev/null; then
-    git apply "$here/virtax/time-control.patch"
+if ! git apply --reverse --check "$patch" 2>/dev/null; then
+    git apply "$patch"
 fi
 
 if [ "$(zig version 2>/dev/null || true)" != "$zig" ]; then
@@ -40,4 +43,5 @@ if [ "${3:-}" = test ]; then
 fi
 cargo build --release --locked --package virtax-vmm
 install -m 755 "$result/target/release/virtax-vmm" "$result/virtax-vmm"
+echo "$version" > "$result/virtax-vmm.release"
 echo "$result/virtax-vmm is virtax $version's monitor with Timechamber"

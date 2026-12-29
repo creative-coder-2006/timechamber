@@ -1,7 +1,7 @@
 # How it works
 
-virtax runs each machine in a process of its own, the monitor `virtax-vmm`. Timechamber is a patch to that program: 1,000
-lines in four new files, and small hooks in six of virtax's own. Nothing changes in the machine, in its kernel or in KVM.
+virtax runs each machine in a process of its own, the monitor `virtax-vmm`. Timechamber is a patch to that program: four new
+files of 1,200 lines in all, tests included, and about 85 lines of hooks in six of virtax's own. Nothing changes in the machine, in its kernel or in KVM.
 
 ## One leap
 
@@ -47,7 +47,9 @@ This rule is the reason why an AI can work in the machine over the internet whil
 
 ## Limits
 
-- **For virtax 0.1.23.** Newer releases changed the code that keeps the clocks, and the patch does not fit them yet.
+- **For virtax 0.1.26 and 0.1.23.** Each release needs its own hooks, because the code around them changes. The four files
+  are the same for both. From 0.1.26 on, virtax gives each machine one more processor, which the machine is not told of,
+  to bring its memory back faster. Its counter has to move with the others, or KVM keeps the machine's clock less well.
 - **x86-64 only**, tried on rented AMD servers that are virtual machines themselves. Not tried on bare metal.
 - **The machine's clock runs ahead of the world's.** Its internet time service has to be off, or it sets the clock back.
   Whatever compares the machine's date with the world's will notice, such as a certificate that is new or about to expire.

@@ -26,13 +26,18 @@ jobs:
       - name: The README says what the records say
         run: python3 benchmarks/numbers.py --check
       - run: for script in tools/*.sh; do bash -n "$script"; done
-      - name: The files in virtax/ are those of the patch
+      - name: The files in virtax/ are those of the patches
         run: tools/same.sh
 
   # The monitor with Timechamber, and its own tests.
   build:
     runs-on: ubuntu-26.04
     timeout-minutes: 40
+    strategy:
+      matrix:
+        virtax: ["0.1.26", "0.1.23"]
+    env:
+      VIRTAX: ${{ matrix.virtax }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -41,11 +46,11 @@ jobs:
             build/target
             build/zig
             ~/.cargo/registry
-          key: monitor-${{ hashFiles('virtax/**', 'tools/build.sh') }}
-          restore-keys: monitor-
+          key: monitor-${{ matrix.virtax }}-${{ hashFiles('virtax/**', 'tools/build.sh') }}
+          restore-keys: monitor-${{ matrix.virtax }}-
       - run: tools/build.sh "" "" test
       - uses: actions/upload-artifact@v4
-        with: {name: virtax-vmm, path: build/virtax-vmm, retention-days: 30}
+        with: {name: "virtax-vmm-${{ matrix.virtax }}", path: "build/virtax-vmm*", retention-days: 30}
 
   # Real virtax machines on a fresh server each: random rounds with their waits skipped, and the same with the rule for the
   # network switched off, which has to be noticed.
@@ -56,12 +61,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        virtax: ["0.1.26", "0.1.23"]
         processors: [1, 2, 4]
-        server: [1, 2, 3, 4]
+        server: [1, 2]
+    env:
+      VIRTAX: ${{ matrix.virtax }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: virtax-vmm, path: build}
+        with: {name: "virtax-vmm-${{ matrix.virtax }}", path: build}
       - run: lscpu | grep -E 'Model name|^CPU\(s\)'; uname -r; ls -l /dev/kvm; df -h / | tail -1
       - run: tools/virtax.sh
       - run: chmod +x build/virtax-vmm && sudo tools/install.sh
@@ -75,7 +83,7 @@ jobs:
           prove/prove.py --deaf --rounds 4 --processors ${{ matrix.processors }} --seed ${{ matrix.server }}9${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: "rounds-${{ matrix.processors }}-${{ matrix.server }}", path: kept, retention-days: 30, if-no-files-found: ignore}
+        with: {name: "rounds-${{ matrix.virtax }}-${{ matrix.processors }}-${{ matrix.server }}", path: kept, retention-days: 30, if-no-files-found: ignore}
       - if: failure()
         run: |
           free -h; df -h /

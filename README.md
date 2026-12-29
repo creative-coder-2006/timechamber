@@ -70,10 +70,12 @@ others rely on do not belong on it.
 
 ```sh
 git clone https://github.com/creative-coder-2006/timechamber && cd timechamber
-tools/virtax.sh && . ~/virtax/env      # only if virtax 0.1.23 is not on the server yet
+tools/virtax.sh && . ~/virtax/env      # only if virtax is not on the server yet; installs 0.1.26
 tools/build.sh                         # needs git, gcc, make and rustup's cargo
 sudo tools/install.sh                  # sudo tools/install.sh undo puts virtax's own monitor back
 ```
+
+There is a patch for virtax 0.1.26 and one for 0.1.23. For the older one, write `VIRTAX=0.1.23` in front of the first two.
 
 Then start a machine, and take its waits away:
 
@@ -100,8 +102,7 @@ vx machine create $disk --name demo --cpus 1 --memory 256M --net eth0=$net --wai
 
 ## Limits
 
-- For virtax **0.1.23**, on x86-64. The newest release changed the code that keeps the clocks, and the patch does not fit
-  it yet.
+- For virtax **0.1.26 and 0.1.23**, on x86-64. All benchmarks were run on 0.1.23.
 - The machine's date runs ahead of the world's.
 - Machines that work together do not share one time.
 - What never rests gains nothing: a robot in a physics simulator took as long as before.
