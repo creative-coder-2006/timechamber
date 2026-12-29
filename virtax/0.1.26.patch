@@ -528,25 +528,108 @@ index 4069318..f4219bb 100644
      async fn runs(
          &self,
 diff --git a/control/bin/tests/reach.rs b/control/bin/tests/reach.rs
-index 3dc2aac..6657dbf 100644
+index 3dc2aac..8eba73b 100644
 --- a/control/bin/tests/reach.rs
 +++ b/control/bin/tests/reach.rs
-@@ -135,6 +135,15 @@ impl Reach for Fake {
+@@ -23,7 +23,10 @@ use virtax_control_api::inside::inside_client::InsideClient;
+ use virtax_control_api::machine::machine_client::MachineClient;
+ use virtax_control_api::{cluster, disk, fs, inside, machine};
+ use virtax_init_proto::{files, init};
+-use virtax_machine::proto::{FromOci, Inside, Phase, Run, Size, Start, start};
++use virtax_machine::proto::{
++    FromOci, Inside, Phase, Run, Size, SkipAnswer, SkipOrder, SkipRequest, SkipStart, Start,
++    skip_order, skip_request, start,
++};
+ use virtax_program::testing::{Running, tcp};
+ 
+ mod worker {
+@@ -135,6 +138,38 @@ impl Reach for Fake {
      type ProgressStream = std::pin::Pin<
          Box<dyn tokio_stream::Stream<Item = Result<worker::MoveProgress, Status>> + Send>,
      >;
-+    type SkipStream =
-+        Pin<Box<dyn Stream<Item = Result<virtax_machine::proto::SkipAnswer, Status>> + Send>>;
++    type SkipStream = Pin<Box<dyn Stream<Item = Result<SkipAnswer, Status>> + Send>>;
 +
++    /// Says for each span how long it is and how many machines live it.
 +    async fn skip(
 +        &self,
-+        _request: Request<Streaming<virtax_machine::proto::SkipRequest>>,
++        request: Request<Streaming<SkipRequest>>,
 +    ) -> Result<Response<Self::SkipStream>, Status> {
-+        Err(Status::unimplemented("no machine is skipped here"))
++        let mut asked = request.into_inner();
++        let Some(skip_request::Request::Start(start)) =
++            asked.message().await?.and_then(|first| first.request)
++        else {
++            return Err(Status::invalid_argument("no start"));
++        };
++        if start.whole_calls {
++            return Err(Status::failed_precondition("somebody else controls it"));
++        }
++        let leaps = start.machines.len() as u64;
++        Ok(Response::new(Box::pin(asked.map(move |asked| {
++            let Some(skip_request::Request::Order(SkipOrder {
++                order: Some(skip_order::Order::Live(lived)),
++            })) = asked?.request
++            else {
++                return Err(Status::invalid_argument("no span"));
++            };
++            Ok(SkipAnswer {
++                lived,
++                leaps,
++                done: true,
++                ..Default::default()
++            })
++        }))))
 +    }
  
      async fn runs(
          &self,
+@@ -493,6 +528,47 @@ async fn files_and_the_console_reach_a_machine_through_its_worker() {
+         let echoed = written.next().await.unwrap().unwrap();
+         assert_eq!(echoed.bytes, b"echo");
+ 
++        let start = |machines: &[&str], whole_calls| SkipRequest {
++            request: Some(skip_request::Request::Start(SkipStart {
++                machines: machines.iter().map(ToString::to_string).collect(),
++                whole_calls,
++                ..Default::default()
++            })),
++        };
++        let live = |span| SkipRequest {
++            request: Some(skip_request::Request::Order(SkipOrder {
++                order: Some(skip_order::Order::Live(span)),
++            })),
++        };
++        let mut lived = machines
++            .skip(tokio_stream::iter([
++                start(&[&placed.id], false),
++                live(5),
++                live(9),
++            ]))
++            .await
++            .unwrap()
++            .into_inner();
++        for span in [5, 9] {
++            let answer = lived.message().await.unwrap().expect("one for each order");
++            assert_eq!((answer.lived, answer.leaps, answer.done), (span, 1, true));
++        }
++        assert_eq!(lived.message().await.unwrap(), None);
++        for (first, code) in [
++            (start(&[], false), Code::InvalidArgument),
++            (
++                start(&[&placed.id, &placed.id], false),
++                Code::InvalidArgument,
++            ),
++            (live(5), Code::InvalidArgument),
++            (start(&["m-nobody"], false), Code::NotFound),
++            (start(&[&placed.id], true), Code::FailedPrecondition),
++        ] {
++            let refused = machines.skip(tokio_stream::iter([first.clone()])).await;
++            let refused = refused.expect_err("nothing is skipped");
++            assert_eq!(refused.code(), code, "{first:?}: {refused:?}");
++        }
++
+         let still = machines
+             .moving(machine::MovingRequest {
+                 machine: placed.id.clone(),
 diff --git a/ingress/bin/build.rs b/ingress/bin/build.rs
 index eab7c48..f89989c 100644
 --- a/ingress/bin/build.rs
@@ -1153,10 +1236,10 @@ index 091604a..e80158d 100644
          let of_day = seconds % 86_400;
 diff --git a/worker/vmm/src/vm/chamber.rs b/worker/vmm/src/vm/chamber.rs
 new file mode 100644
-index 0000000..a450713
+index 0000000..13fab1d
 --- /dev/null
 +++ b/worker/vmm/src/vm/chamber.rs
-@@ -0,0 +1,927 @@
+@@ -0,0 +1,932 @@
 +//! Time control for a machine, or for several that share one time: lets them live an exact span of their own time, taking
 +//! them straight to the next timer whenever all of them only wait, and holds them still in between with their clocks
 +//! stopped. Spoken to over a socket beside the vmm's own. leap.rs says when a machine rests, group.rs when machines that
@@ -1365,7 +1448,8 @@ index 0000000..a450713
 +    }
 +}
 +
-+/// Looks for something again and again: without a break at first, then with longer and longer ones.
++/// Looks for something again and again: without a break at first, then with longer and longer ones. On a server that has no
++/// processor to spare there is a short one from the beginning.
 +struct Patience(Instant);
 +
 +impl Patience {
@@ -1374,8 +1458,9 @@ index 0000000..a450713
 +    }
 +
 +    /// How long the next break is.
-+    fn pause(&self) -> Duration {
++    fn pause(&self, crowded: bool) -> Duration {
 +        match self.0.elapsed() {
++            elapsed if crowded => (elapsed / 8).clamp(BREAK / 10, BREAK),
 +            elapsed if elapsed < CLOSELY => Duration::ZERO,
 +            elapsed => (elapsed / 8).min(BREAK),
 +        }
@@ -1571,7 +1656,10 @@ index 0000000..a450713
 +        }
 +        self.all_answer()?;
 +        let new = self.leader.settles();
-+        tracing::debug!(new, "what the machines sent each other and what came was compared");
++        tracing::debug!(
++            new,
++            "what the machines sent each other and what came was compared"
++        );
 +        Ok(new)
 +    }
 +
@@ -1591,7 +1679,7 @@ index 0000000..a450713
 +                    "a machine of the group does not answer",
 +                ));
 +            }
-+            pause(patience.pause());
++            pause(patience.pause(self.clocks.crowded()));
 +        }
 +    }
 +
@@ -1722,7 +1810,7 @@ index 0000000..a450713
 +            }
 +            self.due_ones_go(skip)?;
 +            let left = Duration::from_nanos(nanos(left, khz));
-+            pause(patience.pause().min(left));
++            pause(patience.pause(self.clocks.crowded()).min(left));
 +        }
 +        self.stop_all()?;
 +        // To the cycle if they rest then; those that work are stopped a few microseconds later.
@@ -1835,7 +1923,7 @@ index 0000000..a450713
 +                these.extend(self.wire.sockets());
 +                listens(&these, LONG_BREAK);
 +            } else {
-+                pause(patience.pause());
++                pause(patience.pause(self.clocks.crowded()));
 +            }
 +        }
 +    }
@@ -2086,10 +2174,10 @@ index 0000000..a450713
 +}
 diff --git a/worker/vmm/src/vm/clocks.rs b/worker/vmm/src/vm/clocks.rs
 new file mode 100644
-index 0000000..f20ddb9
+index 0000000..253fc69
 --- /dev/null
 +++ b/worker/vmm/src/vm/clocks.rs
-@@ -0,0 +1,856 @@
+@@ -0,0 +1,878 @@
 +//! A machine's processors and clocks in the hands of the time control: it sees from beside them when all processors
 +//! sleep, holds them, reads how they are, and moves whatever the machine counts its time by, all of it at once.
 +
@@ -2159,6 +2247,8 @@ index 0000000..f20ddb9
 +    latest: AtomicUsize,
 +    taken: Vec<AtomicUsize>,
 +    done: AtomicUsize,
++    /// Whether the server has no processor to spare for threads that only look on.
++    crowded: AtomicBool,
 +}
 +
 +impl Errands {
@@ -2168,7 +2258,19 @@ index 0000000..f20ddb9
 +            latest: AtomicUsize::new(0),
 +            taken: (0..processors).map(|_| AtomicUsize::new(0)).collect(),
 +            done: AtomicUsize::new(0),
++            crowded: AtomicBool::new(false),
 +        }
++    }
++
++    /// Whether the threads of so many processors and the time control's have to share the server's. Then whoever waits for
++    /// another one sleeps instead of looking on: it would only keep that one waiting.
++    pub fn crowded(&self) -> bool {
++        self.crowded.load(Ordering::Relaxed)
++    }
++
++    fn crowd(&self, processors: usize) {
++        let there = std::thread::available_parallelism().map_or(1, usize::from);
++        self.crowded.store(processors >= there, Ordering::Relaxed);
 +    }
 +
 +    /// Takes on errand `number` for processor `id`, unless somebody has. Each errand is taken on once for each, and only
@@ -2204,7 +2306,8 @@ index 0000000..f20ddb9
 +    /// What the thread of processor `id` does while it is held.
 +    pub fn attend(&self, id: usize, held: &AtomicBool) {
 +        let (mut since, mut seen) = (Instant::now(), 0);
-+        while held.load(Ordering::Acquire) && since.elapsed() < A_MOMENT {
++        let looks_on = !self.crowded();
++        while looks_on && held.load(Ordering::Acquire) && since.elapsed() < A_MOMENT {
 +            let latest = self.latest.load(Ordering::Acquire);
 +            if latest != seen {
 +                seen = latest;
@@ -2653,6 +2756,11 @@ index 0000000..f20ddb9
 +        Ok(self.read_at.0)
 +    }
 +
++    /// Whether whoever waits for the machine sleeps instead of looking on.
++    pub fn crowded(&self) -> bool {
++        self.gate.errands.crowded()
++    }
++
 +    /// Whether virtax wants the machine to run: not while it is paused or saved, nor once it is to stop.
 +    pub fn may_run(&self) -> bool {
 +        self.gate.runs() && !self.over.load(Ordering::Relaxed)
@@ -2666,6 +2774,8 @@ index 0000000..f20ddb9
 +                .and_then(|text| text.trim().parse().ok())
 +                .unwrap_or(200_000)
 +        };
++        let present = self.gate.present().into_iter().filter(|present| *present);
++        self.gate.errands.crowd(present.count());
 +        let mut asked = [0u32; 26];
 +        asked[0] = KVM_CAP_HALT_POLL;
 +        asked[2] = if linger { LINGER } else { by_itself() };
@@ -3274,10 +3384,10 @@ index 0000000..f53ed5b
 +mod tests;
 diff --git a/worker/vmm/src/vm/group_tests.rs b/worker/vmm/src/vm/group_tests.rs
 new file mode 100644
-index 0000000..ece6ec2
+index 0000000..05b0072
 --- /dev/null
 +++ b/worker/vmm/src/vm/group_tests.rs
-@@ -0,0 +1,1100 @@
+@@ -0,0 +1,1121 @@
 +//! Walks through every way that a small group of machines can go: each order in which their processors, their network
 +//! cards, the frames between them and the words of their time controls can take turns. At every step it is checked that no
 +//! time was skipped that somebody needed. Then the same walk with one rule broken at a time, which it has to notice.
@@ -3763,7 +3873,8 @@ index 0000000..ece6ec2
 +                    Ok(())
 +                })?;
 +            }
-+            if !self.up[at].is_empty() && !matches!(self.leads, Leads::Keeps(_) | Leads::Settles(_)) {
++            if !self.up[at].is_empty() && !matches!(self.leads, Leads::Keeps(_) | Leads::Settles(_))
++            {
 +                may(&|world| world.hear(at, broken))?;
 +            }
 +            if self.leads == Leads::Lets && self.leader.due(at, self.now) {
@@ -3912,6 +4023,9 @@ index 0000000..ece6ec2
 +    }
 +}
 +
++/// How many states may be known and not looked into yet, many times more than there ever are.
++const DEEPEST: usize = 5000;
++
 +/// Walks from the start until every state that can be reached was seen, or until something is wrong. Gives how many
 +/// states there are and in how many of them time was skipped.
 +fn walk(setting: &Setting, broken: Option<Broken>) -> Result<(usize, usize), String> {
@@ -3930,7 +4044,7 @@ index 0000000..ece6ec2
 +                open.push(world);
 +            }
 +        }
-+        if seen.len() > setting.most {
++        if seen.len() > setting.most || open.len() > DEEPEST {
 +            return Err("there is no end to what may happen".into());
 +        }
 +    }
@@ -4076,10 +4190,7 @@ index 0000000..ece6ec2
 +        },
 +    ) + all_is_well(
 +        "two machines, a frame, a timer, a call from outside",
-+        &Setting {
-+            foreign: 1,
-+            ..BIG
-+        },
++        &Setting { foreign: 1, ..BIG },
 +    ) + all_is_well(
 +        "two machines, two frames, a timer, one had begun to count before the other",
 +        &Setting {
@@ -4255,16 +4366,25 @@ index 0000000..ece6ec2
 +    assert!(one.misses());
 +    assert_eq!(one.leap(1, 9, 0), None);
 +    assert_eq!((one.again(0), one.again(1)), (Word::Again, Word::Again));
-+    assert!(one.runs(0) && one.runs(1) && !one.misses(), "nobody has answered yet");
++    assert!(
++        one.runs(0) && one.runs(1) && !one.misses(),
++        "nobody has answered yet"
++    );
 +    let mut settled = round(&one, 10, 5);
 +    assert!(settled.settles(), "5 are lost");
 +    assert!(!settled.misses());
 +    assert_eq!(settled.leap(1, 9, 0), Some(8));
 +    settled.go(0, true);
 +    settled.go(1, true);
-+    assert!(!round(&settled, 15, 10).misses(), "all that was sent since has come");
++    assert!(
++        !round(&settled, 15, 10).misses(),
++        "all that was sent since has come"
++    );
 +    assert!(round(&settled, 15, 9).misses(), "some of it has not");
-+    assert!(round(&settled, 15, 11).misses(), "what was lost has come after all");
++    assert!(
++        round(&settled, 15, 11).misses(),
++        "what was lost has come after all"
++    );
 +    assert!(!round(&settled, 15, 10).settles(), "nothing new");
 +    let mut whole = round(&settled, 15, 15);
 +    assert!(whole.settles() && !whole.misses());
@@ -4273,7 +4393,11 @@ index 0000000..ece6ec2
 +    busy.hears(0, stopped(1, None, 10, 0)).unwrap();
 +    busy.hears(1, stopped(1, Some(9), 0, 4)).unwrap();
 +    assert!(!busy.misses());
-+    assert_eq!(busy.again(2), Word::Again, "there is no third, which is no harm");
++    assert_eq!(
++        busy.again(2),
++        Word::Again,
++        "there is no third, which is no harm"
++    );
 +}
 +
 +#[test]
@@ -4301,7 +4425,10 @@ index 0000000..ece6ec2
 +        rests: false,
 +    };
 +    assert!(follower.hears(go).is_err(), "it was not stopped");
-+    assert!(follower.hears(Word::Again).is_err(), "nor was it asked before");
++    assert!(
++        follower.hears(Word::Again).is_err(),
++        "nor was it asked before"
++    );
 +    assert_eq!(follower.hears(Word::Stop), Ok(Act::Stop));
 +    follower.stops(How::default());
 +    assert_eq!(
@@ -4310,7 +4437,11 @@ index 0000000..ece6ec2
 +        "both may say it at once"
 +    );
 +    assert!(follower.hears(Word::Wakes).is_err() && follower.hears(how).is_err());
-+    assert_eq!(follower.hears(Word::Again), Ok(Act::Stop), "it says once more how it is");
++    assert_eq!(
++        follower.hears(Word::Again),
++        Ok(Act::Stop),
++        "it says once more how it is"
++    );
 +    assert!(follower.is_stopped());
 +    assert_eq!(follower.hears(go), Ok(Act::Go(5)));
 +    assert_eq!(follower.moved(), 5);
@@ -4644,10 +4775,10 @@ index 577fc5a..96a673d 100644
      }
 diff --git a/worker/vmm/src/vm/talk.rs b/worker/vmm/src/vm/talk.rs
 new file mode 100644
-index 0000000..dbbb4b8
+index 0000000..9ee2828
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk.rs
-@@ -0,0 +1,420 @@
+@@ -0,0 +1,431 @@
 +//! What a machine waits for on its nets. Somebody outside answers in real time, whatever the machine's clocks say, so
 +//! while the machine has asked something and no answer has come, its time may not be skipped. Knows nothing of sockets,
 +//! so that it can be tested by itself; wire.rs listens for it.
@@ -4689,6 +4820,7 @@ index 0000000..dbbb4b8
 +const FIN: u8 = 1;
 +const SYN: u8 = 2;
 +const RST: u8 = 4;
++const PSH: u8 = 8;
 +const ACK: u8 = 16;
 +
 +/// A conversation, seen from the machine: its own port, and whom it talks with. A ping has its number for a port.
@@ -4720,6 +4852,8 @@ index 0000000..dbbb4b8
 +    ours: bool,
 +    /// Whether it carries anything.
 +    words: bool,
++    /// Whether its sender has more to say and only waits to hear that this came.
++    more: bool,
 +    /// The rest is TCP's: its flags; the numbers of the first byte that the packet carries and of the one behind its last,
 +    /// with one for each end of the line; how far the other side's were heard; and whether its sender takes no more now.
 +    flags: u8,
@@ -4784,6 +4918,7 @@ index 0000000..dbbb4b8
 +            },
 +            ours,
 +            words: true,
++            more: false,
 +            flags: 0,
 +            from: 0,
 +            to: 0,
@@ -4824,6 +4959,8 @@ index 0000000..dbbb4b8
 +                let from = four(at + 4)?;
 +                Some(Self {
 +                    words: carries > 0,
++                    // Whoever has nothing more to send marks the last of it.
++                    more: carries > 0 && flags & PSH == 0,
 +                    flags,
 +                    from,
 +                    to: from.wrapping_add(carries as u32).wrapping_add(ends),
@@ -4858,6 +4995,8 @@ index 0000000..dbbb4b8
 +    /// Up to which number, and up to which one it is known to have come to the other side.
 +    to: Option<u32>,
 +    came: Option<u32>,
++    /// Whether it has more to say, by the last of its words.
++    more: bool,
 +    /// Whether it has hung up, and says nothing more.
 +    ended: bool,
 +}
@@ -4870,6 +5009,9 @@ index 0000000..dbbb4b8
 +            self.came = Some(said.from);
 +        }
 +        self.to = later(self.to, said.to);
++        if said.words && self.to == Some(said.to) {
++            self.more = said.more;
++        }
 +        self.ended |= said.flags & FIN != 0;
 +    }
 +
@@ -4974,7 +5116,7 @@ index 0000000..dbbb4b8
 +        }
 +        if self.they.ended {
 +            (self.asked, self.part) = (None, None);
-+        } else if answers && self.we.ended {
++        } else if answers && (self.we.ended || self.they.more) {
 +            self.asked = Some(now);
 +        } else if answers {
 +            self.asked = None;
@@ -5070,10 +5212,10 @@ index 0000000..dbbb4b8
 +mod tests;
 diff --git a/worker/vmm/src/vm/talk_tests.rs b/worker/vmm/src/vm/talk_tests.rs
 new file mode 100644
-index 0000000..70dbaca
+index 0000000..eb43074
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk_tests.rs
-@@ -0,0 +1,1137 @@
+@@ -0,0 +1,1201 @@
 +use super::*;
 +
 +const HERE: [u8; 4] = [10, 64, 0, 3];
@@ -5188,7 +5330,7 @@ index 0000000..70dbaca
 +        line.after(Duration::from_secs(5)),
 +        "that the question arrived is no answer"
 +    );
-+    line.tcp(false, 40000, 443, ACK, 1400);
++    line.tcp(false, 40000, 443, ACK | PSH, 1400);
 +    assert!(
 +        line.after(MORE),
 +        "for the rest of the answer, which has as far to go"
@@ -5207,10 +5349,37 @@ index 0000000..70dbaca
 +        line.tcp(true, 40000, 443, ACK, 300);
 +        // A server that thinks for long is not farther away for that.
 +        line.now += ms(5000);
-+        line.tcp(false, 40000, 443, ACK, 9000);
++        line.tcp(false, 40000, 443, ACK | PSH, 9000);
 +        assert!(line.after(MORE + ms(longest) - ms(1)), "{way}");
 +        assert!(!line.after(ms(1)), "{way}");
 +    }
++}
++
++#[test]
++fn whoever_has_more_to_say_is_waited_for() {
++    let mut line = Line::new();
++    line.tcp(true, 40000, 443, ACK | PSH, 300);
++    line.tcp(false, 40000, 443, ACK, 1448);
++    line.tcp(false, 40000, 443, ACK, 1448);
++    assert!(line.after(Duration::from_secs(5)), "it said so");
++    line.tcp(false, 40000, 443, ACK | PSH, 700);
++    assert!(line.after(MORE - ms(1)));
++    assert!(!line.after(ms(1)), "that was all");
++    // A piece that was lost comes last. That it is not the end of the answer means nothing, since the end is there.
++    let mut line = Line::new();
++    line.tcp(true, 40000, 443, ACK | PSH, 300);
++    let lost = line.at[1];
++    line.at[1] = lost.wrapping_add(1448);
++    line.tcp(false, 40000, 443, ACK | PSH, 700);
++    let end = line.at[1];
++    line.tcp_that_heard(true, 40000, 443, ACK, 0, lost);
++    assert!(line.after(Duration::from_secs(5)), "a piece is missing");
++    line.at[1] = lost;
++    line.tcp(false, 40000, 443, ACK, 1448);
++    line.at[1] = end;
++    line.tcp(true, 40000, 443, ACK, 0);
++    assert!(line.after(MORE - ms(1)));
++    assert!(!line.after(ms(1)), "all of it is there");
 +}
 +
 +#[test]
@@ -5231,7 +5400,7 @@ index 0000000..70dbaca
 +        line.after(ms(300)),
 +        "or the caller is taken for gone before it is connected"
 +    );
-+    line.tcp(false, 5000, 48592, ACK, 200);
++    line.tcp(false, 5000, 48592, ACK | PSH, 200);
 +    assert!(!line.after(ms(1)));
 +    let before = line.at[0];
 +    line.tcp(true, 5000, 48592, ACK, 9000);
@@ -5253,7 +5422,7 @@ index 0000000..70dbaca
 +    let mut line = Line::new();
 +    line.tcp(false, 5000, 48592, SYN, 0);
 +    line.tcp(true, 5000, 48592, SYN | ACK, 0);
-+    line.tcp(false, 5000, 48592, ACK, 200);
++    line.tcp(false, 5000, 48592, ACK | PSH, 200);
 +    line.tcp(true, 5000, 48592, ACK, 9000);
 +    assert!(line.after(PATIENCE - ms(1)));
 +    assert!(!line.after(ms(1)));
@@ -5313,7 +5482,7 @@ index 0000000..70dbaca
 +    }
 +    let mut line = Line::new();
 +    line.tcp(true, 40000, 80, ACK, 10);
-+    line.tcp(false, 40000, 80, ACK, 10);
++    line.tcp(false, 40000, 80, ACK | PSH, 10);
 +    line.tcp(true, 40000, 80, FIN | ACK, 0);
 +    assert!(!line.after(ms(1)), "it has its answer and hangs up");
 +}
@@ -5380,7 +5549,10 @@ index 0000000..70dbaca
 +    for ours in [true, false] {
 +        let said = Said::read(&ping(ours, 5), 90, ours).unwrap();
 +        assert_eq!((said.with, said.ours, said.words), (with, ours, true));
-+        assert_eq!((said.flags, said.from, said.to, said.heard, said.full), (0, 0, 0, 0, false));
++        assert_eq!(
++            (said.flags, said.from, said.to, said.heard, said.full),
++            (0, 0, 0, 0, false)
++        );
 +    }
 +    let mut line = Line::new();
 +    line.hears(&ping(true, 5), true);
@@ -5421,8 +5593,14 @@ index 0000000..70dbaca
 +        far,
 +        far_port: 0,
 +    };
-+    assert_eq!(Said::read(&card(false, HERE, near), 60, true).unwrap().with, with);
-+    assert_eq!(Said::read(&card(true, near, HERE), 60, false).unwrap().with, with);
++    assert_eq!(
++        Said::read(&card(false, HERE, near), 60, true).unwrap().with,
++        with
++    );
++    assert_eq!(
++        Said::read(&card(true, near, HERE), 60, false).unwrap().with,
++        with
++    );
 +    let mut line = Line::new();
 +    line.hears(&card(false, HERE, near), true);
 +    assert!(line.after(ms(100)));
@@ -5507,7 +5685,7 @@ index 0000000..70dbaca
 +        line.tcp(true, 40000, 443, SYN, 0);
 +        line.tcp(false, 40000, 443, SYN | ACK, 0);
 +        line.tcp(true, 40000, 443, ACK, 900);
-+        line.tcp(false, 40000, 443, ACK, 230);
++        line.tcp(false, 40000, 443, ACK | PSH, 230);
 +        line.now += Duration::from_secs(4);
 +        assert!(
 +            !line.talks.waits(line.now, long, false),
@@ -5517,7 +5695,7 @@ index 0000000..70dbaca
 +            line.talks.waits(line.now, long, true),
 +            "but nobody has hung up"
 +        );
-+        line.tcp(false, 40000, 443, ACK, 1400);
++        line.tcp(false, 40000, 443, ACK | PSH, 1400);
 +        line.now += Duration::from_secs(1);
 +        assert!(line.talks.waits(line.now, long, true));
 +        line.tcp(ours, 40000, 443, ACK | FIN, 0);
@@ -5555,6 +5733,8 @@ index 0000000..70dbaca
 +    gap: bool,
 +    all: bool,
 +    full: bool,
++    /// Whether it has more to say than its words.
++    more: bool,
 +}
 +
 +/// The rule once more, worked out anew from all that was ever said, where the code above carries along what it needs.
@@ -5578,17 +5758,28 @@ index 0000000..70dbaca
 +        self.position(|one| one.ours == ours && one.flags & FIN != 0)
 +    }
 +
-+    /// The question that is still open; or, once the machine has hung up after it, the last part of the answer.
-+    fn open(&self) -> Option<usize> {
-+        let n = self.told.len();
-+        let answered = |until: usize| {
-+            self.told[..until]
-+                .iter()
-+                .rposition(|one| !one.0.ours && (one.0.words || one.0.flags & SYN != 0))
++    /// Whether packet `at` answers something, and whether that is all of the answer: not if the other side has more to say, by
++    /// the furthest of its words so far, nor once the machine has hung up, since then the other side does so too at the end.
++    fn answers(&self, at: usize) -> Option<bool> {
++        let (told, _) = self.told[at];
++        let furthest = |n: &usize| {
++            let (told, said) = self.told[*n];
++            !told.ours && told.words && Some(i64::from(said.to)) == self.spoken(false, n + 1)
 +        };
-+        let asked = self.last(|one| one.ours && (one.words || one.flags & (SYN | ACK) == SYN))?;
-+        let open = self.end(false).is_none() && Some(asked) > answered(self.end(true).unwrap_or(n));
-+        open.then(|| asked.max(answered(n).unwrap_or(0)))
++        let more = (0..=at)
++            .rfind(furthest)
++            .is_some_and(|n| self.told[n].0.more);
++        let hung_up = self.end(true).is_some_and(|end| end < at);
++        (!told.ours && (told.words || told.flags & SYN != 0)).then_some(!more && !hung_up)
++    }
++
++    /// The question that is still open, or the last part of an answer that is not all of it.
++    fn open(&self) -> Option<usize> {
++        let asks = |one: &Told| one.ours && (one.words || one.flags & (SYN | ACK) == SYN);
++        let last = (0..self.told.len())
++            .rfind(|at| asks(&self.told[*at].0) || self.answers(*at).is_some())?;
++        let open = self.end(false).is_none() && self.answers(last) != Some(true);
++        open.then_some(last)
 +    }
 +
 +    /// Up to where one side had spoken after `n` packets, as far as anybody could know: by its own packets or by what the
@@ -5694,8 +5885,8 @@ index 0000000..70dbaca
 +        }
 +        let within = |at: Option<usize>, span| at.is_some_and(|at| now - self.told[at].0.at < span);
 +        let tcp = self.with.protocol == TCP;
-+        let parts = self
-+            .last(|one| !one.ours && (one.words || one.flags & SYN != 0))
++        let parts = (0..n)
++            .rfind(|at| self.answers(*at) == Some(true))
 +            .filter(|_| self.end(false).is_none() && matches!(self.with.protocol, TCP | UDP));
 +        let asks = if self.with.protocol == CARD {
 +            ms(500)
@@ -5749,6 +5940,7 @@ index 0000000..70dbaca
 +        gap: false,
 +        all: true,
 +        full: false,
++        more: false,
 +    };
 +    let mut every = Vec::new();
 +    for ours in [true, false] {
@@ -5803,14 +5995,17 @@ index 0000000..70dbaca
 +            full: true,
 +            ..one
 +        });
-+        for flags in [ACK, FIN | ACK] {
-+            every.push(Told {
-+                ours: false,
-+                flags,
-+                words: true,
-+                gap: true,
-+                ..one
-+            });
++        for (gap, more) in [(true, false), (false, true), (true, true)] {
++            for flags in [ACK, FIN | ACK] {
++                every.push(Told {
++                    ours: false,
++                    flags,
++                    words: true,
++                    gap,
++                    more,
++                    ..one
++                });
++            }
 +        }
 +    }
 +    every
@@ -5850,6 +6045,7 @@ index 0000000..70dbaca
 +                with,
 +                ours: one.ours,
 +                words: one.words,
++                more: one.more,
 +                flags: one.flags,
 +                from,
 +                to: from + more,
@@ -5999,7 +6195,7 @@ index 0000000..70dbaca
 +        (Duration::from_secs(1), Duration::from_secs(120))
 +    );
 +    assert_eq!(EMPTY, 0x100_0000_0000);
-+    assert_eq!((FIN, SYN, RST, ACK), (1, 2, 4, 16), "TCP's own");
++    assert_eq!((FIN, SYN, RST, PSH, ACK), (1, 2, 4, 8, 16), "TCP's own");
 +    assert_eq!((ICMP, TCP, UDP), (1, 6, 17), "IP's");
 +}
 +
@@ -6025,6 +6221,7 @@ index 0000000..70dbaca
 +        with,
 +        ours: true,
 +        words: false,
++        more: false,
 +        flags: 2,
 +        from: 0x0102_0304,
 +        to: 0x0102_0305,
@@ -6041,12 +6238,20 @@ index 0000000..70dbaca
 +    more.push(9);
 +    more[17] = 61;
 +    let one = Said::read(&more, more.len(), true).unwrap();
-+    assert!(one.words);
++    assert!(one.words && one.more);
 +    assert_eq!(one.to, 0x0102_0306, "the byte and the beginning");
++    let mut last = more.clone();
++    last[47] = ACK | PSH;
++    let last = Said::read(&last, last.len(), true).unwrap();
++    assert!(last.words && !last.more, "it says that this was all");
 +    assert_eq!(weight(&more, more.len(), true).unwrap().1, 1);
 +    let mut both = more.clone();
 +    both[47] = SYN | FIN;
-+    assert_eq!(Said::read(&both, both.len(), true).unwrap().to, 0x0102_0307, "and the end");
++    assert_eq!(
++        Said::read(&both, both.len(), true).unwrap().to,
++        0x0102_0307,
++        "and the end"
++    );
 +    // Padding behind a short packet is none of it.
 +    let mut padded = HELLO.to_vec();
 +    padded.push(0);
@@ -6143,6 +6348,7 @@ index 0000000..70dbaca
 +                ours: true,
 +                flags,
 +                words,
++                more: words && protocol == 6,
 +                from: 0,
 +                to,
 +                heard: 0,
@@ -6212,7 +6418,7 @@ index 0000000..70dbaca
 +    }
 +}
 diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
-index 2e8a2b2..b4684e2 100644
+index 2e8a2b2..ac770dd 100644
 --- a/worker/vmm/src/vm/vcpu.rs
 +++ b/worker/vmm/src/vm/vcpu.rs
 @@ -1,9 +1,10 @@
@@ -6268,7 +6474,7 @@ index 2e8a2b2..b4684e2 100644
          }
      }
  
-@@ -77,6 +91,28 @@ impl Gate {
+@@ -77,6 +91,36 @@ impl Gate {
          }
      }
  
@@ -6287,17 +6493,25 @@ index 2e8a2b2..b4684e2 100644
 +    /// nothing for a machine that is to stop, whose processors park no more.
 +    pub fn held(&self, count: usize, patience: Duration) -> Option<bool> {
 +        let since = Instant::now();
-+        while self.parked.load(Ordering::Acquire) < count && since.elapsed() < patience {
++        let looks_on = !self.errands.crowded();
++        while looks_on && self.parked.load(Ordering::Acquire) < count && since.elapsed() < patience
++        {
 +            std::hint::spin_loop();
 +        }
-+        let state = lock(&self.state);
++        let left = patience.saturating_sub(since.elapsed());
++        let (state, _) = self
++            .changed
++            .wait_timeout_while(lock(&self.state), left, |state| {
++                state.parked < count && state.wanted != Wanted::Stop
++            })
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
 +        (state.wanted != Wanted::Stop).then_some(state.parked >= count)
 +    }
 +
      fn wanted(&self) -> Wanted {
          lock(&self.state).wanted
      }
-@@ -84,7 +120,11 @@ impl Gate {
+@@ -84,7 +128,11 @@ impl Gate {
      fn wanted_by(&self, id: usize) -> Wanted {
          let state = lock(&self.state);
          match state.wanted {
@@ -6310,7 +6524,7 @@ index 2e8a2b2..b4684e2 100644
                  Wanted::Pause
              }
              wanted => wanted,
-@@ -94,10 +134,18 @@ impl Gate {
+@@ -94,10 +142,18 @@ impl Gate {
      fn park(&self, id: usize) -> Wanted {
          let mut state = lock(&self.state);
          state.parked += 1;
@@ -6330,7 +6544,7 @@ index 2e8a2b2..b4684e2 100644
          {
              state = self
                  .changed
-@@ -109,6 +157,7 @@ impl Gate {
+@@ -109,6 +165,7 @@ impl Gate {
              }
          }
          state.parked -= 1;
@@ -6338,7 +6552,7 @@ index 2e8a2b2..b4684e2 100644
          self.changed.notify_all();
          state.wanted
      }
-@@ -300,6 +349,17 @@ impl Processors {
+@@ -300,6 +357,17 @@ impl Processors {
          }
      }
  
@@ -6783,10 +6997,10 @@ index 0000000..dd21908
 +}
 diff --git a/worker/vmm/src/vm/wire.rs b/worker/vmm/src/vm/wire.rs
 new file mode 100644
-index 0000000..e952ef3
+index 0000000..e4c4baf
 --- /dev/null
 +++ b/worker/vmm/src/vm/wire.rs
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,347 @@
 +//! Listens on the nets of a machine: for what it waits for from outside (talk.rs), and for what goes between it and the
 +//! machines that share its time.
 +
@@ -7111,7 +7325,10 @@ index 0000000..e952ef3
 +        }
 +        let socket = OwnedFd::from_raw_fd(socket);
 +        let (room, times): (libc::c_int, libc::c_int) = (8 << 20, 1);
-+        for (what, value) in [(libc::SO_RCVBUFFORCE, &room), (libc::SO_TIMESTAMPNS, &times)] {
++        for (what, value) in [
++            (libc::SO_RCVBUFFORCE, &room),
++            (libc::SO_TIMESTAMPNS, &times),
++        ] {
 +            libc::setsockopt(
 +                socket.as_raw_fd(),
 +                libc::SOL_SOCKET,

@@ -67,6 +67,8 @@ pub struct Errands {
     latest: AtomicUsize,
     taken: Vec<AtomicUsize>,
     done: AtomicUsize,
+    /// Whether the server has no processor to spare for threads that only look on.
+    crowded: AtomicBool,
 }
 
 impl Errands {
@@ -76,7 +78,19 @@ impl Errands {
             latest: AtomicUsize::new(0),
             taken: (0..processors).map(|_| AtomicUsize::new(0)).collect(),
             done: AtomicUsize::new(0),
+            crowded: AtomicBool::new(false),
         }
+    }
+
+    /// Whether the threads of so many processors and the time control's have to share the server's. Then whoever waits for
+    /// another one sleeps instead of looking on: it would only keep that one waiting.
+    pub fn crowded(&self) -> bool {
+        self.crowded.load(Ordering::Relaxed)
+    }
+
+    fn crowd(&self, processors: usize) {
+        let there = std::thread::available_parallelism().map_or(1, usize::from);
+        self.crowded.store(processors >= there, Ordering::Relaxed);
     }
 
     /// Takes on errand `number` for processor `id`, unless somebody has. Each errand is taken on once for each, and only
@@ -112,7 +126,8 @@ impl Errands {
     /// What the thread of processor `id` does while it is held.
     pub fn attend(&self, id: usize, held: &AtomicBool) {
         let (mut since, mut seen) = (Instant::now(), 0);
-        while held.load(Ordering::Acquire) && since.elapsed() < A_MOMENT {
+        let looks_on = !self.crowded();
+        while looks_on && held.load(Ordering::Acquire) && since.elapsed() < A_MOMENT {
             let latest = self.latest.load(Ordering::Acquire);
             if latest != seen {
                 seen = latest;
@@ -561,6 +576,11 @@ impl Clocks {
         Ok(self.read_at.0)
     }
 
+    /// Whether whoever waits for the machine sleeps instead of looking on.
+    pub fn crowded(&self) -> bool {
+        self.gate.errands.crowded()
+    }
+
     /// Whether virtax wants the machine to run: not while it is paused or saved, nor once it is to stop.
     pub fn may_run(&self) -> bool {
         self.gate.runs() && !self.over.load(Ordering::Relaxed)
@@ -574,6 +594,8 @@ impl Clocks {
                 .and_then(|text| text.trim().parse().ok())
                 .unwrap_or(200_000)
         };
+        let present = self.gate.present().into_iter().filter(|present| *present);
+        self.gate.errands.crowd(present.count());
         let mut asked = [0u32; 26];
         asked[0] = KVM_CAP_HALT_POLL;
         asked[2] = if linger { LINGER } else { by_itself() };

@@ -26,7 +26,7 @@ FROM = 'public.ecr.aws/docker/library/'
 
 def image(name, what):
     disk = json.loads(vx('disk', 'from-image', what, '--name', name, '--json'))['id']
-    vx('disk', 'wait', disk)
+    vx('disk', 'wait', disk, patience=600)
     return disk
 
 
@@ -78,7 +78,8 @@ def database(given, network, keep):
     ask = lambda query: inside(shop['id'], f'psql -h {address(db)} -U postgres -qAtc "{query}"')
 
     def answers():
-        for _ in range(200):
+        since = time.monotonic()
+        while time.monotonic() - since < 180:
             try:
                 return ask('select 1')
             except prove.Broken:
@@ -143,7 +144,7 @@ def cluster(given, network, keep):
 
     before = state()
     ctl(0, 'put', 'before', 'x')
-    answer = Skipping(*ids, span=f'{given.hours}h').end()
+    answer = Skipping(*ids, span=f'{given.hours * 60:.0f}m').end(given.hours * 3600)
     if isinstance(answer, str):
         return False, answer
     after = state()
@@ -153,7 +154,7 @@ def cluster(given, network, keep):
     alone = Skipping(ids[0], span='10s').end()
     span, took = lived(answer)
     right = before == after and whole and not isinstance(alone, str)
-    return right, (f'{span / 3600:.0f} hours with one time in {took:.0f} s, {span / took:.0f} times as fast: {after[1] - before[1]} elections, the leader {"is still the same" if before[0] == after[0] else "changed"}, '
+    return right, (f'{span / 60:.0f} minutes with one time in {took:.0f} s, {span / took:.0f} times as fast: {after[1] - before[1]} elections, the leader {"is still the same" if before[0] == after[0] else "changed"}, '
                    f'{"everything written is there" if whole else "something is missing"}; one of them by itself: {lived(alone)[0] / lived(alone)[1]:.1f} times as fast')
 
 
@@ -293,7 +294,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('what', choices=('database', 'cluster', 'calendar', 'year'))
     parser.add_argument('--rounds', type=int, default=100)
-    parser.add_argument('--hours', type=int, default=1)
+    parser.add_argument('--hours', type=float, default=1)
     parser.add_argument('--days', type=int)
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--etcd', default='quay.io/coreos/etcd:v3.5.17')

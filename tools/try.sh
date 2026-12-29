@@ -26,7 +26,7 @@ fi
 sudo tools/install.sh "$PWD"
 for _ in $(seq 60); do vx machine list > /dev/null 2>&1 && break; sleep 1; done
 
-disk=$(vx disk from-image docker.io/library/alpine:3.22 --name demo --json | jq -r .id)
+disk=$(vx disk from-image public.ecr.aws/docker/library/alpine:3.22 --name demo --json | jq -r .id)
 vx disk wait "$disk" > /dev/null
 net=$(vx network create --name demo --json | jq -r .id)
 machine=$(vx machine create "$disk" --name demo --cpus 1 --memory 256M --net "eth0=$net" --wait --json -- sleep 1000000000 | jq -r .id)

@@ -3,6 +3,7 @@ name: release
 on:
   push:
     tags: ["v*"]
+    branches: [next]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +31,24 @@ jobs:
       - run: |
           mkdir empty && cd empty
           TIMECHAMBER_FROM="file://$GITHUB_WORKSPACE/download" bash ../download/try.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Taken off again, virtax is as it was, and it can be put back
+        run: |
+          cd empty/timechamber-*/
+          . ~/virtax/env
+          works() {
+              for _ in $(seq 60); do vx machine list > /dev/null 2>&1 && break; sleep 1; done
+              disk=$(vx disk list --json | jq -r '.disks[] | select(.name == "demo") | .id')
+              copy=$(vx disk copy "$disk" --name "$1" --json | jq -r .id) && vx disk wait "$copy" > /dev/null
+              machine=$(vx machine create "$copy" --name "$1" --wait --json -- sleep 1000000000 | jq -r .id)
+              vx machine exec "$machine" -- date
+          }
+          sudo tools/install.sh undo
+          cmp /usr/local/bin/virtax-vmm virtax-vmm && exit 1
+          works without
+          if vx machine skip "$machine" --for 1m; then exit 1; fi
+          sudo tools/install.sh .
+          works again
+          vx machine skip "$machine" --for 1h
 
   show:
     if: startsWith(github.ref, 'refs/tags/')

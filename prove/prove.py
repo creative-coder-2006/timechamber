@@ -39,9 +39,9 @@ def enough(*_):
     raise Enough
 
 
-def vx(*words):
+def vx(*words, patience=60):
     try:
-        done = subprocess.run(['vx', *words], capture_output=True, text=True, timeout=60)
+        done = subprocess.run(['vx', *words], capture_output=True, text=True, timeout=patience)
     except subprocess.TimeoutExpired:
         raise Broken(f'vx {" ".join(words[:3])} does not come back') from None
     if done.returncode:
@@ -60,7 +60,7 @@ def image(name):
     """A disk with the image, fetched once however many machines there will be."""
     if IMAGE not in images:
         images[IMAGE] = json.loads(vx('disk', 'from-image', IMAGE, '--name', f'{name}-image', '--json'))['id']
-        vx('disk', 'wait', images[IMAGE])
+        vx('disk', 'wait', images[IMAGE], patience=600)
         atexit.register(subprocess.run, ['vx', 'disk', 'remove', images[IMAGE]], capture_output=True)
     return images[IMAGE]
 
@@ -219,7 +219,7 @@ class Round:
             for made in self.machines:
                 if made['id'] not in noted and (said := inside(made['id'], 'cat /tmp/trip.json 2>/dev/null || true')):
                     noted[made['id']] = json.loads(said)
-            if time.monotonic() - began > 200:
+            if time.monotonic() - began > (600 if long else 200):
                 raise Broken(f'seed {seed} does not end: {self.noted} ' + inside(self.machines[0]['id'], 'tail -c 400 /tmp/trip.log'))
         self.noted.update(real=time.monotonic() - began)
         if self.chamber:
@@ -328,7 +328,7 @@ def main():
         hands = Round(machines, mode, world)
         for seed in range(given.seed, given.seed + given.rounds):
             for trip in hands.trips(seed, outside, fellows if given.machines > 1 else [], given.long):
-                trip.update(far=given.far / 1e3, round=seed)
+                trip.update(far=given.far / 1e3, slow=given.slow_net / 1e3, together=int(given.machines > 1), round=seed)
                 trips.append(trip)
                 wrong = judge.faults(trip)
                 if wrong:

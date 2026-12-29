@@ -42,6 +42,10 @@ LATE = ('virtio/vhost_user.rs', '                link.frontend.set_vring_call(in
                 });
                 link.frontend.set_vring_call(index, &late)?;
 ''')
+# The same for what the server says to a machine over the line that it runs commands by, such as that it is still there.
+SLOW_ANSWERS = ('virtio/vsock/mod.rs', '        self.with(|connections, key| connections.poll_write(key, context, data))\n', '''        std::thread::sleep(Duration::from_millis(60));
+        self.with(|connections, key| connections.poll_write(key, context, data))
+''')
 
 FAULTS = [
     Fault('one-counter-stays', "one processor's counter is not moved with the others", 'clocks.rs',
@@ -82,7 +86,7 @@ FAULTS = [
     Fault('callers-forgotten', 'what the machine sends to a caller is not followed until it has come', 'talk.rs',
           '&& (self.we.under_way() || self.they.under_way()', '&& (self.they.under_way()', FAR),
     Fault('init-forgotten', 'a machine that asks whether its caller is still there is not given the time for the answer', 'virtio/vsock/connections.rs',
-          '|| self.pings.open(Instant::now()))', '|| (self.pings.open(Instant::now()) && false))', SAFE),
+          '|| self.pings.open(Instant::now()))', '|| (self.pings.open(Instant::now()) && false))', SAFE, also=SLOW_ANSWERS),
     Fault('second-part-ignored', 'an answer counts as whole when its first part has come', 'talk.rs',
           'const MORE: Duration = Duration::from_millis(120);', 'const MORE: Duration = Duration::from_millis(0);', ONE),
     Fault('caller-not-missed', 'nobody notices that whoever controls the time is gone', 'chamber.rs',
@@ -105,7 +109,8 @@ FAULTS = [
           '        let Some(came) = self.came else {\n            return true;\n        };\n', '        let Some(came) = self.came.filter(|_| false) else {\n            return true;\n        };\n', TWO),
     Fault('answers-lie-unseen', "a disk's answer that the machine has not noticed yet is not waited for", 'chamber.rs',
           'owes || (!self.unseen.0.is_empty() && self.unseen.1.elapsed() < UNCARED)', 'owes', ONE, also=LATE),
-    # No fault: only what makes the one before it likelier. The machines have to live with it as if it were not there.
+    # No faults: only what makes two others likelier. The machines have to live with these as if they were not there.
+    Fault('server-answers-late', 'the server is slow to answer whatever a machine asks it', *SLOW_ANSWERS, SAFE, noticed=False),
     Fault('disk-says-so-late', 'a disk tells the machine of its answers half a millisecond after it gave them', *LATE, ONE, noticed=False),
 ]
 

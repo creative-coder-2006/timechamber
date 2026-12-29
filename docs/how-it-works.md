@@ -5,66 +5,123 @@
 <img src="pictures/fold-light.svg" width="100%" alt="A sketch of a machine's time: work and answers from outside keep their length, every other wait is skipped">
 </picture>
 
-For every machine, virtax starts one program on the server: the monitor, `virtax-vmm`. Timechamber is a patch to it, with
-four new files of 1,200 lines in all, tests included, and about 85 lines of hooks in six of virtax's own. The machine, its
-kernel and KVM stay as they are.
+For every machine, virtax starts one program on the server: the monitor, `virtax-vmm`. Timechamber is a change to it, and a
+smaller one to the worker, the control plane and `vx`, so that it can be asked for like anything else: `vx machine skip`. The
+machine, its kernel and KVM stay as they are.
 
 ## One leap
 
-A machine at rest has one thing ahead of it: the moment for which it set its next timer. Timechamber brings the machine to
-that moment, by turning all of its clocks forward together. It is told how long the machine is to live, and then goes round
-in a circle ([`chamber.rs`](../virtax/chamber.rs)):
+A machine at rest has one thing ahead of it: the moment for which it set its next timer. Timechamber takes the machine to that
+moment, by turning all of its clocks forward together.
 
-1. **Look.** Every 25 µs: did any processor use processor time since the last look? If so, let it work.
-2. **Hold.** None did, so all processors are stopped for a moment.
-3. **Ask.** Does every processor really sleep, with no interrupt on its way? Has every disk answered? Has the world
-   outside? When do the timers go off?
-4. **Leap.** If nothing but time is awaited, the time stamp counter of every processor and KVM's clock move to the next
-   timer together, and each timer is set again. If not, nothing moves.
+1. **Look.** KVM counts what each processor does, and those counts can be read while the processor runs. As long as they show
+   work, nothing is touched ([`Beside::look`](../virtax/clocks.rs#L361-L378)).
+2. **Hold.** Once all processors seem to sleep, they are held for a moment ([`Clocks::hold`](../virtax/clocks.rs#L606-L634)).
+3. **Ask.** Is there anything but time that the machine waits for? The next section lists all that is asked
+   ([`Control::stop`](../virtax/chamber.rs#L254-L296), [`rests_until`](../virtax/leap.rs#L23-L35)).
+4. **Leap.** If there is nothing, every clock moves to the next timer: the counter of each processor and its armed timer, KVM's
+   own clock, the ACPI timer, the battery clock and the date ([`Clocks::shift`](../virtax/clocks.rs#L751-L787)). Each processor's own
+   thread moves its processor, all at the same time.
 5. **Let go.** The timer goes off at once, and the machine gets on with its work.
-
-Step 4 is decided in [`leap.rs`](../virtax/leap.rs), which knows nothing of KVM and is tested by itself: 200,000 made-up
-situations, in none of which a timer is passed over or time goes back.
 
 Work takes as long as it takes: processors run at their usual speed, and only the gaps between their work go.
 
+## What a machine may wait for besides time
+
+Each of these keeps a machine in ordinary time until it is over. Each has a test that fails when the rule is taken out.
+
+| It waits for | How that is known |
+|---|---|
+| an interrupt that is on its way | it stands in the processor's interrupt controller, or in KVM's own notes |
+| a disk, or any other device | the machine has laid more requests on the device's ring than it got back |
+| itself, to notice an answer | the device's ring has an answer behind the point up to which the machine has looked |
+| its network card | the card has not sent all that it was given, or not handed over all that came |
+| an answer from outside | see [the world outside](#the-world-outside) |
+| another machine of its group | see [several machines with one time](#several-machines-with-one-time) |
+| virtax itself | every ten seconds the machine asks the server whether it is still there, and hangs up if no answer comes ([`pings.rs`](../virtax/pings.rs)) |
+| a timer that cannot be read exactly | an old kind of timer is armed: then it is waited for |
+
+The order matters, since everything else goes on while a machine is looked at. First whether the card has sent all, then what was
+sent and what came, then whether all of that was handed over, and last whether it woke a processor. Asked the other way round,
+something could slip through between two questions.
+
 ## The world outside
 
-Somebody outside answers in real time, whatever the machine's clocks say. A machine that has asked a question and is taken
-to its next timer meets the question's own time limit, and gives up before the answer can come. So
-[`wire.rs`](../virtax/wire.rs) listens to the ports and flags of every packet of the machine, and to nothing it carries:
+Somebody outside answers in real time, whatever the machine's clocks say. A machine that has asked a question and is taken to its
+next timer meets the question's own time limit, and gives up before the answer can come. So the ports, flags and numbers of every
+packet are followed, and nothing that the packets carry ([`talk.rs`](../virtax/talk.rs), [`wire.rs`](../virtax/wire.rs)):
 
-- While the machine has asked something and no answer has come, **its time runs as everybody's does**.
-- Only what the machine itself asks counts. Whoever connects to it waits for it, not it for them.
-- After each part of an answer, the next is awaited for 120 ms.
-- A question without an answer for 8 s is taken for a connection that is kept open for news, and held up no longer.
-  `--patience` sets another limit.
-- `--whole-calls` counts a connection as one question until somebody hangs up. That is for a program that calls an AI: the
+- **A question keeps the time ordinary until its answer has come.** Questions are connections that the machine opens, what it says
+  on them, datagrams, pings, and the search for the card that has an address.
+- **An answer may come in parts.** A far server sends a few, and waits to hear that they came before it sends more. TCP marks the
+  last of what a sender has to say: as long as that mark is missing, more is on its way. After the mark, a next part is still
+  expected for 120 ms, plus twice the way there and back.
+- **Whoever hangs up its own end after a question still waits.** The answer ends when the other side hangs up too.
+- **Whoever calls the machine waits for it, not it for them.** But what it sends them has to be confirmed, or it takes the line for
+  dead. So that is waited for, and so is a caller that takes no more for now.
+- **Nothing is waited for longer than 8 s**, such as a connection that is kept open for news. `--patience` sets another limit.
+- **`--whole-calls` counts a connection as one question** until somebody hangs up. That is for a program that calls an AI: the
   server says a few words of its own long before it answers.
 
-This rule is the reason why an AI can work in the machine over the internet while the machine's waits are skipped. The
-[tests](../prove) switch it off to see that they notice: then every round fails.
+This is why a live AI can work in the machine over the internet while the machine's waits are skipped.
+
+## Several machines with one time
+
+`vx machine skip ONE TWO THREE` gives machines one time ([`group.rs`](../virtax/group.rs)). They are only ever moved together, by the
+same number of cycles, and only while all of them rest and nothing is under way between them.
+
+- The monitor of the first machine leads. A machine that comes to rest is stopped, and says until when it rests, what it ever sent
+  the others and what it got from them.
+- If all are stopped, and what was sent is what came, all of them leap to the first timer of any of them.
+- A machine goes on when its time has come or something came for it. The others stay stopped, so a leap costs only those that have
+  something to do.
+- What was sent and what came may differ for good, because a packet was lost. To find out, all are kept stopped for a tenth of a
+  second, in which their time stands still, and are asked once more.
+
+The machines have to be on one server, and every one of them needs virtax with Timechamber.
+
+## While virtax does something else with the machine
+
+Pause, hibernate, capture, stop, move: virtax may do any of it in the middle of a skip. It gets the machine at once, whoever skips is
+told, and the machine goes on in ordinary time afterwards. Its date stays as far ahead as it was, also when it is started again from a
+captured point. Processors, memory, disks and nets may come and go while the skipping goes on.
 
 ## What happens when something goes wrong
 
 - **Whoever controls the time goes away**, however it ends: the machine goes on by itself, in ordinary time.
+- **A monitor is killed:** the other machines of its group go on by themselves, and the caller is told.
 - **A clock cannot be read or set:** the machine goes on, and the caller is told.
-- **The machine is stopped or stops itself** in the middle: the control ends with it.
 - **The control cannot be opened** at the start: the machine runs without one.
+
+## What a leap costs
+
+Measured on a rented server with an AMD EPYC processor, from one timer to the next, with the machine's own work in between:
+
+| | First version | Now |
+|---|---|---|
+| a machine with one processor | 157 µs | **71 µs** |
+| with two | 190 µs | **97 µs** |
+| with four | not measured | **116 µs** |
+| two machines with one time | not possible | **152 µs** |
+| three machines with one time | not possible | **156 to 187 µs** |
+
+A machine that does nothing still wakes about twelve times a second, for its kernel's housekeeping. That makes an idle day about 100 s.
+While time is skipped, a machine with one processor keeps about two of the server's processors busy.
 
 ## Limits
 
-- **For virtax 0.1.26 and 0.1.23.** Each release needs its own hooks, because the code around them changes. The four files
-  are the same for both. From 0.1.26 on, virtax gives each machine one more processor, which the machine is not told of,
-  to bring its memory back faster. Its counter has to move with the others, or KVM keeps the machine's clock less well.
-- **x86-64 only**, tried on rented AMD servers that are virtual machines themselves. Not tried on bare metal.
-- **The machine's clock runs ahead of the world's.** Its internet time service has to be off, or it sets the clock back.
-  Whatever compares the machine's date with the world's will notice, such as a certificate that is new or about to expire.
-- **Machines that work together do not share one time.** Each counts as the world outside for the others.
-- **It costs processor time.** Getting through quiet time takes about one processor. A server gets through more work of
-  the waiting kind this way, but not through more work of any other kind.
-- **A machine that never rests gains nothing.** A robot's physics simulation kept a processor busy all the time, and took
-  as long as before.
-- **A connection that is kept busy keeps the machine at normal speed**, as it should. Chromium does this to fetch its own
-  updates, so for SentinelBench it was kept from calling outside.
-- **Not to be paused, captured or moved by virtax while its time is skipped.** That was not tried.
+- **For virtax 0.1.26 on x86-64.** Another release needs its hooks looked at. Tried on servers that are virtual machines themselves,
+  rented ones and GitHub's, not on bare metal.
+- **The machine's date runs ahead of the world's.** Whatever compares the two will notice, such as a certificate that has run out by
+  then. A program that sets the clock by the internet has to be off, or it sets the date back.
+- **Machines with one time have to be on one server.** Machines elsewhere count as the world outside.
+- **It costs processor time.** A server gets through more work of the waiting kind this way, but not through more work of any other
+  kind.
+- **A machine that never rests gains nothing.** A robot's physics simulation kept a processor busy all the time, and took as long as
+  before.
+- **A connection that is kept busy keeps the machine at normal speed**, as it should. Chromium does this to fetch its own updates, so
+  for SentinelBench it was kept from calling outside.
+- **An answer that a server writes in pieces more than 120 ms apart**, plus twice the way, counts as complete too early.
+  `--whole-calls` is for that.
+- **Other ways to ask are not known**, such as tunnels that are neither TCP nor UDP.
+- **Memory that virtax has put away on a disk** comes back in real time. A machine that waits for it may see that wait longer than it is.

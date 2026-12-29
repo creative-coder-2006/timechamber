@@ -322,7 +322,10 @@ fn listen(tap: &str) -> std::io::Result<OwnedFd> {
         }
         let socket = OwnedFd::from_raw_fd(socket);
         let (room, times): (libc::c_int, libc::c_int) = (8 << 20, 1);
-        for (what, value) in [(libc::SO_RCVBUFFORCE, &room), (libc::SO_TIMESTAMPNS, &times)] {
+        for (what, value) in [
+            (libc::SO_RCVBUFFORCE, &room),
+            (libc::SO_TIMESTAMPNS, &times),
+        ] {
             libc::setsockopt(
                 socket.as_raw_fd(),
                 libc::SOL_SOCKET,

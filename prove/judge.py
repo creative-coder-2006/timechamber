@@ -6,7 +6,10 @@ ANSWER = 1.5     # an answer may take this much longer than the server waited
 WAYS = 12        # and so many times the way there and back, where that is far
 STEP = .05       # the date and the stopwatch may differ this much over one step
 SHARE = 12       # so many times as long as it worked a step may take: the others want the processors too
-FILES = 4        # so many times as long as in ordinary time a file may take whose machine has nothing else to do
+FILES = 4        # so many times as long as in ordinary time a file may take whose machine has nothing else to do,
+JITTER = .3      # and so many seconds more: other machines use the same disk
+SETTLE = .25     # an answer from outside may come this much too early for machines with one time: theirs stands still while it
+                 # is found out whether something between them was lost
 MIDDLE = .003    # naps may end this much too late in the middle of many
 PACE = 30        # a machine that only waits has to live at least this many times as fast
 TALKING = 5      # and so do several that only tell each other ten times a second that they are still there
@@ -22,7 +25,7 @@ ANSWERED = (*OUTSIDE, 'silence', 'fellow', 'compare')
 def faults(trip):
     """Everything that is wrong with a trip, in words; nothing for one that is right."""
     found = []
-    longest = ANSWER + WAYS * trip.get('far', 0)
+    longest, held = ANSWER + WAYS * trip.get('far', 0), trip.get('held', 0) + SETTLE * trip.get('together', 0)
     for step in trip['steps']:
         kind, asked, took = step['kind'], step['asked'], step['took']
         if step['error'] or not step['ok']:
@@ -31,7 +34,7 @@ def faults(trip):
             found.append(f'nap: {took:.4f} s instead of {asked:.4f} s, too short')
         elif kind == 'nap' and took > asked + LATE:
             found.append(f'nap: {took:.3f} s instead of {asked:.3f} s, too long')
-        elif kind in ANSWERED and not asked - EARLY - (trip.get('held', 0) if kind in OUTSIDE else 0) <= took <= asked + longest:
+        elif kind in ANSWERED and not asked - EARLY - (held if kind in OUTSIDE else 0) <= took <= asked + longest:
             found.append(f'{kind}: an answer due after {asked:.3f} s came after {took:.3f} s')
         elif kind == 'sums' and took > step.get('worked', took) * SHARE + LATE:
             found.append(f'sums: {took:.3f} s for {step["worked"]:.3f} s of work')
@@ -49,10 +52,11 @@ def faults(trip):
             found.append(f'clock: it says {drift:.3f} s more than the machine was let live')
     if trip.get('pace', PACE) < PACE:
         found.append(f'pace: it only waited, and lived no more than {trip["pace"]:.1f} times as fast')
-    if trip.get('talking', TALKING) < TALKING:
+    # Ten times a second something goes to the other machine and something comes back, and neither way can be skipped.
+    if trip.get('talking', TALKING) < 1 / (1 / TALKING + 10 * 3 * trip.get('slow', 0)):
         found.append(f'pace: they only talked now and then, and lived no more than {trip["talking"]:.1f} times as fast')
     usual, skipped = trip.get('files', (1, 1))
-    if skipped > usual * FILES + STEP:
+    if skipped > usual * FILES + JITTER:
         found.append(f'files: {skipped:.3f} s for one that takes {usual:.3f} s in ordinary time')
     for wrong, took in trip.get('calls', []):
         if wrong != '-':

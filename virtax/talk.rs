@@ -39,6 +39,7 @@ const CARD: u8 = 0;
 const FIN: u8 = 1;
 const SYN: u8 = 2;
 const RST: u8 = 4;
+const PSH: u8 = 8;
 const ACK: u8 = 16;
 
 /// A conversation, seen from the machine: its own port, and whom it talks with. A ping has its number for a port.
@@ -70,6 +71,8 @@ pub struct Said {
     ours: bool,
     /// Whether it carries anything.
     words: bool,
+    /// Whether its sender has more to say and only waits to hear that this came.
+    more: bool,
     /// The rest is TCP's: its flags; the numbers of the first byte that the packet carries and of the one behind its last,
     /// with one for each end of the line; how far the other side's were heard; and whether its sender takes no more now.
     flags: u8,
@@ -134,6 +137,7 @@ impl Said {
             },
             ours,
             words: true,
+            more: false,
             flags: 0,
             from: 0,
             to: 0,
@@ -174,6 +178,8 @@ impl Said {
                 let from = four(at + 4)?;
                 Some(Self {
                     words: carries > 0,
+                    // Whoever has nothing more to send marks the last of it.
+                    more: carries > 0 && flags & PSH == 0,
                     flags,
                     from,
                     to: from.wrapping_add(carries as u32).wrapping_add(ends),
@@ -208,6 +214,8 @@ struct Side {
     /// Up to which number, and up to which one it is known to have come to the other side.
     to: Option<u32>,
     came: Option<u32>,
+    /// Whether it has more to say, by the last of its words.
+    more: bool,
     /// Whether it has hung up, and says nothing more.
     ended: bool,
 }
@@ -220,6 +228,9 @@ impl Side {
             self.came = Some(said.from);
         }
         self.to = later(self.to, said.to);
+        if said.words && self.to == Some(said.to) {
+            self.more = said.more;
+        }
         self.ended |= said.flags & FIN != 0;
     }
 
@@ -324,7 +335,7 @@ impl Talk {
         }
         if self.they.ended {
             (self.asked, self.part) = (None, None);
-        } else if answers && self.we.ended {
+        } else if answers && (self.we.ended || self.they.more) {
             self.asked = Some(now);
         } else if answers {
             self.asked = None;

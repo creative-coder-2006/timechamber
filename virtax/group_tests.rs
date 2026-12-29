@@ -483,7 +483,8 @@ impl World {
                     Ok(())
                 })?;
             }
-            if !self.up[at].is_empty() && !matches!(self.leads, Leads::Keeps(_) | Leads::Settles(_)) {
+            if !self.up[at].is_empty() && !matches!(self.leads, Leads::Keeps(_) | Leads::Settles(_))
+            {
                 may(&|world| world.hear(at, broken))?;
             }
             if self.leads == Leads::Lets && self.leader.due(at, self.now) {
@@ -632,6 +633,9 @@ impl World {
     }
 }
 
+/// How many states may be known and not looked into yet, many times more than there ever are.
+const DEEPEST: usize = 5000;
+
 /// Walks from the start until every state that can be reached was seen, or until something is wrong. Gives how many
 /// states there are and in how many of them time was skipped.
 fn walk(setting: &Setting, broken: Option<Broken>) -> Result<(usize, usize), String> {
@@ -650,7 +654,7 @@ fn walk(setting: &Setting, broken: Option<Broken>) -> Result<(usize, usize), Str
                 open.push(world);
             }
         }
-        if seen.len() > setting.most {
+        if seen.len() > setting.most || open.len() > DEEPEST {
             return Err("there is no end to what may happen".into());
         }
     }
@@ -796,10 +800,7 @@ fn nor_does_a_bigger_one() {
         },
     ) + all_is_well(
         "two machines, a frame, a timer, a call from outside",
-        &Setting {
-            foreign: 1,
-            ..BIG
-        },
+        &Setting { foreign: 1, ..BIG },
     ) + all_is_well(
         "two machines, two frames, a timer, one had begun to count before the other",
         &Setting {
@@ -975,16 +976,25 @@ fn what_differs_for_good_is_found_out_once_and_the_rest_still_counts() {
     assert!(one.misses());
     assert_eq!(one.leap(1, 9, 0), None);
     assert_eq!((one.again(0), one.again(1)), (Word::Again, Word::Again));
-    assert!(one.runs(0) && one.runs(1) && !one.misses(), "nobody has answered yet");
+    assert!(
+        one.runs(0) && one.runs(1) && !one.misses(),
+        "nobody has answered yet"
+    );
     let mut settled = round(&one, 10, 5);
     assert!(settled.settles(), "5 are lost");
     assert!(!settled.misses());
     assert_eq!(settled.leap(1, 9, 0), Some(8));
     settled.go(0, true);
     settled.go(1, true);
-    assert!(!round(&settled, 15, 10).misses(), "all that was sent since has come");
+    assert!(
+        !round(&settled, 15, 10).misses(),
+        "all that was sent since has come"
+    );
     assert!(round(&settled, 15, 9).misses(), "some of it has not");
-    assert!(round(&settled, 15, 11).misses(), "what was lost has come after all");
+    assert!(
+        round(&settled, 15, 11).misses(),
+        "what was lost has come after all"
+    );
     assert!(!round(&settled, 15, 10).settles(), "nothing new");
     let mut whole = round(&settled, 15, 15);
     assert!(whole.settles() && !whole.misses());
@@ -993,7 +1003,11 @@ fn what_differs_for_good_is_found_out_once_and_the_rest_still_counts() {
     busy.hears(0, stopped(1, None, 10, 0)).unwrap();
     busy.hears(1, stopped(1, Some(9), 0, 4)).unwrap();
     assert!(!busy.misses());
-    assert_eq!(busy.again(2), Word::Again, "there is no third, which is no harm");
+    assert_eq!(
+        busy.again(2),
+        Word::Again,
+        "there is no third, which is no harm"
+    );
 }
 
 #[test]
@@ -1021,7 +1035,10 @@ fn nobody_speaks_out_of_turn() {
         rests: false,
     };
     assert!(follower.hears(go).is_err(), "it was not stopped");
-    assert!(follower.hears(Word::Again).is_err(), "nor was it asked before");
+    assert!(
+        follower.hears(Word::Again).is_err(),
+        "nor was it asked before"
+    );
     assert_eq!(follower.hears(Word::Stop), Ok(Act::Stop));
     follower.stops(How::default());
     assert_eq!(
@@ -1030,7 +1047,11 @@ fn nobody_speaks_out_of_turn() {
         "both may say it at once"
     );
     assert!(follower.hears(Word::Wakes).is_err() && follower.hears(how).is_err());
-    assert_eq!(follower.hears(Word::Again), Ok(Act::Stop), "it says once more how it is");
+    assert_eq!(
+        follower.hears(Word::Again),
+        Ok(Act::Stop),
+        "it says once more how it is"
+    );
     assert!(follower.is_stopped());
     assert_eq!(follower.hears(go), Ok(Act::Go(5)));
     assert_eq!(follower.moved(), 5);

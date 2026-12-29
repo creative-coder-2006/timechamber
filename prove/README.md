@@ -64,7 +64,10 @@ to say exactly what they should, and whoever skips has to know if it ended.
 
 A test that never fails proves nothing. So [`faults.py`](faults.py) builds monitors with one fault in each, such as "one processor's
 counter is not moved with the others" or "a ping is no question", and has real machines live with them. The tests have to notice each
-one. The monitor that people get has none of this in it.
+one ([what came of each](../benchmarks/faults.csv)). The monitor that people get has none of this in it.
+
+Some faults need a rare moment to show. Between a disk's answer and the interrupt that tells of it, for example, lie a few microseconds.
+There the moment is made longer, and a second monitor with only the longer moment in it has to pass every test.
 
 ## The rules by themselves
 
@@ -76,9 +79,24 @@ What decides whether time may be skipped knows nothing of KVM or sockets ([`leap
   each state it is checked that no time was skipped that somebody needed. Twenty rules are broken on purpose, one at a time, and the
   walk has to notice each.
 - **The network rule is written down twice**, once as the monitor carries it along and once worked out anew from all that was ever said.
-  Both have to agree in 27 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)).
+  Both have to agree in 43 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)).
 - **Every rule is changed in every small way** by [`alter.py`](alter.py): each comparison turned round, each number one more, each line
   left out. Each change has to make a test fail.
+
+## What it has caught so far
+
+All of these were ours, and all of them are mended. The ones that only cost time are the reason why the rounds check how fast a machine
+lives, too.
+
+| What was wrong | What found it | What came of it |
+|---|---|---|
+| After virtax's own pause, a machine's date fell back to the server's | [`safe.py`](safe.py) | a date that jumps back by days |
+| Nobody noticed that whoever controlled the time was gone, as long as one leap followed the next | random rounds | a machine that nobody has in hand |
+| A lost packet was written off by what the machines had said before it could arrive | the walk through all orders | time skipped while something was under way |
+| Pings, lines that were hung up halfway, and the later parts of an answer from far away were not waited for | the world outside moved 150 ms away | time limits that ran out, in the very first round |
+| A server with too much to do seemed gone to the machine, because the answer to its own question came too late | a monitor starved on purpose | one of two commands inside machines broke off |
+| Machines that talk without a break began to count at different moments, and never agreed | the etcd cluster | no time was skipped at all: safe, but slow |
+| A packet that came between two looks was counted wrongly, and every one after it then cost a tenth of a second | machines that tell each other ten times a second that they are still there | the same |
 
 ## What this does not show
 

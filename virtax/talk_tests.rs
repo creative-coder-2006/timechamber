@@ -112,7 +112,7 @@ fn a_question_is_waited_for_until_its_answer_has_come() {
         line.after(Duration::from_secs(5)),
         "that the question arrived is no answer"
     );
-    line.tcp(false, 40000, 443, ACK, 1400);
+    line.tcp(false, 40000, 443, ACK | PSH, 1400);
     assert!(
         line.after(MORE),
         "for the rest of the answer, which has as far to go"
@@ -131,10 +131,37 @@ fn whoever_is_far_away_needs_longer_for_the_next_part() {
         line.tcp(true, 40000, 443, ACK, 300);
         // A server that thinks for long is not farther away for that.
         line.now += ms(5000);
-        line.tcp(false, 40000, 443, ACK, 9000);
+        line.tcp(false, 40000, 443, ACK | PSH, 9000);
         assert!(line.after(MORE + ms(longest) - ms(1)), "{way}");
         assert!(!line.after(ms(1)), "{way}");
     }
+}
+
+#[test]
+fn whoever_has_more_to_say_is_waited_for() {
+    let mut line = Line::new();
+    line.tcp(true, 40000, 443, ACK | PSH, 300);
+    line.tcp(false, 40000, 443, ACK, 1448);
+    line.tcp(false, 40000, 443, ACK, 1448);
+    assert!(line.after(Duration::from_secs(5)), "it said so");
+    line.tcp(false, 40000, 443, ACK | PSH, 700);
+    assert!(line.after(MORE - ms(1)));
+    assert!(!line.after(ms(1)), "that was all");
+    // A piece that was lost comes last. That it is not the end of the answer means nothing, since the end is there.
+    let mut line = Line::new();
+    line.tcp(true, 40000, 443, ACK | PSH, 300);
+    let lost = line.at[1];
+    line.at[1] = lost.wrapping_add(1448);
+    line.tcp(false, 40000, 443, ACK | PSH, 700);
+    let end = line.at[1];
+    line.tcp_that_heard(true, 40000, 443, ACK, 0, lost);
+    assert!(line.after(Duration::from_secs(5)), "a piece is missing");
+    line.at[1] = lost;
+    line.tcp(false, 40000, 443, ACK, 1448);
+    line.at[1] = end;
+    line.tcp(true, 40000, 443, ACK, 0);
+    assert!(line.after(MORE - ms(1)));
+    assert!(!line.after(ms(1)), "all of it is there");
 }
 
 #[test]
@@ -155,7 +182,7 @@ fn whoever_calls_the_machine_is_not_waited_for_once_all_has_reached_it() {
         line.after(ms(300)),
         "or the caller is taken for gone before it is connected"
     );
-    line.tcp(false, 5000, 48592, ACK, 200);
+    line.tcp(false, 5000, 48592, ACK | PSH, 200);
     assert!(!line.after(ms(1)));
     let before = line.at[0];
     line.tcp(true, 5000, 48592, ACK, 9000);
@@ -177,7 +204,7 @@ fn whoever_vanishes_with_something_on_its_way_to_it_is_given_up() {
     let mut line = Line::new();
     line.tcp(false, 5000, 48592, SYN, 0);
     line.tcp(true, 5000, 48592, SYN | ACK, 0);
-    line.tcp(false, 5000, 48592, ACK, 200);
+    line.tcp(false, 5000, 48592, ACK | PSH, 200);
     line.tcp(true, 5000, 48592, ACK, 9000);
     assert!(line.after(PATIENCE - ms(1)));
     assert!(!line.after(ms(1)));
@@ -237,7 +264,7 @@ fn what_is_closed_or_refused_is_over() {
     }
     let mut line = Line::new();
     line.tcp(true, 40000, 80, ACK, 10);
-    line.tcp(false, 40000, 80, ACK, 10);
+    line.tcp(false, 40000, 80, ACK | PSH, 10);
     line.tcp(true, 40000, 80, FIN | ACK, 0);
     assert!(!line.after(ms(1)), "it has its answer and hangs up");
 }
@@ -304,7 +331,10 @@ fn a_ping_is_waited_for_until_it_is_back() {
     for ours in [true, false] {
         let said = Said::read(&ping(ours, 5), 90, ours).unwrap();
         assert_eq!((said.with, said.ours, said.words), (with, ours, true));
-        assert_eq!((said.flags, said.from, said.to, said.heard, said.full), (0, 0, 0, 0, false));
+        assert_eq!(
+            (said.flags, said.from, said.to, said.heard, said.full),
+            (0, 0, 0, 0, false)
+        );
     }
     let mut line = Line::new();
     line.hears(&ping(true, 5), true);
@@ -345,8 +375,14 @@ fn a_card_is_waited_for_until_somebody_has_it() {
         far,
         far_port: 0,
     };
-    assert_eq!(Said::read(&card(false, HERE, near), 60, true).unwrap().with, with);
-    assert_eq!(Said::read(&card(true, near, HERE), 60, false).unwrap().with, with);
+    assert_eq!(
+        Said::read(&card(false, HERE, near), 60, true).unwrap().with,
+        with
+    );
+    assert_eq!(
+        Said::read(&card(true, near, HERE), 60, false).unwrap().with,
+        with
+    );
     let mut line = Line::new();
     line.hears(&card(false, HERE, near), true);
     assert!(line.after(ms(100)));
@@ -431,7 +467,7 @@ fn a_whole_call_lasts_until_somebody_hangs_up() {
         line.tcp(true, 40000, 443, SYN, 0);
         line.tcp(false, 40000, 443, SYN | ACK, 0);
         line.tcp(true, 40000, 443, ACK, 900);
-        line.tcp(false, 40000, 443, ACK, 230);
+        line.tcp(false, 40000, 443, ACK | PSH, 230);
         line.now += Duration::from_secs(4);
         assert!(
             !line.talks.waits(line.now, long, false),
@@ -441,7 +477,7 @@ fn a_whole_call_lasts_until_somebody_hangs_up() {
             line.talks.waits(line.now, long, true),
             "but nobody has hung up"
         );
-        line.tcp(false, 40000, 443, ACK, 1400);
+        line.tcp(false, 40000, 443, ACK | PSH, 1400);
         line.now += Duration::from_secs(1);
         assert!(line.talks.waits(line.now, long, true));
         line.tcp(ours, 40000, 443, ACK | FIN, 0);
@@ -479,6 +515,8 @@ struct Told {
     gap: bool,
     all: bool,
     full: bool,
+    /// Whether it has more to say than its words.
+    more: bool,
 }
 
 /// The rule once more, worked out anew from all that was ever said, where the code above carries along what it needs.
@@ -502,17 +540,28 @@ impl Book<'_> {
         self.position(|one| one.ours == ours && one.flags & FIN != 0)
     }
 
-    /// The question that is still open; or, once the machine has hung up after it, the last part of the answer.
-    fn open(&self) -> Option<usize> {
-        let n = self.told.len();
-        let answered = |until: usize| {
-            self.told[..until]
-                .iter()
-                .rposition(|one| !one.0.ours && (one.0.words || one.0.flags & SYN != 0))
+    /// Whether packet `at` answers something, and whether that is all of the answer: not if the other side has more to say, by
+    /// the furthest of its words so far, nor once the machine has hung up, since then the other side does so too at the end.
+    fn answers(&self, at: usize) -> Option<bool> {
+        let (told, _) = self.told[at];
+        let furthest = |n: &usize| {
+            let (told, said) = self.told[*n];
+            !told.ours && told.words && Some(i64::from(said.to)) == self.spoken(false, n + 1)
         };
-        let asked = self.last(|one| one.ours && (one.words || one.flags & (SYN | ACK) == SYN))?;
-        let open = self.end(false).is_none() && Some(asked) > answered(self.end(true).unwrap_or(n));
-        open.then(|| asked.max(answered(n).unwrap_or(0)))
+        let more = (0..=at)
+            .rfind(furthest)
+            .is_some_and(|n| self.told[n].0.more);
+        let hung_up = self.end(true).is_some_and(|end| end < at);
+        (!told.ours && (told.words || told.flags & SYN != 0)).then_some(!more && !hung_up)
+    }
+
+    /// The question that is still open, or the last part of an answer that is not all of it.
+    fn open(&self) -> Option<usize> {
+        let asks = |one: &Told| one.ours && (one.words || one.flags & (SYN | ACK) == SYN);
+        let last = (0..self.told.len())
+            .rfind(|at| asks(&self.told[*at].0) || self.answers(*at).is_some())?;
+        let open = self.end(false).is_none() && self.answers(last) != Some(true);
+        open.then_some(last)
     }
 
     /// Up to where one side had spoken after `n` packets, as far as anybody could know: by its own packets or by what the
@@ -618,8 +667,8 @@ impl Book<'_> {
         }
         let within = |at: Option<usize>, span| at.is_some_and(|at| now - self.told[at].0.at < span);
         let tcp = self.with.protocol == TCP;
-        let parts = self
-            .last(|one| !one.ours && (one.words || one.flags & SYN != 0))
+        let parts = (0..n)
+            .rfind(|at| self.answers(*at) == Some(true))
             .filter(|_| self.end(false).is_none() && matches!(self.with.protocol, TCP | UDP));
         let asks = if self.with.protocol == CARD {
             ms(500)
@@ -673,6 +722,7 @@ fn packets(protocol: u8) -> Vec<Told> {
         gap: false,
         all: true,
         full: false,
+        more: false,
     };
     let mut every = Vec::new();
     for ours in [true, false] {
@@ -727,14 +777,17 @@ fn packets(protocol: u8) -> Vec<Told> {
             full: true,
             ..one
         });
-        for flags in [ACK, FIN | ACK] {
-            every.push(Told {
-                ours: false,
-                flags,
-                words: true,
-                gap: true,
-                ..one
-            });
+        for (gap, more) in [(true, false), (false, true), (true, true)] {
+            for flags in [ACK, FIN | ACK] {
+                every.push(Told {
+                    ours: false,
+                    flags,
+                    words: true,
+                    gap,
+                    more,
+                    ..one
+                });
+            }
         }
     }
     every
@@ -774,6 +827,7 @@ fn numbered(with: With, told: &[Told]) -> Vec<(Told, Said)> {
                 with,
                 ours: one.ours,
                 words: one.words,
+                more: one.more,
                 flags: one.flags,
                 from,
                 to: from + more,
@@ -923,7 +977,7 @@ fn the_numbers_are_those_that_were_chosen() {
         (Duration::from_secs(1), Duration::from_secs(120))
     );
     assert_eq!(EMPTY, 0x100_0000_0000);
-    assert_eq!((FIN, SYN, RST, ACK), (1, 2, 4, 16), "TCP's own");
+    assert_eq!((FIN, SYN, RST, PSH, ACK), (1, 2, 4, 8, 16), "TCP's own");
     assert_eq!((ICMP, TCP, UDP), (1, 6, 17), "IP's");
 }
 
@@ -949,6 +1003,7 @@ fn a_real_packet_is_read_as_what_it_is() {
         with,
         ours: true,
         words: false,
+        more: false,
         flags: 2,
         from: 0x0102_0304,
         to: 0x0102_0305,
@@ -965,12 +1020,20 @@ fn a_real_packet_is_read_as_what_it_is() {
     more.push(9);
     more[17] = 61;
     let one = Said::read(&more, more.len(), true).unwrap();
-    assert!(one.words);
+    assert!(one.words && one.more);
     assert_eq!(one.to, 0x0102_0306, "the byte and the beginning");
+    let mut last = more.clone();
+    last[47] = ACK | PSH;
+    let last = Said::read(&last, last.len(), true).unwrap();
+    assert!(last.words && !last.more, "it says that this was all");
     assert_eq!(weight(&more, more.len(), true).unwrap().1, 1);
     let mut both = more.clone();
     both[47] = SYN | FIN;
-    assert_eq!(Said::read(&both, both.len(), true).unwrap().to, 0x0102_0307, "and the end");
+    assert_eq!(
+        Said::read(&both, both.len(), true).unwrap().to,
+        0x0102_0307,
+        "and the end"
+    );
     // Padding behind a short packet is none of it.
     let mut padded = HELLO.to_vec();
     padded.push(0);
@@ -1067,6 +1130,7 @@ fn the_newer_kind_of_address_is_read_too() {
                 ours: true,
                 flags,
                 words,
+                more: words && protocol == 6,
                 from: 0,
                 to,
                 heard: 0,

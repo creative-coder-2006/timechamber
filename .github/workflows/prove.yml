@@ -63,6 +63,34 @@ jobs:
       - uses: actions/upload-artifact@v6
         with: {name: programs, path: "build/v*\nbuild/VERSION\n!build/virtax-0*", retention-days: 30}
 
+  # What virtax tests itself, of the programs that are changed, with the change in them.
+  virtax:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        packages: [virtax-vmm virtax-cli, virtax-worker, virtax-control]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            build/target
+            build/kit
+            ~/.cargo/registry
+          key: programs-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
+          restore-keys: programs-
+      - run: |
+          tools/build.sh all > /dev/null
+          cd "build/virtax-$(cat virtax/VERSION)"
+          export PATH="$GITHUB_WORKSPACE/build/kit/zig:$GITHUB_WORKSPACE/build/kit/bin:$GITHUB_WORKSPACE/build/kit/go/bin:$PATH" VIRTAX_RELEASE=$(cat ../../virtax/VERSION)
+          for package in ${{ matrix.packages }}; do packages="${packages:-} --package $package"; done
+          cargo test --locked --no-fail-fast $packages 2>&1 | tee tests.log | grep -vE '^test .* ok$|Compiling|Downloaded' | tail -n 150
+          awk '/^test result/ {passed += $4; failed += $6; ignored += $8} END {print passed " passed, " failed " failed, " ignored " need more than a runner has"}' tests.log | tee -a "$GITHUB_STEP_SUMMARY"
+          ! grep -q '^test result: FAILED' tests.log
+
   # Real machines on a fresh server each: random rounds with every wait skipped.
   rounds:
     needs: build

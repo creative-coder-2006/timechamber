@@ -281,6 +281,13 @@ def main():
     name = f'safe-{given.fault.name}' if given.fault else f'safe-{given.processors}'
     network = given.network or json.loads(vx('network', 'create', '--name', name, '--json'))['id']
     machines, points, done = [], [], 0
+
+    def clear():
+        while machines:
+            prove.remove(machines.pop())
+        while points:
+            subprocess.run(['vx', 'point', 'remove', points.pop()], capture_output=True)
+
     try:
         prove.image(name)
         with prove.monitor(given.fault):
@@ -291,15 +298,13 @@ def main():
                     changes(f'{name}-{at}-changes', network, machines)
                     deaths(f'{name}-{at}', given.processors, network, machines)
                 done += 1
+                clear()
                 if given.fault and wrong:
                     break
     except (prove.Broken, timechamber.Refused, OSError, subprocess.TimeoutExpired) as error:
         check('nothing breaks', False, error)
     finally:
-        for one in machines:
-            prove.remove(one)
-        for one in points:
-            subprocess.run(['vx', 'point', 'remove', one], capture_output=True)
+        clear()
         if given.network is None:
             subprocess.run(['vx', 'network', 'remove', network], capture_output=True)
     print(f'{name}: {done} rounds of all that virtax does with a machine: {checks - len(wrong)} of {checks} right', flush=True)

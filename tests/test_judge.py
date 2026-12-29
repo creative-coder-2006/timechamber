@@ -50,13 +50,20 @@ class Judge(unittest.TestCase):
         early = lambda t: t['steps'][1].update(took=1.4, date=1.4)
         self.assertIn('came after', self.wrong(early)[0])
         self.assertEqual(self.wrong(lambda t: (early(t), t.update(held=.7))), [])
+        settled = lambda t: t['steps'][1].update(took=1.8, date=1.8)
+        self.assertIn('came after', self.wrong(settled)[0])
+        self.assertEqual(self.wrong(lambda t: (settled(t), t.update(together=1))), [])
 
     def test_time_that_does_not_add_up(self):
         for change, what in ((dict(drift=[0., .5]), 'more than the machine was let live'), (dict(drift=[-.5, 0.]), 'more than the machine was let live'),
                              (dict(over=[0., .1, .1]), 'longer than it was given'), (dict(pace=1.), 'only waited'), (dict(talking=1.), 'only talked'),
-                             (dict(files=(.03, .8)), 'in ordinary time')):
+                             (dict(files=(.03, 4.)), 'in ordinary time')):
             self.assertIn(what, self.wrong(lambda t: t.update(change))[0])
-        self.assertEqual(self.wrong(lambda t: t.update(drift=[.001, -.001], over=[0., .001, .2], pace=500., talking=20., files=(.03, .05))), [])
+        self.assertEqual(self.wrong(lambda t: t.update(drift=[.001, -.001], over=[0., .001, .2], pace=500., talking=20., files=(.03, .3))), [])
+
+    def test_a_slow_net_makes_talking_slow(self):
+        self.assertIn('only talked', self.wrong(lambda t: t.update(talking=4.8))[0])
+        self.assertEqual(self.wrong(lambda t: t.update(talking=4.8, slow=.005)), [])
 
     def test_whoever_called_from_outside_and_was_not_served(self):
         self.assertEqual(self.wrong(lambda t: t.update(calls=[['-', '0.8']])), [])

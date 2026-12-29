@@ -1,9 +1,14 @@
 # The benchmarks
 
-All runs: 28 and 29 December 2026, virtax 0.1.23, on rented servers with 8 virtual processors and 32 GB. The records are one
-line per task in [`benchmarks/`](../benchmarks). [`numbers.py`](../benchmarks/numbers.py) works out the README's tables from
-them, and [`draw.py`](pictures/draw.py) draws its pictures. The monitor used here also could rewind machines, which nothing below uses. That part was taken out before
-publishing: it had no tests, and [virtax-rewind](https://github.com/iamrobertmoore/virtax-rewind) does it better.
+All runs: 28 and 29 December 2026, on rented servers with 8 virtual processors and 32 GB. The records are one line per task in
+[`benchmarks/`](../benchmarks). [`numbers.py`](../benchmarks/numbers.py) works out the README's tables from them, and
+[`draw.py`](pictures/draw.py) draws its pictures.
+
+**They were run with Timechamber's first version**, on virtax 0.1.23
+([its code](https://github.com/creative-coder-2006/timechamber/tree/1903f90/virtax)). Since then a leap has become about twice as cheap,
+and the rule for the network waits for more than it did. Neither was measured on these benchmarks. The monitor used here could also rewind
+machines, which nothing below uses. That part was taken out before publishing: it had no tests, and
+[virtax-rewind](https://github.com/iamrobertmoore/virtax-rewind) does it better.
 
 In the first two, a live AI decided every step: [Holo4-35B-A3B](https://huggingface.co/Hcompany) by H Company, on one rented
 H100, asked over the internet. While it thinks, the machine's time runs normally.

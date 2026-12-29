@@ -206,7 +206,8 @@ fn listens(these: &[RawFd], at_most: Duration) -> bool {
     }
 }
 
-/// Looks for something again and again: without a break at first, then with longer and longer ones.
+/// Looks for something again and again: without a break at first, then with longer and longer ones. On a server that has no
+/// processor to spare there is a short one from the beginning.
 struct Patience(Instant);
 
 impl Patience {
@@ -215,8 +216,9 @@ impl Patience {
     }
 
     /// How long the next break is.
-    fn pause(&self) -> Duration {
+    fn pause(&self, crowded: bool) -> Duration {
         match self.0.elapsed() {
+            elapsed if crowded => (elapsed / 8).clamp(BREAK / 10, BREAK),
             elapsed if elapsed < CLOSELY => Duration::ZERO,
             elapsed => (elapsed / 8).min(BREAK),
         }
@@ -412,7 +414,10 @@ impl Control {
         }
         self.all_answer()?;
         let new = self.leader.settles();
-        tracing::debug!(new, "what the machines sent each other and what came was compared");
+        tracing::debug!(
+            new,
+            "what the machines sent each other and what came was compared"
+        );
         Ok(new)
     }
 
@@ -432,7 +437,7 @@ impl Control {
                     "a machine of the group does not answer",
                 ));
             }
-            pause(patience.pause());
+            pause(patience.pause(self.clocks.crowded()));
         }
     }
 
@@ -563,7 +568,7 @@ impl Control {
             }
             self.due_ones_go(skip)?;
             let left = Duration::from_nanos(nanos(left, khz));
-            pause(patience.pause().min(left));
+            pause(patience.pause(self.clocks.crowded()).min(left));
         }
         self.stop_all()?;
         // To the cycle if they rest then; those that work are stopped a few microseconds later.
@@ -676,7 +681,7 @@ impl Control {
                 these.extend(self.wire.sockets());
                 listens(&these, LONG_BREAK);
             } else {
-                pause(patience.pause());
+                pause(patience.pause(self.clocks.crowded()));
             }
         }
     }
