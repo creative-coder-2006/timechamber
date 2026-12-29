@@ -60,45 +60,29 @@ The machine lived 60.4 minutes in 5.8 seconds: 626.1 times as fast.
 
 ## Who it is for
 
-**Anyone whose computers mostly wait.** Open the one that sounds like you.
+**Anyone whose computers mostly wait.**
 
-<details>
-<summary><b>You train or test AI agents on whole computers.</b> &nbsp;43% to 59% less time a run</summary>
-<br>
+### You train or test AI agents on whole computers: 43% to 59% less time a run
 
 Agents wait for pages, for fixed pauses, for a message to arrive, and every practice run waits for them again. On two public
 benchmarks a live AI did the same tasks in 43% and 59% less time, with the same score. The websites, the browser and the agent
 stayed as they were, because the whole machine has one clock.
 
-</details>
-
-<details>
-<summary><b>You build software that waits for hours or days.</b> &nbsp;Four days in 90 minutes</summary>
-<br>
+### You build software that waits for hours or days: four days in 90 minutes
 
 Robots, schedulers, backups, retries, sign-ins that expire. The software of a real lab robot went through a four-day experiment
 in 90 minutes. It did all 510 steps, and by its own clock it took the full four days.
 
-</details>
-
-<details>
-<summary><b>Your tests are slow because they sleep.</b> &nbsp;An idle hour in 6 seconds</summary>
-<br>
+### Your tests are slow because they sleep: an idle hour in 6 seconds
 
 `./timechamber.py run MACHINE -- YOUR-TEST` runs a test in a machine and skips whatever it waits for. When the test calls a
 service outside, that call gets the real time it needs.
 
-</details>
-
-<details>
-<summary><b>It is not for you</b> if your computer never rests, or if you want the internet to be faster</summary>
-<br>
+### It is not for you if your computer never rests, or if you want the internet to be faster
 
 - **A computer that never rests gains nothing.** A robot in a physics simulator took as long as before.
 - **The world outside keeps its pace.** Timechamber waits for real websites and real people, as it should.
 - **More machines may do the same job**, if only the number of results counts and not how soon each one is ready.
-
-</details>
 
 ## What you save
 
@@ -126,18 +110,12 @@ service outside, that call gets the real time it needs.
 
 \* By the robot's own clock. Only its one-hour experiment was also run at normal speed.
 
-<details>
-<summary><b>Guess your own saving</b></summary>
-<br>
+### Guess your own saving
 
 You can save about the share of the time that your computer only waits. If it waits half of the time, it can get twice as fast at
 most. If it waits nine tenths of the time, ten times.
 
-</details>
-
-<details>
-<summary><b>When it saves time but no money</b></summary>
-<br>
+### When it saves time but no money
 
 - **Your card is busy anyway.** If other runs use it while one waits, there is nothing to save on the card.
 - **Your server is full.** Skipping takes about one processor for as long as it lasts, so fewer machines fit on a server. We ran 5
@@ -145,8 +123,6 @@ most. If it waits nine tenths of the time, ten times.
 - **Waiting costs you next to nothing.** 121 waiting robots fit on one server at normal speed. With Timechamber that server got through
   2.5 times as much lab time, not 65 times. Filled like that, normal speed comes to about $0.34 instead of $0.45
   ([how this was measured](docs/benchmarks.md#does-it-save-money)).
-
-</details>
 
 ## The results
 
@@ -158,13 +134,7 @@ most. If it waits nine tenths of the time, ten times.
 
 In both, a live AI ([Holo4-35B](https://huggingface.co/Hcompany), asked over the internet) decided every step, once at each speed.
 
-> [!IMPORTANT]
-> **78% of OSWorld's gain comes from two pauses that the benchmark itself makes**, 60 s before a task and 20 s after it. Without them
-> it is 1.2x. In SentinelBench the waiting is the task. [What else to know before quoting these numbers](docs/benchmarks.md).
-
-<details>
-<summary><b>Where the time goes:</b> the AI thinks as long as before</summary>
-<br>
+### Where the time goes: the AI thinks as long as before
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/thinking-dark.svg">
@@ -173,11 +143,7 @@ In both, a live AI ([Holo4-35B](https://huggingface.co/Hcompany), asked over the
 
 Thinking happens outside the machine, so it is waited for in real time. On SentinelBench it is three quarters of what is left.
 
-</details>
-
-<details>
-<summary><b>All results in one table</b></summary>
-<br>
+### All results in one table
 
 | | Normal speed | Timechamber | Faster | Result |
 |---|---|---|---|---|
@@ -190,11 +156,7 @@ Thinking happens outside the machine, so it is waited for in real time. On Senti
 \* By the robot's own clock. There is no AI in the robot's rows: its own software follows a published experiment, with the
 maker's simulator in place of the motors.
 
-</details>
-
-<details>
-<summary><b>All other numbers</b></summary>
-<br>
+### All other numbers
 
 | What | Measured |
 |---|---|
@@ -210,8 +172,6 @@ maker's simulator in place of the motors.
 | Changes to the machine's programs, its kernel or KVM | none |
 | Tests for every change | 14 in Rust, 18 in Python, 200,000 made-up situations, 348 random rounds on 12 servers |
 
-</details>
-
 ## How it works
 
 <picture>
@@ -225,9 +185,9 @@ For every machine, virtax starts one program on the server, the monitor. Timecha
 2. **Ask.** Does anything but time keep the machine? An interrupt on its way, a disk, an answer from the internet? Then it is let go.
 3. **Leap.** If not, all of its clocks move to its next timer at once. The timer goes off, and the work goes on.
 
-<details>
-<summary><b>One leap, step by step</b></summary>
-<br>
+[How it works in full, with its limits](docs/how-it-works.md)
+
+### One leap, step by step
 
 ```mermaid
 flowchart LR
@@ -241,11 +201,7 @@ flowchart LR
     style ask fill:#d9591a,stroke:#d9591a,color:#ffffff
 ```
 
-</details>
-
-<details>
-<summary><b>What was hard about it</b></summary>
-<br>
+### What was hard about it
 
 - **A machine has many clocks, and they must never disagree.** Each processor has a counter and a timer of its own, and KVM keeps one
   more clock for all of them. They move by the same step, while no processor runs
@@ -261,10 +217,6 @@ flowchart LR
   KVM keeps the machine's clock less well.
 - **Long waits broke the sums.** Beyond about two hours in one leap, 64 bits were not enough. Now spans of years are tested
   ([`cycles`](virtax/leap.rs#L37-L40)).
-
-</details>
-
-[How it works in full, with its limits](docs/how-it-works.md)
 
 ## Does it skip anything it must not?
 
@@ -308,13 +260,9 @@ vx machine create $disk --name demo --cpus 1 --memory 256M --net eth0=$net --wai
 ./timechamber.py --help
 ```
 
-<details>
-<summary><b>For virtax 0.1.23</b></summary>
-<br>
+### For virtax 0.1.23
 
 There is a patch for each of the two releases. Write `VIRTAX=0.1.23` in front of `tools/virtax.sh` and `tools/build.sh`.
-
-</details>
 
 ## What is new here
 
