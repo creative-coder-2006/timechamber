@@ -197,7 +197,9 @@ flowchart LR
     ask -- "yes: an interrupt, a disk,<br/>an answer from outside" --> go("Let go")
     leap --> go
     go --> look
+    go ~~~ room["GitHub's buttons<br/>go here"]
     style leap fill:#257de0,stroke:#257de0,color:#ffffff
+    style room fill:none,stroke:none,color:transparent
     style ask fill:#d9591a,stroke:#d9591a,color:#ffffff
 ```
 
