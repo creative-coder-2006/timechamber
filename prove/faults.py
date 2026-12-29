@@ -175,7 +175,7 @@ def prove(folder, part):
     for fault in FAULTS[number::of]:
         build(folder / f'virtax-{version}', folder / 'target', folder / 'faulty', [fault.name], quiet=True)
         with_it = ['--fault', str(folder / 'faulty' / fault.name)]
-        test = [HERE / 'safe.py', *with_it] if fault.test == SAFE else [HERE / 'prove.py', '--rounds', '8', '--seed', '500', *with_it, *fault.test.split()]
+        test = [HERE / 'safe.py', *with_it] if fault.test == SAFE else [HERE / 'prove.py', '--rounds', '20', '--seed', '500', *with_it, *fault.test.split()]
         since = time.monotonic()
         ran = subprocess.run([str(word) for word in test], capture_output=True, text=True)
         noticed = ran.returncode == 0

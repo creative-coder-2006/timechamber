@@ -232,13 +232,17 @@ def year(given, network, keep):
     size = lambda: int(inside(at, "awk '/VmRSS/ {print $2}' /proc/1/status"))
     (ahead, watch), stood, points, broken = clocks(at), 0., [], []
 
+    def off_and_on(off, is_off, on):
+        vx('machine', off, at, patience=300)
+        vx('machine', 'wait', at, is_off, patience=300)
+        vx('machine', on, at, patience=300)
+        vx('machine', 'wait', at, 'running', patience=300)
+
     def pause():
-        vx('machine', 'pause', at)
-        vx('machine', 'resume', at)
+        off_and_on('pause', 'paused', 'resume')
 
     def hibernate():
-        vx('machine', 'hibernate', at)
-        vx('machine', 'wake', at)
+        off_and_on('hibernate', 'hibernated', 'wake')
 
     def capture():
         points.append(json.loads(vx('machine', 'capture', at, '--json'))['id'])

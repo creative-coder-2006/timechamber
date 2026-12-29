@@ -247,7 +247,7 @@ class Round:
                 raise Broken(f'seed {seed} does not end: {self.noted} ' + inside(self.machines[0]['id'], 'tail -c 400 /tmp/trip.log'))
         self.noted.update(real=time.monotonic() - began)
         if self.chamber:
-            self.noted.update(self.alone(3 * 3600 if long else 300))
+            self.noted.update(self.alone(3 * 3600 if long else 300, outside.split(':')[0]))
         if self.chamber and self.machines[1:]:
             self.noted.update(talking=self.talking(fellows))
         for at, made in enumerate(self.machines):
@@ -257,14 +257,15 @@ class Round:
             noted[self.machines[0]['id']]['calls'] = [call.split() for call in calls]
         return list(noted.values())
 
-    def alone(self, span):
+    def alone(self, span, world):
         """What a machine does that has nothing to do. By how much its stopwatch goes on more than it is let live, for `span`
         seconds of its time and for five minutes more: once its time stands still for a while after that, and once whoever has
-        it in hand is simply gone. How fast that went. And how long a file takes in ordinary time and in the middle of that."""
+        it in hand is simply gone. How fast that went. And in the middle of that, how long a file takes, against ordinary time,
+        and how many of three pings come back from the `world` outside."""
         at = self.machines[-1]['id']
         watch = lambda: float(inside(at, "python3 -c 'import time; print(time.monotonic())'"))
         usual = float(inside(at, 'python3 /file.py'))
-        inside(at, 'nohup sh -c "sleep 30; python3 /file.py > /tmp/file" > /dev/null 2>&1 &')
+        inside(at, f'rm -f /tmp/pings; nohup sh -c "sleep 30; python3 /file.py > /tmp/file; sleep 30; ping -c 3 -W 5 {world} > /tmp/pings" > /dev/null 2>&1 &')
         drift, took = [], 0.
         for length, stands in ((span, .7), (300, 0.)):
             before, since = watch(), time.monotonic()
@@ -277,8 +278,7 @@ class Round:
                 self.close()
             drift.append(watch() - before - lived - (time.monotonic() - since - here - stands))
         self.take()
-        return dict(drift=drift, pace=(span + 300) / took, files=(usual, float(inside(at, 'cat /tmp/file'))))
-
+        return dict(drift=drift, pace=(span + 300) / took, files=(usual, float(inside(at, 'cat /tmp/file'))), pings=int(inside(at, "cat /tmp/pings 2> /dev/null | grep -c 'bytes from' || true")))
 
     def talking(self, fellows):
         """How fast machines live that do nothing but tell each other ten times a second that they are still there."""

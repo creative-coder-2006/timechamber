@@ -58,6 +58,8 @@ def faults(trip):
     usual, skipped = trip.get('files', (1, 1))
     if skipped > usual * FILES + JITTER:
         found.append(f'files: {skipped:.3f} s for one that takes {usual:.3f} s in ordinary time')
+    if trip.get('pings', 3) < 3:
+        found.append(f'ping: {trip["pings"]} of 3 came back while there was nothing else to do')
     for wrong, took in trip.get('calls', []):
         if wrong != '-':
             found.append(f'call: whoever called from outside got {wrong} after {took} s')
