@@ -35,8 +35,8 @@ Since then every change is tried on fresh servers of GitHub's: [the runs](../../
 On a server where Timechamber is installed (see [the README](../README.md#try-it)):
 
 ```sh
-sudo -E env "PATH=$PATH" prove/prove.py --rounds 20
-sudo -E env "PATH=$PATH" prove/prove.py --rounds 4 --deaf
+prove/prove.py --rounds 20
+prove/prove.py --rounds 4 --deaf
 ```
 
 It makes a network and two machines, one of which plays the world outside, and removes them afterwards.

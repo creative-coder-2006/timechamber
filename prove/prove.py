@@ -2,7 +2,7 @@
 """Tries to catch Timechamber skipping something that it must not. Starts a virtax machine, lets it live random trips
 (trip.py) with its waits skipped, and judges each one (judge.py). Ends with 0 only if every round was right.
 
-  sudo -E prove/prove.py [--rounds 30] [--processors 2] [--seed 1] [--keep FOLDER]
+  prove/prove.py [--rounds 30] [--processors 2] [--seed 1] [--keep FOLDER]
   ... --outside HOST:PORT   where outside.py runs on another server. Else a second machine plays the world outside, whose
                             time nobody touches
   ... --deaf      with the rule for the network switched off. The test then has to notice: ends with 0 if every round fails
@@ -83,6 +83,7 @@ def main():
     how.add_argument('--deaf', action='store_true')
     how.add_argument('--normal', action='store_true')
     given = parser.parse_args()
+    timechamber.as_root()
     mode = 'deaf' if given.deaf else 'normal' if given.normal else 'live'
     name = f'prove-{mode}-{given.processors}-{given.seed}'
     network = given.network or json.loads(vx('network', 'create', '--name', name, '--json'))['id']

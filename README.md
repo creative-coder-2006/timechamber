@@ -9,7 +9,7 @@ Timechamber lets a [virtax](https://github.com/boxd-sh/virtax) machine skip its 
 live AI uses the machine, with the internet on, and nothing inside the machine is changed.
 
 ```console
-$ sudo ./timechamber.py run demo -- sh -c 'date; sleep 3600; date'
+$ ./timechamber.py run demo -- sh -c 'date; sleep 3600; date'
 Tue Dec 29 21:33:14 UTC 2026
 Tue Dec 29 22:33:14 UTC 2026
 The machine lived 60.4 minutes in 5.8 seconds: 626.1 times as fast.
@@ -82,10 +82,9 @@ disk=$(vx disk from-image docker.io/library/alpine:3.22 --name demo --json | jq 
 net=$(vx network create --name demo --json | jq -r .id)
 vx machine create $disk --name demo --cpus 1 --memory 256M --net eth0=$net --wait -- sleep 10000000
 
-alias timechamber='sudo -E env "PATH=$PATH" ./timechamber.py'
-timechamber run demo -- sleep 3600     # an hour, in a few seconds
-timechamber skip demo --for 1d         # a day in the machine's life
-timechamber --help
+./timechamber.py run demo -- sleep 3600     # an hour, in a few seconds
+./timechamber.py skip demo --for 1d         # a day in the machine's life
+./timechamber.py --help
 ```
 
 ## What is different here

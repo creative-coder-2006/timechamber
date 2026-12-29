@@ -68,11 +68,11 @@ jobs:
       - name: Random rounds, with every wait skipped
         run: |
           . ~/virtax/env
-          sudo -E env "PATH=$PATH" python3 prove/prove.py --rounds ${{ inputs.rounds || '25' }} --processors ${{ matrix.processors }} --seed ${{ matrix.server }}0${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
+          prove/prove.py --rounds ${{ inputs.rounds || '25' }} --processors ${{ matrix.processors }} --seed ${{ matrix.server }}0${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The same with the network rule switched off, which has to be noticed
         run: |
           . ~/virtax/env
-          sudo -E env "PATH=$PATH" python3 prove/prove.py --deaf --rounds 4 --processors ${{ matrix.processors }} --seed ${{ matrix.server }}9${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
+          prove/prove.py --deaf --rounds 4 --processors ${{ matrix.processors }} --seed ${{ matrix.server }}9${{ matrix.processors }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: "rounds-${{ matrix.processors }}-${{ matrix.server }}", path: kept, retention-days: 30, if-no-files-found: ignore}

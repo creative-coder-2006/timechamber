@@ -1,20 +1,29 @@
 #!/usr/bin/env python3
 """Skips the waiting of a virtax machine, not its work.
 
-  sudo ./timechamber.py run  MACHINE -- COMMAND...   runs a command in the machine and skips whatever it waits for
-  sudo ./timechamber.py skip MACHINE [--for 4d]      skips the machine's waits until it has lived that long, or until ctrl-c
-  sudo ./timechamber.py hold MACHINE -- COMMAND...   stops the machine's time while a command runs here
-  sudo ./timechamber.py list                         the machines on this server whose time can be controlled
+  ./timechamber.py run  MACHINE -- COMMAND...   runs a command in the machine and skips whatever it waits for
+  ./timechamber.py skip MACHINE [--for 4d]      skips the machine's waits until it has lived that long, or until ctrl-c
+  ./timechamber.py hold MACHINE -- COMMAND...   stops the machine's time while a command runs here
+  ./timechamber.py list                         the machines on this server whose time can be controlled
 
 A machine is given by its name or its id, and must have been started after Timechamber was installed. While it asks
 something of the world outside, its time runs as everybody's does until the answer has come. For programs that call
 something slow and hang up after the answer, such as an AI at the other end of a line: --whole-calls --patience 110s.
-As soon as this program ends, however it ends, the machine goes on by itself in ordinary time.
+As soon as this program ends, however it ends, the machine goes on by itself in ordinary time. Only root may control time,
+so it starts itself again with sudo.
 """
 import argparse, json, os, re, socket, subprocess, sys, time
 
 # Where each monitor makes its time control findable, by the names of its machine's disks.
 BY_DISK = '/run/virtax/vmm/time'
+
+
+def as_root():
+    """Starts this program again with sudo, if need be. The key for virtax's API is handed on without showing it to others,
+    and the PATH by hand: sudo has its own. Not every sudo knows -E."""
+    if os.geteuid():
+        keep = ','.join(name for name in ('VIRTAX_API', 'VIRTAX_API_KEY') if name in os.environ)
+        os.execvp('sudo', ['sudo', *([f'--preserve-env={keep}'] if keep else []), 'env', f'PATH={os.environ["PATH"]}', sys.executable, os.path.abspath(sys.argv[0]), *sys.argv[1:]])
 
 
 class Refused(Exception):
@@ -153,6 +162,7 @@ def main(arguments=None):
             order.add_argument('command', nargs=argparse.REMAINDER)
     orders.add_parser('list')
     given = parser.parse_args(arguments)
+    as_root()
     if given.order == 'list':
         for machine in vx('machine', 'list')['machines']:
             if machine['phase'] == 'running' and any(os.path.exists(os.path.join(BY_DISK, disk)) for disk in disks(machine)):
