@@ -16,7 +16,8 @@
 import argparse, atexit, base64, contextlib, fcntl, itertools, json, os, pathlib, random, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
-IMAGE = 'public.ecr.aws/docker/library/python:3.12-alpine'
+IMAGES = 'public.ecr.aws/docker/library/'
+IMAGE = IMAGES + 'python:3.12-alpine'
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import judge
 import timechamber
@@ -54,16 +55,17 @@ def inside(machine, script):
 
 
 def fetch(what, name):
-    """A disk with an image on it. Now and then a registry does not send all of one: then it is asked again."""
-    for last in (False, False, False, True):
-        disk = json.loads(vx('disk', 'from-image', what, '--name', name, '--json'))['id']
+    """A disk with an image on it. Now and then a registry sends a server nothing: then another one that has the same is asked."""
+    others = [other + what.removeprefix(IMAGES) for other in ('mirror.gcr.io/library/', 'docker.io/library/')] if what.startswith(IMAGES) else [what]
+    for source in (what, *others, what):
+        disk = json.loads(vx('disk', 'from-image', source, '--name', name, '--json'))['id']
         try:
             vx('disk', 'wait', disk, patience=180)
             return disk
-        except Broken:
+        except Broken as error:
+            problem = error
             subprocess.run(['vx', 'disk', 'remove', disk], capture_output=True)
-            if last:
-                raise
+    raise problem
 
 
 images = {}

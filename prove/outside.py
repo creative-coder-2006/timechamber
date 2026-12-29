@@ -21,6 +21,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # How long after a part of an answer the next one comes, in seconds. Timechamber expects it within half a second.
 BETWEEN = .25
+# How much it writes at a time: as much as goes out before anybody has to say that some of it came. Whoever is far away gets
+# the next of it only after one more way there and back.
+WRITE = 10 * 1448
 
 
 def long(word, length):
@@ -44,8 +47,9 @@ class Outside(BaseHTTPRequestHandler):
             for at in range(count):
                 if at:
                     time.sleep(BETWEEN)
-                self.wfile.write(word[len(word) * at // count:len(word) * (at + 1) // count].encode())
-                self.wfile.flush()
+                part = word[len(word) * at // count:len(word) * (at + 1) // count].encode()
+                for some in range(0, len(part), WRITE):
+                    self.wfile.write(part[some:some + WRITE])
         except (OSError, ValueError):
             self.close_connection = True
 

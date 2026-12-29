@@ -21,10 +21,9 @@ import argparse, itertools, json, pathlib, random, subprocess, sys, time
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import prove
-from prove import fetch, inside, vx
+from prove import IMAGES, fetch, inside, vx
 from safe import clocks
 
-FROM = 'public.ecr.aws/docker/library/'
 
 
 def machine(name, disk, net, *more, memory='1G', cpus='1'):
@@ -66,7 +65,7 @@ done
 
 
 def database(given, network, keep):
-    disk = fetch(f'{FROM}postgres:17-alpine', 'real-postgres')
+    disk = fetch(IMAGES + 'postgres:17-alpine', 'real-postgres')
     keep(disk=disk)
     second = json.loads(vx('disk', 'copy', disk, '--name', 'real-shop', '--json'))['id']
     vx('disk', 'wait', second)
@@ -176,9 +175,9 @@ print(early, late, len(due))
 
 
 def calendar(given, network, keep):
-    disk = keep(disk=fetch(f'{FROM}python:3.12-alpine', 'real-calendar'))
+    disk = keep(disk=fetch(IMAGES + 'python:3.12-alpine', 'real-calendar'))
     made = keep(machine('real-calendar', disk, network, '--', 'sleep', '1000000000'))['id']
-    redis = keep(machine('real-redis', keep(disk=fetch(f'{FROM}redis:7-alpine', 'real-redis')), network, '--', 'redis-server', '--save', '', '--protected-mode', 'no'))
+    redis = keep(machine('real-redis', keep(disk=fetch(IMAGES + 'redis:7-alpine', 'real-redis')), network, '--', 'redis-server', '--save', '', '--protected-mode', 'no'))
     inside(made, '(echo "* * * * * date +%s >> /minutes" | crontab -; SHELL=/bin/sh crond) > /dev/null 2>&1 < /dev/null')
     code = KEYS.replace('{{', '{').replace('}}', '}').replace('{redis}', address(redis)).replace('{span}', str(given.days * 86400 - 120)).replace('{keys}', '300')
     inside(made, f"cat > /keys.py <<'X'\n{code}\nX\nnohup sh -c 'python3 /keys.py > /keys 2>&1' > /dev/null 2>&1 &")
@@ -225,7 +224,7 @@ while True:
 
 
 def year(given, network, keep):
-    disk = keep(disk=fetch(f'{FROM}python:3.12-alpine', 'real-year'))
+    disk = keep(disk=fetch(IMAGES + 'python:3.12-alpine', 'real-year'))
     made = keep(machine('real-year', disk, network, '--most-cpus', '4', '--', 'sleep', '1000000000'))
     at, began = made['id'], time.monotonic()
     inside(at, '(echo "0 * * * * date +%s >> /diary" | crontab -; SHELL=/bin/sh crond) > /dev/null 2>&1 < /dev/null')
@@ -298,7 +297,7 @@ SLOW = ('httpbin.org/delay/3', 'postman-echo.com/delay/3')
 
 
 def web(given, network, keep):
-    disk = keep(disk=fetch(f'{FROM}buildpack-deps:curl', 'real-web'))
+    disk = keep(disk=fetch(IMAGES + 'buildpack-deps:curl', 'real-web'))
     box = keep(machine('real-web', disk, network, '--command', 'sleep', '--', '1000000000'))['id']
     inside(box, f"cat > /ask.sh <<'X'{ASK}X")
     sites = [line.split() for line in (HERE / 'websites.txt').read_text().splitlines() if line[0] != '#'][:given.sites]

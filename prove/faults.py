@@ -30,7 +30,7 @@ class Fault:
     amd: bool = False   # on Intel's processors KVM does by itself what is left out here: nothing goes wrong there
 
 
-ONE, FAR, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', 'safe'
+ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 700', 'safe'
 TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 5'
 # Between a disk's answer and the interrupt that tells of it lie a few microseconds. Here it is half a millisecond.
 LATE = ('virtio/vhost_user.rs', '                link.frontend.set_vring_call(index, event)?;\n', '''                let late = vmm_sys_util::eventfd::EventFd::new(0)?;
@@ -47,9 +47,12 @@ LATE = ('virtio/vhost_user.rs', '                link.frontend.set_vring_call(in
 SLOW_DISK = ('virtio/vhost_user.rs', '            link.frontend.set_vring_kick(index, &active.kick)?;\n', '''            let late = vmm_sys_util::eventfd::EventFd::new(0)?;
             let (kick, tells) = (active.kick.try_clone()?, late.try_clone()?);
             std::thread::spawn(move || {
-                while kick.read().is_ok() {
+                // Whoever reads this one does not wait at it.
+                loop {
                     std::thread::sleep(std::time::Duration::from_micros(500));
-                    let _ = tells.write(1);
+                    if kick.read().is_ok() {
+                        let _ = tells.write(1);
+                    }
                 }
             });
             link.frontend.set_vring_kick(index, &late)?;
@@ -92,7 +95,7 @@ FAULTS = [
     Fault('pings-ignored', 'a ping is no question', 'talk.rs',
           'ICMP => (kind == IPV4', 'ICMP => (kind == IPV6', FAR),
     Fault('distance-ignored', 'the next part of an answer is expected as soon from far away as from near by', 'talk.rs',
-          'let part = MORE + 2 * self.way.unwrap_or_default();', 'let part = MORE;', FAR),
+          'let part = MORE + 2 * self.way.unwrap_or_default();', 'let part = MORE;', FARTHER),
     Fault('hanging-up-ends-it', 'whoever hangs up its own end is taken to wait for nothing', 'talk.rs',
           'self.over = self.we.ended && self.asked.is_none() && (hangs_up || !self.they.under_way());', 'self.over = self.we.ended || (hangs_up && self.asked.is_none());', FAR),
     Fault('callers-forgotten', 'what the machine sends to a caller is not followed until it has come', 'talk.rs',
@@ -124,7 +127,7 @@ FAULTS = [
     Fault('answers-lie-unseen', "a disk's answer that the machine has not noticed yet is not waited for", 'chamber.rs',
           'owes || (!self.unseen.0.is_empty() && self.unseen.1.elapsed() < UNCARED)', 'owes', ONE, also=LATE),
     # No faults: only what makes others likelier. The machines have to live with these as if they were not there.
-    Fault('disk-hears-late', 'a disk hears of what the machine wants of it only after half a millisecond', *SLOW_DISK, ONE, noticed=False),
+    Fault('disk-hears-late', 'a disk hears of what the machine wants of it up to half a millisecond later', *SLOW_DISK, ONE, noticed=False),
     Fault('server-answers-late', 'the server is slow to answer whatever a machine asks it', *SLOW_ANSWERS, SAFE, noticed=False),
     Fault('disk-says-so-late', 'a disk tells the machine of its answers half a millisecond after it gave them', *LATE, ONE, noticed=False),
 ]
