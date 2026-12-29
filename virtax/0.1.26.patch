@@ -6006,10 +6006,10 @@ index 0000000..652b550
 +mod tests;
 diff --git a/worker/vmm/src/vm/talk_tests.rs b/worker/vmm/src/vm/talk_tests.rs
 new file mode 100644
-index 0000000..ce4bdf9
+index 0000000..8e41f74
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk_tests.rs
-@@ -0,0 +1,1284 @@
+@@ -0,0 +1,1294 @@
 +use super::*;
 +
 +const HERE: [u8; 4] = [10, 64, 0, 3];
@@ -6394,6 +6394,11 @@ index 0000000..ce4bdf9
 +    );
 +    assert!(talks.waits(then + MORE + ms(199), PATIENCE, false));
 +    assert!(!talks.waits(then + MORE + ms(200), PATIENCE, false));
++    // One that says it is shorter than its own head carries nothing.
++    let mut short = asks.clone();
++    short[17] = 27;
++    let short = Said::read(&short, short.len(), true).unwrap();
++    assert_eq!((short.words, short.carries), (false, 0));
 +    let everybody = frame(UDP, true, 40000, [224, 0, 0, 251], 5353, 0, 40);
 +    assert_eq!(Said::read(&everybody, everybody.len(), true), None);
 +}
@@ -6423,6 +6428,11 @@ index 0000000..ce4bdf9
 +        assert_eq!(
 +            (said.flags, said.from, said.to, said.heard, said.full),
 +            (0, 0, 0, 0, false)
++        );
++        assert_eq!(
++            (said.carries, said.at),
++            (0, 0),
++            "what it carries is no matter"
 +        );
 +    }
 +    let mut line = Line::new();

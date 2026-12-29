@@ -382,6 +382,11 @@ fn a_name_is_waited_for_and_a_call_to_everybody_is_not() {
     );
     assert!(talks.waits(then + MORE + ms(199), PATIENCE, false));
     assert!(!talks.waits(then + MORE + ms(200), PATIENCE, false));
+    // One that says it is shorter than its own head carries nothing.
+    let mut short = asks.clone();
+    short[17] = 27;
+    let short = Said::read(&short, short.len(), true).unwrap();
+    assert_eq!((short.words, short.carries), (false, 0));
     let everybody = frame(UDP, true, 40000, [224, 0, 0, 251], 5353, 0, 40);
     assert_eq!(Said::read(&everybody, everybody.len(), true), None);
 }
@@ -411,6 +416,11 @@ fn a_ping_is_waited_for_until_it_is_back() {
         assert_eq!(
             (said.flags, said.from, said.to, said.heard, said.full),
             (0, 0, 0, 0, false)
+        );
+        assert_eq!(
+            (said.carries, said.at),
+            (0, 0),
+            "what it carries is no matter"
         );
     }
     let mut line = Line::new();

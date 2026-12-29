@@ -74,14 +74,16 @@ There the moment is made longer, and a second monitor with only the longer momen
 ## The rules by themselves
 
 What decides whether time may be skipped knows nothing of KVM or sockets ([`leap.rs`](../virtax/leap.rs),
-[`talk.rs`](../virtax/talk.rs), [`pings.rs`](../virtax/pings.rs), [`group.rs`](../virtax/group.rs)), so that it can be tested to the end:
+[`talk.rs`](../virtax/talk.rs), [`sealed.rs`](../virtax/sealed.rs), [`pings.rs`](../virtax/pings.rs),
+[`group.rs`](../virtax/group.rs)), so that it can be tested to the end:
 
 - **Every order in which things can happen** in a group of two or three machines is walked through: processors, cards, frames,
   interrupts and the words of the time controls take turns in every way there is ([`group_tests.rs`](../virtax/group_tests.rs)). In
   each state it is checked that no time was skipped that somebody needed. Twenty rules are broken on purpose, one at a time, and the
   walk has to notice each.
 - **The network rule is written down twice**, once as the monitor carries it along and once worked out anew from all that was ever said.
-  Both have to agree in 43 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)).
+  Both have to agree in 43 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)). What 25 real websites said before their first
+  answer is a test of its own ([`sealed_tests.rs`](../virtax/sealed_tests.rs)).
 - **Every rule is changed in every small way** by [`alter.py`](alter.py): each comparison turned round, each number one more, each line
   left out. Each change has to make a test fail.
 
@@ -96,6 +98,7 @@ lives, too.
 | Nobody noticed that whoever controlled the time was gone, as long as one leap followed the next | random rounds | a machine that nobody has in hand |
 | A lost packet was written off by what the machines had said before it could arrive | the walk through all orders | time skipped while something was under way |
 | Pings, lines that were hung up halfway, and the later parts of an answer from far away were not waited for | the world outside moved 150 ms away | time limits that ran out, in the very first round |
+| What a server says over HTTPS before it answers was taken for the answer, and the top of a page for the page | [132 real websites](real.py) | 27 of 309 answers ran into the time limit |
 | A server with too much to do seemed gone to the machine, because the answer to its own question came too late | a monitor starved on purpose | one of two commands inside machines broke off |
 | Machines that talk without a break began to count at different moments, and never agreed | the etcd cluster | no time was skipped at all: safe, but slow |
 | A packet that came between two looks was counted wrongly, and every one after it then cost a tenth of a second | machines that tell each other ten times a second that they are still there | the same |

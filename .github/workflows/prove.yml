@@ -5,8 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: How many rounds each machine makes.
+        description: How many rounds each server makes.
         default: "25"
+      minutes:
+        description: For how many minutes at most.
+        default: "50"
 permissions:
   contents: read
 defaults:
@@ -105,7 +108,7 @@ jobs:
   rounds:
     needs: build
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
@@ -124,7 +127,7 @@ jobs:
         with: {netem: "true"}
       - run: |
           . ~/virtax/env
-          prove/prove.py --rounds ${{ inputs.rounds || '25' }} ${{ matrix.kind.with }} --seed ${{ matrix.kind.seed }}${{ matrix.server }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
+          timeout --preserve-status -k 300 ${{ inputs.minutes || '50' }}m prove/prove.py --rounds ${{ inputs.rounds || '25' }} ${{ matrix.kind.with }} --seed ${{ matrix.kind.seed }}${{ matrix.server }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v6
         with: {name: "rounds-${{ matrix.kind.seed }}-${{ matrix.server }}", path: kept, retention-days: 30, if-no-files-found: ignore}
@@ -161,7 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [database --rounds 100, cluster --hours 1, calendar --days 1, year --days 30]
+        what: [database --rounds 100 --seed 1, database --rounds 100 --seed 2, database --rounds 100 --seed 3, cluster --hours 1, calendar --days 1, year --days 30]
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/server

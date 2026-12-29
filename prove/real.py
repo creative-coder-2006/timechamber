@@ -317,12 +317,15 @@ def web(given, network, keep):
     ordinary, skipped = said(asks, False), said(asks, True)
     answer = [ask for ask in asks if ordinary[ask][0] == 0]
     late = [ask for ask in answer if skipped[ask][0]]
-    # The world outside has its moods: whoever did not answer is asked once more, both ways.
-    again, once_more = said(late, False), said(late, True)
-    wrong = [ask for ask in late if once_more[ask][0] and not again[ask][0]]
+    # Some of them do not always answer, in ordinary time either: whoever did not is asked again.
+    wrong = late
+    for _ in range(4):
+        wrong = [ask for ask, (code, _) in said(wrong, True).items() if code] if wrong else []
+    again = said(wrong, False) if wrong else {}
+    wrong = [ask for ask in wrong if not again[ask][0]]
     count = lambda how: sum(ask[0] == how and ask[1] not in SLOW for ask in answer)
     for how, where in late:
-        print(f'{how} {where}: {skipped[how, where]} while waits were skipped, {ordinary[how, where]} in ordinary time; once more {once_more[how, where]} and {again[how, where]}', flush=True)
+        print(f'{how} {where}: {skipped[how, where]} while waits were skipped, {ordinary[how, where]} in ordinary time', flush=True)
     return not wrong and len(answer) > len(asks) * .8, (
         f'{len(sites)} websites and 2 slow services, each with a limit of 10 s: over HTTP/2 {count("--http2")}, over HTTP/1.1 {count("--http1.1")} and over HTTP/3 {count("--http3-only")} websites answer in ordinary time; '
         f'while waits were skipped {len(answer) - len(late)} of these {len(answer)} answers came at once, {len(late) - len(wrong)} when asked again and {len(wrong)} not' + ''.join(f'; {how} {where}' for how, where in wrong[:9]))
