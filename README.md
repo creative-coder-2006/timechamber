@@ -15,8 +15,8 @@ Tue Dec 29 22:33:14 UTC 2026
 The machine lived 60.4 minutes in 5.8 seconds: 626.1 times as fast.
 ```
 
-The less a machine does while it waits, the faster its waits go by. It is for whoever makes computers wait all day: AI agents that practise on whole computers, and programs that take days to
-test because most of what they do is wait.
+The less a machine does while it waits, the faster its waits go by. This is for whoever makes computers wait all day: AI
+agents that practise on whole computers, and programs that take days to test because most of what they do is wait.
 
 ## What it gave
 
@@ -43,10 +43,11 @@ every wait skipped. Then everything is checked by the machine's own clocks.
 
 | | Rounds right | Questions answered |
 |---|---|---|
-| Timechamber, on 1, 2 and 4 processors | **120 of 120** | 1,001 of 1,001 |
-| The same with its rule for the network switched off | **0 of 10** | 23 of 77 |
+| On a rented server, virtax 0.1.23 | **120 of 120** | 1,001 of 1,001 |
+| [On 12 fresh servers of GitHub's](https://github.com/creative-coder-2006/timechamber/actions/runs/52507789253), virtax 0.1.26 and 0.1.23 | **300 of 300** | all |
+| On both, with the rule for the network switched off | **0 of 58** | about 3 in 10 |
 
-The second row matters as much as the first. It shows that the test notices, and that this rule is what makes skipping safe
+The last row matters as much as the others. It shows that the test notices, and that this rule is what makes skipping safe
 while the internet is on. Every change to the code [is tried again on GitHub](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml).
 
 ## How it works

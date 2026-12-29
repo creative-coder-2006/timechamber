@@ -1,0 +1,7 @@
+how,robots_at_once,memory_each_mb,lab_hours_per_hour,processors_busy_percent,note
+Timechamber,4,1024,222,48,3 minutes
+Timechamber,6,1024,228,68,3 minutes
+Timechamber,8,1024,308,90,3 minutes
+Timechamber,10,1024,298,94,3 minutes
+normal speed,60,1024,60,14,the whole hour: all 60 experiments finished in 3662 to 3688 s; virtax had room for no more
+normal speed,121,512,121,36,11 minutes: all 121 were at their one-hour wait or just before it; virtax had room for no more

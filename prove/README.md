@@ -28,7 +28,12 @@ was another one.
 | 2 processors, network rule off | **0 of 10** | 23 of 77 | 0 times in 9,312 looks | 701 s | 10 s | 0.13 ms, 65.7 ms |
 | 2 processors, without Timechamber | 2 of 2 | 14 of 14 | 0 times in 2,202 looks | 167 s | 168 s | 0.20 ms, 5.3 ms |
 
-Since then every change is tried on fresh servers of GitHub's: [the runs](../../../actions/workflows/prove.yml).
+## On GitHub's servers
+
+Every change is tried on 12 fresh servers, with virtax 0.1.26 and 0.1.23, on 1, 2 and 4 processors: 25 rounds on each with
+every wait skipped, and 4 with the network rule switched off. Here a second virtax machine plays the server outside. A
+server only passes with 25 of 25 and 0 of 4. [The first run of both releases](https://github.com/creative-coder-2006/timechamber/actions/runs/52507789253): **300 of 300, and 0 of 48**.
+[All runs](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml).
 
 ## Run it
 

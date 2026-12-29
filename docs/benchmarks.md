@@ -70,3 +70,18 @@ By the robot's clock the one-hour wait took 3,600.003 s, and the two-day wait 17
 - **There is no AI in this one.** The robot follows a fixed list of steps.
 - The simulated arm moves at once. A real robot would need more time for the pipetting, which would not be skipped.
 - Only the one-hour experiment was also run at normal speed.
+
+### Does it save money?
+
+A robot that waits hardly costs anything: many of them fit on one server. So the fair question is what a full server gets
+through, here one with 8 virtual processors and 32 GB
+([records](../benchmarks/lab-robot-server.csv)):
+
+| | Robots at once | Hours of lab time in an hour |
+|---|---|---|
+| Normal speed, as many as virtax had room for | 121 | 121 |
+| Timechamber, one experiment after another | 8 | 308 |
+
+**2.5 times as much, not 44 or 65 times.** At the prices that [boxd](https://boxd.sh/pricing) asks for processors and memory in use, 97
+hours of lab time come to about $0.12 instead of $0.28. That is little either way: what Timechamber saves is the days
+until the answer, not the bill.
