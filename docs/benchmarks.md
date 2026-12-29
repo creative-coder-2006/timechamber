@@ -35,8 +35,8 @@ desktop, with its own set-up, waits and checkers. Each was done once at each spe
 - A server does not get through more of these tasks. We ran 5 computers side by side on a server with Timechamber and 11 at
   normal speed. What gets shorter is the single task.
 
-One of these tasks was filmed for the README, on 28 December, after the big run. What happened in it, to the hundredth of a
-second, is in [`one-task.csv`](../benchmarks/one-task.csv).
+The film in the README shows one of these tasks in a run of its own, on the same day. What happened in it, to the hundredth
+of a second, is in [`one-task.csv`](../benchmarks/one-task.csv).
 
 ## SentinelBench
 
