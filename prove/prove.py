@@ -4,8 +4,8 @@
 
   prove/prove.py [--rounds 30] [--processors 2] [--machines 3] [--seed 1] [--keep FOLDER]
   ... --machines 3          so many machines share one time, and ask each other as well
-  ... --outside HOST:PORT   where outside.py runs on another server. Else one more machine plays the world outside, whose
-                            time nobody touches
+  ... --outside HOST:PORT   where outside.py runs on another server, with a certificate. Else one more machine plays the
+                            world outside, whose time nobody touches
   ... --long      every trip has a nap of hours in it, not only one in ten of a machine by itself
   ... --slow-net 5          what goes to a machine takes so many milliseconds longer
   ... --far 150             the world outside is so many milliseconds away, there and back
@@ -53,14 +53,26 @@ def inside(machine, script):
     return vx('machine', 'exec', machine, '--', 'sh', '-c', script).strip()
 
 
+def fetch(what, name):
+    """A disk with an image on it. Now and then a registry does not send all of one: then it is asked again."""
+    for last in (False, False, False, True):
+        disk = json.loads(vx('disk', 'from-image', what, '--name', name, '--json'))['id']
+        try:
+            vx('disk', 'wait', disk, patience=180)
+            return disk
+        except Broken:
+            subprocess.run(['vx', 'disk', 'remove', disk], capture_output=True)
+            if last:
+                raise
+
+
 images = {}
 
 
 def image(name):
     """A disk with the image, fetched once however many machines there will be."""
     if IMAGE not in images:
-        images[IMAGE] = json.loads(vx('disk', 'from-image', IMAGE, '--name', f'{name}-image', '--json'))['id']
-        vx('disk', 'wait', images[IMAGE], patience=600)
+        images[IMAGE] = fetch(IMAGE, f'{name}-image')
         atexit.register(subprocess.run, ['vx', 'disk', 'remove', images[IMAGE]], capture_output=True)
     return images[IMAGE]
 
@@ -80,9 +92,19 @@ def bring(made, *programs):
         inside(made['id'], f'echo {code} | base64 -d > /{program}')
 
 
-def answers(made, port):
-    """Has a machine answer questions at `port`, and says where that is."""
-    inside(made['id'], f'nohup python3 /outside.py {port} > /tmp/outside.log 2>&1 & for _ in $(seq 100); do nc -z 127.0.0.1 {port} && break; sleep .1; done')
+def certificate():
+    """A certificate that nobody knows, with its key."""
+    with tempfile.TemporaryDirectory() as place:
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-subj', '/CN=outside', '-keyout', f'{place}/key', '-out', f'{place}/certificate'], check=True, capture_output=True)
+        return pathlib.Path(place, 'key').read_text() + pathlib.Path(place, 'certificate').read_text()
+
+
+def answers(made, port, sealed=False):
+    """Has a machine answer questions at `port`, and with `sealed` over HTTPS as well. Says where that is."""
+    if sealed:
+        inside(made['id'], f"cat > /certificate <<'X'\n{certificate()}X")
+    ports = f'{port} 443' if sealed else port
+    inside(made['id'], f'nohup python3 /outside.py {port} {"/certificate" * sealed} > /tmp/outside.log 2>&1 & for port in {ports}; do for _ in $(seq 100); do nc -z 127.0.0.1 $port && break; sleep .1; done; done')
     address = next(device['address'] for device in made['shape']['devices'] if device['kind'] == 'net')
     return f'{address}:{port}'
 
@@ -307,7 +329,7 @@ def main():
     try:
         if outside is None:
             made.append(machine(f'{name}-world', 1, network, 'outside.py'))
-            outside = answers(made[0], WORLD)
+            outside = answers(made[0], WORLD, sealed=True)
         machines = []
         image(name)
         with monitor(given.fault):

@@ -10,7 +10,7 @@ same, is listed in SAME below with the reason, and has to be there: one that is 
 """
 import argparse, concurrent.futures, os, pathlib, re, subprocess, sys, tempfile, time
 
-RULES = ('leap', 'talk', 'pings', 'group')
+RULES = ('leap', 'talk', 'sealed', 'pings', 'group')
 HERE = pathlib.Path(__file__).resolve().parent
 
 # Changes that make no difference to what a rule says: the line, what becomes of it, and why nobody can notice.
@@ -57,8 +57,12 @@ def tried(folder, rule, number, new, text, work):
     with tempfile.TemporaryDirectory(dir=work) as place:
         place = pathlib.Path(place)
         (place / f'{rule}.rs').write_text(''.join(lines))
-        for tests in folder.glob(f'{rule}_tests.rs'):
-            (place / tests.name).write_text(tests.read_text())
+        # Its tests, and any rule that it is built on.
+        beside = re.findall(r'#\[path = "(\w+\.rs)"\]', text)
+        for name in beside:
+            (place / name).write_text((folder / name).read_text())
+            for tests in folder.glob(f'{pathlib.Path(name).stem}_tests.rs'):
+                (place / tests.name).write_text(tests.read_text())
         built = subprocess.run(['rustc', '--edition', '2024', '-O', '-A', 'warnings', '--test', f'{rule}.rs', '-o', 'tests'], cwd=place, capture_output=True, text=True)
         if built.returncode:
             return 'no program'

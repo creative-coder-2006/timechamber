@@ -97,6 +97,9 @@ impl Ear {
     }
 }
 
+/// As much as a frame can be that was put together from many.
+const FRAME: usize = (64 << 10) + 128;
+
 /// Listens on a machine's taps.
 pub struct Wire {
     /// How many nets the machine had ever been given when it was looked last; nothing as long as nobody listens.
@@ -112,6 +115,8 @@ pub struct Wire {
     came: Option<Instant>,
     /// The threads that carry frames between the taps and the machine.
     carriers: Vec<File>,
+    /// Room for one frame.
+    frame: Vec<u8>,
 }
 
 impl Wire {
@@ -126,6 +131,7 @@ impl Wire {
             tally: Tally::default(),
             came: None,
             carriers: Vec::new(),
+            frame: vec![0; FRAME],
         }
     }
 
@@ -200,13 +206,12 @@ impl Wire {
         let (now, date) = (Instant::now(), SystemTime::now());
         let since = now - std::mem::replace(&mut self.heard, now);
         for ear in &self.ears {
-            let mut frame = [0u8; 128];
-            while let Some(heard) = receive(ear.socket.as_raw_fd(), &mut frame) {
+            while let Some(heard) = receive(ear.socket.as_raw_fd(), &mut self.frame) {
                 let ours = heard.ours;
                 if !ours {
                     self.came = Some(now);
                 }
-                let start = &frame[..heard.length.min(frame.len())];
+                let start = &self.frame[..heard.length.min(FRAME)];
                 if let Some((far, weight)) = weight(start, heard.length, ours)
                     && self.group.contains(&far)
                 {
@@ -219,7 +224,7 @@ impl Wire {
                 } else if let Some(said) = Said::read(start, heard.length, ours) {
                     // The kernel notes by the date when each came, which may be set in between.
                     let ago = date.duration_since(heard.at).unwrap_or_default().min(since);
-                    self.talks.hear(said, now - ago);
+                    self.talks.hear(said, said.carried(start), now - ago);
                 }
             }
         }

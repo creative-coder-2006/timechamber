@@ -27,6 +27,7 @@ class Fault:
     test: str           # which test has to notice it: what it is called with
     noticed: bool = True
     also: tuple = ()    # one more change, that makes what goes wrong likelier: file, old, new
+    amd: bool = False   # on Intel's processors KVM does by itself what is left out here: nothing goes wrong there
 
 
 ONE, FAR, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', 'safe'
@@ -42,6 +43,17 @@ LATE = ('virtio/vhost_user.rs', '                link.frontend.set_vring_call(in
                 });
                 link.frontend.set_vring_call(index, &late)?;
 ''')
+# Here a disk hears of a request only after as long, during which it owes the machine something.
+SLOW_DISK = ('virtio/vhost_user.rs', '            link.frontend.set_vring_kick(index, &active.kick)?;\n', '''            let late = vmm_sys_util::eventfd::EventFd::new(0)?;
+            let (kick, tells) = (active.kick.try_clone()?, late.try_clone()?);
+            std::thread::spawn(move || {
+                while kick.read().is_ok() {
+                    std::thread::sleep(std::time::Duration::from_micros(500));
+                    let _ = tells.write(1);
+                }
+            });
+            link.frontend.set_vring_kick(index, &late)?;
+''')
 # The same for what the server says to a machine over the line that it runs commands by, such as that it is still there.
 SLOW_ANSWERS = ('virtio/vsock/mod.rs', '        self.with(|connections, key| connections.poll_write(key, context, data))\n', '''        std::thread::sleep(Duration::from_millis(60));
         self.with(|connections, key| connections.poll_write(key, context, data))
@@ -55,7 +67,7 @@ FAULTS = [
     Fault('kvm-clock-overshoots', "KVM's own clock is moved a hundredth too far", 'clocks.rs',
           'self.clock(Some(clock + nanos(now.saturating_sub(counter), self.khz)))?;', 'self.clock(Some(clock + nanos(now.saturating_sub(counter) / 100 * 101, self.khz)))?;', ONE),
     Fault('timers-not-set-again', 'timers go off when they would have without the leap', 'clocks.rs',
-          'set_msr(fd, TSC_DEADLINE, self.armed)?;', 'let _ = set_msr;', ONE),
+          'set_msr(fd, TSC_DEADLINE, self.armed)?;', 'let _ = set_msr;', ONE, amd=True),
     Fault('first-timer-passed', 'the machine is taken to its last timer instead of its first', 'leap.rs',
           '            .min()\n', '            .max()\n', ONE),
     Fault('interrupts-ignored', 'an interrupt on its way to a sleeping processor is not looked at', 'clocks.rs',
@@ -63,7 +75,7 @@ FAULTS = [
     Fault('work-is-rest', 'a processor that works is taken for one that sleeps', 'clocks.rs',
           '        _ => return Ok(Sleep::default()),\n', '        _ => {\n            return Ok(Sleep {\n                asleep: true,\n                hidden: false,\n            });\n        }\n', ONE),
     Fault('disk-ignored', 'a disk that still works for the machine is not waited for', 'virtio/mod.rs',
-          'any |= !room && laid != back;', 'any |= !room && laid != back && self.label.kind != saved::Kind::Block;', ONE),
+          'any |= !room && laid != back;', 'any |= !room && laid != back && self.label.kind != saved::Kind::Block;', ONE, also=SLOW_DISK),
     # virtax's helper never runs. That KVM keeps the machine's clock less well without this shows in no test so far.
     Fault('helper-forgotten', "virtax's helper processor is not moved with the machine's own", 'clocks.rs',
           'if let Some(helper) = self.helper {', 'if let Some(helper) = self.helper.filter(|_| false) {', ONE, noticed=False),
@@ -87,8 +99,10 @@ FAULTS = [
           '&& (self.we.under_way() || self.they.under_way()', '&& (self.they.under_way()', FAR),
     Fault('init-forgotten', 'a machine that asks whether its caller is still there is not given the time for the answer', 'virtio/vsock/connections.rs',
           '|| self.pings.open(Instant::now()))', '|| (self.pings.open(Instant::now()) && false))', SAFE, also=SLOW_ANSWERS),
+    Fault('tickets-are-answers', 'the tickets that a server hands out over HTTPS are taken for its answer', 'sealed.rs',
+          'Self::Tls(tls) => tls.counts(piece),', 'Self::Tls(tls) => tls.counts(piece) || true,', FAR),
     Fault('second-part-ignored', 'an answer counts as whole when its first part has come', 'talk.rs',
-          'const MORE: Duration = Duration::from_millis(120);', 'const MORE: Duration = Duration::from_millis(0);', ONE),
+          'const MORE: Duration = Duration::from_millis(500);', 'const MORE: Duration = Duration::from_millis(0);', ONE),
     Fault('caller-not-missed', 'nobody notices that whoever controls the time is gone', 'chamber.rs',
           'if called(from) {', 'if called(from) && false {', ONE),
     Fault('left-standing', 'a machine that virtax paused in the middle of a skip is not let go afterwards', 'chamber.rs',
@@ -104,12 +118,13 @@ FAULTS = [
     Fault('others-timers-ignored', "only the first machine's timers are looked at", 'group.rs',
           'let timers = self.how.iter().flatten().filter_map(|how| how.until);', 'let timers = self.how.iter().take(1).flatten().filter_map(|how| how.until);', TWO),
     Fault('frames-under-way-ignored', 'time is skipped while something is under way between two machines', 'group.rs',
-          '(self.quiet() && sent.wrapping_sub(got) != self.lost).then_some((sent, got))', '(self.quiet() && sent.wrapping_sub(got) != self.lost && false).then_some((sent, got))', SLOW),
+          'self.quiet() && sent.wrapping_sub(got) != self.lost', 'self.quiet() && sent.wrapping_sub(got) != self.lost && false', SLOW),
     Fault('hand-over-ignored', 'a frame that came is not waited for until the machine has it', 'wire.rs',
           '        let Some(came) = self.came else {\n            return true;\n        };\n', '        let Some(came) = self.came.filter(|_| false) else {\n            return true;\n        };\n', TWO),
     Fault('answers-lie-unseen', "a disk's answer that the machine has not noticed yet is not waited for", 'chamber.rs',
           'owes || (!self.unseen.0.is_empty() && self.unseen.1.elapsed() < UNCARED)', 'owes', ONE, also=LATE),
-    # No faults: only what makes two others likelier. The machines have to live with these as if they were not there.
+    # No faults: only what makes others likelier. The machines have to live with these as if they were not there.
+    Fault('disk-hears-late', 'a disk hears of what the machine wants of it only after half a millisecond', *SLOW_DISK, ONE, noticed=False),
     Fault('server-answers-late', 'the server is slow to answer whatever a machine asks it', *SLOW_ANSWERS, SAFE, noticed=False),
     Fault('disk-says-so-late', 'a disk tells the machine of its answers half a millisecond after it gave them', *LATE, ONE, noticed=False),
 ]
@@ -151,6 +166,8 @@ def prove(folder, part):
     """Has machines live with each fault. Gives how many were not noticed though they had to be, or the other way round."""
     folder, (number, of), missed = pathlib.Path(folder).resolve(), map(int, part.split('/')), 0
     version = (folder / 'VERSION').read_text().strip()
+    processor = next(line.split(':')[1].strip() for line in open('/proc/cpuinfo') if line.startswith('model name'))
+    print(f'on {processor}:', flush=True)
     os.environ.update(PATH=f'{folder}/kit/zig:{os.environ["PATH"]}', VIRTAX_RELEASE=version)
     for fault in FAULTS[number::of]:
         build(folder / f'virtax-{version}', folder / 'target', folder / 'faulty', [fault.name], quiet=True)
@@ -159,9 +176,10 @@ def prove(folder, part):
         since = time.monotonic()
         ran = subprocess.run([str(word) for word in test], capture_output=True, text=True)
         noticed = ran.returncode == 0
-        missed += noticed != fault.noticed
+        matters = not fault.amd or 'AMD' in processor
+        missed += matters and noticed != fault.noticed
         said = (ran.stdout + ran.stderr).strip().splitlines() or ['nothing']
-        what = 'noticed' if noticed else 'NOT NOTICED' if fault.noticed else 'no harm'
+        what = 'noticed' if noticed else 'NOT NOTICED' if fault.noticed and matters else 'no harm'
         print(f'{what:12} {fault.name}: {fault.words}: {said[0][:260]} ({time.monotonic() - since:.0f} s)', flush=True)
     return missed
 

@@ -23,8 +23,8 @@ for a while.
 Then [`judge.py`](judge.py) looks at what each machine noted, by its own clocks:
 
 - Every nap was as long as it should be: never more than 1 ms short, never a quarter of a second long.
-- Every question got its answer, whole and at the right time: over connections, by datagram, in parts, over a line that was hung up
-  halfway, and by ping. Whoever skips the wait for one runs into its time limit.
+- Every question got its answer, whole and at the right time: over connections, over HTTPS, by datagram, in parts, over a line that
+  was hung up halfway, and by ping. Whoever skips the wait for one runs into its time limit.
 - Whoever called the machine from outside was served.
 - Every file and every sum is right, and a file took no longer than in ordinary time.
 - No clock went back, on whatever processor it was read, and the date kept step with the stopwatch.
@@ -59,6 +59,8 @@ to say exactly what they should, and whoever skips has to know if it ended.
 - **cron and Redis:** a job for every minute, and keys that run out on their day. No minute may be left out, and no key may go early
   or late.
 - **A year:** a machine with a diary, a web server and a database, to which virtax does something else after every month.
+- **132 well-known websites**, asked by curl over HTTP/2, HTTP/1.1 and, where they speak it, HTTP/3. It gives up after ten seconds by the
+  machine's clock, and must not give up on any that answers in ordinary time.
 
 ## Faults on purpose
 

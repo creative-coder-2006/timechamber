@@ -4773,22 +4773,783 @@ index 577fc5a..96a673d 100644
      pub fn address(&self) -> u32 {
          self.address
      }
+diff --git a/worker/vmm/src/vm/sealed.rs b/worker/vmm/src/vm/sealed.rs
+new file mode 100644
+index 0000000..eff467a
+--- /dev/null
++++ b/worker/vmm/src/vm/sealed.rs
+@@ -0,0 +1,248 @@
++//! What of a sealed conversation is a question or an answer, and what is only housekeeping. Nobody outside sees what is
++//! said over TLS or QUIC, but how long each piece of it is, and that tells most of it. The tickets for the next time that
++//! a server hands out once a connection stands, the settings of HTTP/2 and the confirmations of QUIC come at once, however
++//! long the answer takes. Whoever took them for the answer would skip the wait for the real one.
++//!
++//! The numbers are measured: over TLS at the front pages of 132 websites, and over QUIC at 8 that Chrome loaded.
++
++use std::ops::RangeInclusive;
++use std::time::{Duration, Instant};
++
++/// The kinds of TLS records that matter here, and how long a record's head is.
++const HANDSHAKE: u8 = 22;
++const DATA: u8 = 23;
++const HEAD: usize = 5;
++/// No hello is as short as this, and everything that the older TLS 1.2 says after it is, at least at the end.
++const HELLO: usize = 100;
++/// How long tickets are: 74 to 581 bytes there, one or two of them, whose lengths differed by 16 bytes at most.
++const TICKET: RangeInclusive<usize> = 64..=1500;
++const ALIKE: usize = 16;
++/// With what is shorter HTTP/2 is set up: 75 bytes at most there, while the shortest answer began with 112.
++const SHORT: usize = 80;
++/// The same once the first answer has come: only confirmations are left, and none has more than two of them in it.
++const SHORTER: usize = 44;
++
++/// The bits of a QUIC datagram's first byte that say that it is one, and that it belongs to the handshake.
++const QUIC: u8 = 0x40;
++const LONG: u8 = 0x80;
++/// What is shorter only confirms: 3974 of Chrome's 3988 confirmations were, and none of its 545 questions.
++const CONFIRMS: usize = 56;
++/// How long after the handshake housekeeping comes, and how much of it: within 45 ms there, and 1981 bytes at most.
++const HOUSEKEEPING: Duration = Duration::from_millis(50);
++const MOST: usize = 2500;
++
++/// What is known of a conversation by what it is sealed with.
++#[derive(Clone, Copy, Debug, Default)]
++pub enum Sealed {
++    /// With nothing, as far as is known: whatever is said in it counts.
++    #[default]
++    Open,
++    Tls(Tls),
++    Quic(Quic),
++}
++
++/// What one side says at a time.
++#[derive(Clone, Copy, Debug)]
++pub struct Piece<'a> {
++    pub ours: bool,
++    /// The bytes as far as they are at hand, and how many there are.
++    pub bytes: &'a [u8],
++    pub length: usize,
++    /// On a connection the numbers of its first byte, and of the byte that is expected from the other side next.
++    pub from: u32,
++    pub heard: u32,
++}
++
++impl Sealed {
++    /// Whether a piece is a question, if the machine says it, or belongs to an answer, if the other side does. `web` is
++    /// whether the conversation is one with a web server's port, by a connection or by datagrams.
++    pub fn counts(&mut self, piece: &Piece, connection: bool, web: bool, now: Instant) -> bool {
++        match piece.bytes {
++            [HANDSHAKE, 3, _, _, _, 1, ..] if connection && piece.ours => {
++                // A second hello, where the server wants another one, begins nothing anew.
++                if !matches!(self, Self::Tls(_)) {
++                    *self = Self::Tls(Tls::new(piece, web));
++                }
++            }
++            [first, ..] if !connection && web && first & QUIC != 0 => {
++                if !matches!(self, Self::Quic(_)) {
++                    *self = Self::Quic(Quic::default());
++                }
++            }
++            _ => {}
++        }
++        match self {
++            Self::Open => true,
++            Self::Tls(tls) => tls.counts(piece),
++            Self::Quic(quic) => quic.counts(piece, now),
++        }
++    }
++}
++
++/// The records of one side of a connection, followed from head to head.
++#[derive(Clone, Copy, Debug, Default)]
++struct Records {
++    /// The number of the next byte of a head, and what has come of that head.
++    next: u32,
++    head: [u8; HEAD],
++    come: usize,
++}
++
++impl Records {
++    fn from(next: u32) -> Self {
++        Self {
++            next,
++            ..Self::default()
++        }
++    }
++
++    /// Tells the kind and length of each record whose head is complete with these `bytes`, the first of which has the
++    /// number `from`. Whether they begin in the middle of a record; nothing if something before them is missing.
++    fn follow(&mut self, from: u32, bytes: &[u8], mut each: impl FnMut(u8, usize)) -> Option<bool> {
++        let mut at = usize::try_from(self.next.wrapping_sub(from).cast_signed()).ok()?;
++        let middle = at > 0 && self.come == 0;
++        while let Some(byte) = bytes.get(at) {
++            self.head[self.come] = *byte;
++            self.come += 1;
++            let mut taken = 1;
++            if self.come == HEAD {
++                let [kind, _, _, high, low] = self.head;
++                let length = usize::from(u16::from_be_bytes([high, low]));
++                each(kind, length);
++                self.come = 0;
++                taken += length;
++            }
++            at += taken;
++            self.next = self.next.wrapping_add(taken as u32);
++        }
++        Some(middle)
++    }
++}
++
++/// A connection that is sealed with TLS, from the machine's hello on.
++#[derive(Clone, Copy, Debug, Default)]
++pub struct Tls {
++    web: bool,
++    we: Records,
++    they: Records,
++    /// Whether something was missing in between: whatever is said counts then, as if it were open.
++    lost: bool,
++    /// Whether the server has said anything, and how many sealed records the machine has said since. In TLS 1.3 the first
++    /// one only ends the handshake, and in the `older` one before it, none does.
++    spoke: bool,
++    sealed: usize,
++    older: bool,
++    /// The first record after the handshake that may be a ticket; whether no more can come; and whether an answer has come.
++    ticket: Option<usize>,
++    settled: bool,
++    answered: bool,
++    /// Whether the server's last record belongs to an answer.
++    answers: bool,
++}
++
++impl Tls {
++    fn new(hello: &Piece, web: bool) -> Self {
++        Self {
++            web,
++            we: Records::from(hello.from),
++            they: Records::from(hello.heard),
++            ..Self::default()
++        }
++    }
++
++    fn counts(&mut self, piece: &Piece) -> bool {
++        if self.lost {
++            return true;
++        }
++        let (mut counts, before) = (piece.ours, self.answers);
++        let mut side = if piece.ours { self.we } else { self.they };
++        let middle = side.follow(piece.from, piece.bytes, |kind, length| {
++            if piece.ours {
++                self.we_say(kind, length);
++            } else {
++                self.they_say(kind, length);
++                counts |= self.answers;
++            }
++        });
++        if piece.ours {
++            self.we = side;
++        } else {
++            self.they = side;
++        }
++        self.lost = middle.is_none();
++        // The rest of a record is what its beginning was.
++        counts || self.lost || !self.asks() || (middle == Some(true) && before)
++    }
++
++    /// Whether the machine has asked anything beyond the handshake.
++    fn asks(&self) -> bool {
++        self.sealed > usize::from(!self.older)
++    }
++
++    fn we_say(&mut self, kind: u8, length: usize) {
++        self.older |= kind == HANDSHAKE && length < HELLO;
++        // What is sealed before the server has said a word is a question sent early, and no end of the handshake.
++        self.sealed += usize::from(kind == DATA && self.spoke);
++    }
++
++    fn they_say(&mut self, kind: u8, length: usize) {
++        self.spoke = true;
++        self.answers = kind != DATA || self.sealed == 0 || self.is_answer(length);
++    }
++
++    /// Whether a sealed record of the server's that comes after the handshake belongs to an answer.
++    fn is_answer(&mut self, length: usize) -> bool {
++        if self.web && length < if self.answered { SHORTER } else { SHORT } {
++            // HTTP/2 begins with such ones, and by then all tickets are out.
++            self.settled = true;
++            return false;
++        }
++        if !self.settled && !self.older && TICKET.contains(&length) {
++            let first = self.ticket.replace(length);
++            self.settled = first.is_some();
++            if first.is_none_or(|first| first.abs_diff(length) <= ALIKE) {
++                return false;
++            }
++        }
++        self.settled = true;
++        self.answered = true;
++        true
++    }
++}
++
++/// A conversation that is sealed with QUIC, as HTTP/3 is: here not even the ends of what is said can be seen.
++#[derive(Clone, Copy, Debug, Default)]
++pub struct Quic {
++    /// Whether its beginning was heard, whether the machine has asked anything beyond the handshake, and since when the
++    /// server says anything beyond it, and how much.
++    begun: bool,
++    asks: bool,
++    stands: Option<Instant>,
++    said: usize,
++}
++
++impl Quic {
++    fn counts(&mut self, piece: &Piece, now: Instant) -> bool {
++        if piece.length < CONFIRMS {
++            return false;
++        }
++        let handshake = piece.bytes.first().is_some_and(|byte| byte & LONG != 0);
++        if piece.ours {
++            self.asks |= !handshake;
++            return true;
++        }
++        if handshake {
++            self.begun = true;
++            return !self.asks;
++        }
++        let stands = *self.stands.get_or_insert(now);
++        self.said = self.said.saturating_add(piece.length);
++        let housekeeping =
++            self.said <= MOST && now.saturating_duration_since(stands) < HOUSEKEEPING;
++        !self.asks || !self.begun || !housekeeping
++    }
++}
++
++#[cfg(test)]
++#[path = "sealed_tests.rs"]
++mod tests;
+diff --git a/worker/vmm/src/vm/sealed_tests.rs b/worker/vmm/src/vm/sealed_tests.rs
+new file mode 100644
+index 0000000..9cb36f7
+--- /dev/null
++++ b/worker/vmm/src/vm/sealed_tests.rs
+@@ -0,0 +1,496 @@
++use super::*;
++
++const ALERT: u8 = 21;
++const CIPHER: u8 = 20;
++
++/// A record. What is in it looks like the head of another one all over.
++fn record(kind: u8, length: usize) -> Vec<u8> {
++    let [high, low] = u16::try_from(length).unwrap().to_be_bytes();
++    let mut all = vec![kind, 3, 3, high, low];
++    all.extend([DATA, 3, 3, 0, 9].iter().cycle().take(length));
++    all
++}
++
++fn hello() -> Vec<u8> {
++    let mut hello = record(HANDSHAKE, 512);
++    (hello[2], hello[5]) = (1, 1);
++    hello
++}
++
++/// Two that talk over a connection.
++struct Line {
++    sealed: Sealed,
++    web: bool,
++    /// How far the machine and the other side have got.
++    at: [u32; 2],
++}
++
++impl Line {
++    fn new(web: bool) -> Self {
++        Self {
++            sealed: Sealed::Open,
++            web,
++            at: [u32::MAX - 700, 5],
++        }
++    }
++
++    /// One says `bytes` in one piece: whether they count.
++    fn says(&mut self, ours: bool, bytes: &[u8]) -> bool {
++        let piece = Piece {
++            ours,
++            bytes,
++            length: bytes.len(),
++            from: self.at[usize::from(!ours)],
++            heard: self.at[usize::from(ours)],
++        };
++        let at = &mut self.at[usize::from(!ours)];
++        *at = at.wrapping_add(bytes.len() as u32);
++        self.sealed.counts(&piece, true, self.web, Instant::now())
++    }
++
++    /// The machine's records of these kinds and lengths, one by one.
++    fn we(&mut self, records: &[(u8, usize)]) {
++        for (kind, length) in records {
++            assert!(self.says(true, &record(*kind, *length)), "it is a question");
++        }
++    }
++
++    fn they(&mut self, kind: u8, length: usize) -> bool {
++        self.says(false, &record(kind, length))
++    }
++
++    /// A connection as TLS 1.3 begins it, up to the machine's first question.
++    fn asked(web: bool) -> Self {
++        let mut line = Self::new(web);
++        assert!(line.says(true, &hello()));
++        for (kind, length) in [(HANDSHAKE, 122), (CIPHER, 1), (DATA, 2010), (DATA, 53)] {
++            assert!(line.they(kind, length), "it answers the hello");
++        }
++        line.we(&[(CIPHER, 1), (DATA, 53), (DATA, 200)]);
++        line
++    }
++
++    /// The same with the older TLS 1.2, which hands out its tickets before.
++    fn asked_older(web: bool) -> Self {
++        let mut line = Self::new(web);
++        assert!(line.says(true, &hello()));
++        for length in [90, 3000, 300, 4] {
++            assert!(line.they(HANDSHAKE, length));
++        }
++        line.we(&[(HANDSHAKE, 37), (CIPHER, 1), (HANDSHAKE, 40)]);
++        for (kind, length) in [(HANDSHAKE, 220), (CIPHER, 1), (HANDSHAKE, 40)] {
++            assert!(line.they(kind, length));
++        }
++        line.we(&[(DATA, 200)]);
++        line
++    }
++}
++
++/// What real websites say once the handshake is over: how long each record is, and which one is the first of the answer.
++const WEBSITES: [(&str, usize, &[usize]); 25] = [
++    ("archive.org", 2, &[298, 298, 4834]),
++    ("aws.amazon.com", 3, &[174, 57, 26, 16401, 641, 16401]),
++    ("bitbucket.org", 2, &[477, 72, 4154, 16401, 5815]),
++    ("boxd.sh", 3, &[179, 50, 39, 1117, 16401]),
++    ("cloud.google.com", 3, &[581, 57, 26, 1395, 847]),
++    ("duckduckgo.com", 3, &[282, 282, 57, 2269, 16401]),
++    ("en.wikipedia.org", 3, &[282, 282, 53, 1497]),
++    ("europa.eu", 0, &[4262, 16401, 12773]),
++    ("example.com", 3, &[477, 57, 26, 186, 603]),
++    ("github.com", 3, &[74, 74, 59, 5746, 16401]),
++    ("nodejs.org", 3, &[477, 57, 26, 275]),
++    ("pypi.org", 1, &[66, 1395, 1395]),
++    ("react.dev", 3, &[56, 30, 26, 307, 3009]),
++    ("slack.com", 2, &[174, 66, 2293, 16401]),
++    ("vercel.com", 2, &[56, 39, 3575, 375]),
++    ("wordpress.com", 4, &[266, 266, 63, 26, 1386, 1386]),
++    ("www.allegro.pl", 1, &[59, 168]),
++    ("www.facebook.com", 3, &[174, 75, 39, 3531, 1517]),
++    ("www.gnu.org", 2, &[74, 74, 1087, 3501]),
++    ("www.ibm.com", 4, &[282, 298, 56, 26, 1085]),
++    ("www.rakuten.co.jp", 4, &[298, 298, 56, 26, 132]),
++    ("www.theguardian.com", 1, &[66, 134]),
++    ("www.twitch.tv", 1, &[66, 112, 1395]),
++    ("www.yahoo.com", 3, &[282, 282, 66, 899]),
++    ("x.com", 3, &[493, 57, 26, 170, 1386]),
++];
++
++#[test]
++fn what_real_websites_say_before_they_answer_is_no_answer() {
++    for (whom, first, records) in WEBSITES {
++        let mut line = Line::asked(true);
++        for (at, length) in records.iter().enumerate() {
++            assert_eq!(line.they(DATA, *length), at >= first, "{whom}: {at}");
++        }
++        // The same however it is cut: the answer is there with the last byte of its first head. Less than a head says nothing.
++        let all: Vec<u8> = records.iter().flat_map(|one| record(DATA, *one)).collect();
++        let before: usize = records[..first].iter().map(|one| one + HEAD).sum();
++        for cut in [1, 2, 4, 5, 6, 64, 1000, 1448, 9000, 70_000] {
++            let mut line = Line::asked(true);
++            for (at, piece) in all.chunks(cut).enumerate() {
++                let end = at * cut + piece.len();
++                let counts = line.says(false, piece);
++                if cut >= HEAD || end <= before + HEAD {
++                    assert_eq!(counts, end >= before + HEAD, "{whom}: {at} of {cut}");
++                }
++            }
++        }
++    }
++}
++
++#[test]
++fn once_it_has_answered_only_confirmations_are_no_answer() {
++    let mut line = Line::asked(true);
++    for (length, counts) in [
++        (298, false),
++        (298, false),
++        (56, false),
++        (43, false),
++        (300, true),
++        (43, false),
++        (44, true),
++        (26, false),
++        (298, true),
++        (298, true),
++    ] {
++        assert_eq!(line.they(DATA, length), counts, "{length}");
++    }
++    // An answer that says nothing any more: the end of the line, sealed and in the open.
++    assert!(!line.they(DATA, 19));
++    assert!(line.they(ALERT, 2));
++}
++
++#[test]
++fn elsewhere_than_on_the_web_short_answers_are_answers() {
++    for (records, first) in [
++        (&[250, 250, 40][..], 2),
++        (&[250, 63][..], 1),
++        (&[74, 74, 23][..], 2),
++        (&[63, 250][..], 0),
++        (&[250, 300][..], 1),
++    ] {
++        let mut line = Line::asked(false);
++        for (at, length) in records.iter().enumerate() {
++            assert_eq!(line.they(DATA, *length), at >= first, "{records:?} {at}");
++        }
++    }
++}
++
++#[test]
++fn the_older_tls_has_no_tickets_left_to_hand_out() {
++    for web in [true, false] {
++        let mut line = Line::asked_older(web);
++        assert!(line.they(DATA, 298));
++        let mut line = Line::asked_older(web);
++        assert_eq!(line.they(DATA, 57), !web, "HTTP/2 there is set up as well");
++        assert!(line.they(DATA, 298));
++    }
++}
++
++#[test]
++fn a_server_may_want_another_hello() {
++    let mut line = Line::new(true);
++    assert!(line.says(true, &hello()));
++    assert!(line.they(HANDSHAKE, 88));
++    assert!(line.they(CIPHER, 1));
++    line.we(&[(CIPHER, 1)]);
++    assert!(line.says(true, &hello()));
++    for (kind, length) in [(HANDSHAKE, 155), (DATA, 36), (DATA, 4507), (DATA, 53)] {
++        assert!(line.they(kind, length));
++    }
++    line.we(&[(DATA, 53), (DATA, 200)]);
++    let said = [174, 57, 26, 16401].map(|length| line.they(DATA, length));
++    assert_eq!(said, [false, false, false, true]);
++}
++
++#[test]
++fn only_what_is_shorter_than_any_hello_shows_the_older_tls() {
++    for (length, older) in [(99, true), (100, false)] {
++        let mut line = Line::new(true);
++        assert!(line.says(true, &hello()));
++        assert!(line.they(HANDSHAKE, 122));
++        line.we(&[(HANDSHAKE, length), (DATA, 53), (DATA, 200)]);
++        assert_eq!(line.they(DATA, 298), older, "it would be a ticket");
++    }
++}
++
++#[test]
++fn a_question_may_be_asked_with_the_hello() {
++    let mut line = Line::new(true);
++    assert!(line.says(true, &hello()));
++    line.we(&[(CIPHER, 1), (DATA, 300)]);
++    for (kind, length) in [(HANDSHAKE, 128), (CIPHER, 1), (DATA, 40), (DATA, 53)] {
++        assert!(line.they(kind, length));
++    }
++    line.we(&[(DATA, 21), (DATA, 53)]);
++    let said = [477, 57, 1386].map(|length| line.they(DATA, length));
++    assert_eq!(said, [false, false, true]);
++}
++
++#[test]
++fn whoever_asked_nothing_yet_has_its_answer_with_the_tickets() {
++    let mut line = Line::new(true);
++    assert!(line.says(true, &hello()));
++    assert!(line.they(HANDSHAKE, 122));
++    assert!(line.they(DATA, 2010));
++    line.we(&[(CIPHER, 1), (DATA, 53)]);
++    assert!(
++        line.they(DATA, 282),
++        "that the line stands was all it asked"
++    );
++    line.we(&[(DATA, 200)]);
++    let said = [282, 57, 899].map(|length| line.they(DATA, length));
++    assert_eq!(said, [false, false, true], "the other ticket comes late");
++}
++
++#[test]
++fn where_something_is_missing_whatever_is_said_counts() {
++    // A piece of theirs is lost, and comes later.
++    let mut line = Line::asked(true);
++    let lost = line.at[1];
++    line.at[1] = lost.wrapping_add(303);
++    assert!(line.they(DATA, 298));
++    assert!(line.they(DATA, 57));
++    line.at[1] = lost;
++    assert!(line.they(DATA, 298));
++    // One that is said again is what it was.
++    let mut line = Line::asked(true);
++    let before = line.at[1];
++    assert!(!line.they(DATA, 298));
++    line.at[1] = before;
++    assert!(!line.they(DATA, 298));
++    assert!(!line.they(DATA, 298), "the second ticket");
++    assert!(!line.they(DATA, 57));
++    let before = line.at[1];
++    assert!(line.they(DATA, 899));
++    line.at[1] = before;
++    assert!(line.they(DATA, 899));
++    // A frame of which only the beginning is at hand: that is enough as long as no record begins in the rest.
++    for (records, known) in [(1, true), (2, false)] {
++        let mut line = Line::asked(true);
++        let end = line.at[1].wrapping_add(records * 303);
++        assert!(!line.says(false, &record(DATA, 298)[..100]));
++        line.at[1] = end;
++        assert_eq!(line.they(DATA, 57), !known);
++    }
++    // The same on the machine's side.
++    let mut line = Line::asked(true);
++    line.at[0] = line.at[0].wrapping_add(9);
++    line.we(&[(DATA, 100)]);
++    assert!(line.they(DATA, 57));
++}
++
++#[test]
++fn what_is_not_sealed_counts_whatever_it_is() {
++    let hello = hello();
++    let mut others: Vec<Vec<u8>> = vec![b"GET / HTTP/1.1\r\n\r\n".to_vec(), Vec::new()];
++    for at in [0, 1, 5] {
++        let mut other = hello.clone();
++        other[at] ^= 8;
++        others.push(other);
++    }
++    for first in others {
++        let mut line = Line::new(true);
++        assert!(line.says(true, &first));
++        line.we(&[(DATA, 53), (DATA, 200)]);
++        assert!(line.they(DATA, 57), "{:?}", &first[..first.len().min(6)]);
++    }
++    // Whoever calls the machine may seal what it says: that is no question of the machine's.
++    let mut line = Line::new(true);
++    assert!(line.says(false, &hello));
++    assert!(matches!(line.sealed, Sealed::Open));
++    // Nor is a datagram that looks like a hello the beginning of a connection.
++    let piece = Piece {
++        ours: true,
++        bytes: &hello,
++        length: hello.len(),
++        from: 0,
++        heard: 0,
++    };
++    let mut sealed = Sealed::Open;
++    assert!(sealed.counts(&piece, false, false, Instant::now()));
++    assert!(matches!(sealed, Sealed::Open));
++}
++
++/// Which records are answers, worked out from all that were said after the machine's question.
++fn book(web: bool, older: bool, records: &[usize]) -> Vec<bool> {
++    let short = |length: usize| web && length < 80;
++    let ticket = |length: usize| length >= 64 && length <= 1500 && !short(length);
++    let tickets = match records {
++        _ if older => 0,
++        [one, other, ..] if ticket(*one) && ticket(*other) && one.abs_diff(*other) <= 16 => 2,
++        [one, ..] if ticket(*one) => 1,
++        _ => 0,
++    };
++    let first = (tickets..records.len()).find(|at| !short(records[*at]));
++    (0..records.len())
++        .map(|at| {
++            first.is_some_and(|first| at == first || (at > first && !(web && records[at] < 44)))
++        })
++        .collect()
++}
++
++#[test]
++fn whatever_is_said_the_answers_are_those_in_the_book() {
++    const LENGTHS: [usize; 14] = [
++        26, 43, 44, 63, 64, 79, 80, 174, 190, 191, 298, 1500, 1501, 16401,
++    ];
++    let mut count = 0;
++    for (web, older) in [(true, false), (false, false), (true, true), (false, true)] {
++        let begun = if older {
++            Line::asked_older(web)
++        } else {
++            Line::asked(web)
++        };
++        for number in 0..LENGTHS.len().pow(4) {
++            let records: Vec<_> = (0..4)
++                .map(|place| LENGTHS[number / LENGTHS.len().pow(place) % LENGTHS.len()])
++                .collect();
++            let mut sealed = begun.sealed;
++            let mut from = begun.at[1];
++            let said: Vec<_> = records
++                .iter()
++                .map(|length| {
++                    let [high, low] = u16::try_from(*length).unwrap().to_be_bytes();
++                    let piece = Piece {
++                        ours: false,
++                        bytes: &[DATA, 3, 3, high, low],
++                        length: HEAD + length,
++                        from,
++                        heard: 0,
++                    };
++                    from = from.wrapping_add(piece.length as u32);
++                    count += 1;
++                    sealed.counts(&piece, true, web, Instant::now())
++                })
++                .collect();
++            assert_eq!(
++                said,
++                book(web, older, &records),
++                "{web} {older} {records:?}"
++            );
++        }
++    }
++    assert!(count > 600_000);
++}
++
++/// Datagrams between a machine and the web.
++struct Datagrams(Sealed, Instant);
++
++impl Datagrams {
++    fn new() -> Self {
++        Self(Sealed::Open, Instant::now())
++    }
++
++    /// One of `length` bytes that begins with `first`, `at` so many milliseconds.
++    fn says(&mut self, ours: bool, first: u8, length: usize, at: u64) -> bool {
++        let piece = Piece {
++            ours,
++            bytes: &[first],
++            length,
++            from: 0,
++            heard: 0,
++        };
++        let now = self.1 + Duration::from_millis(at);
++        self.0.counts(&piece, false, true, now)
++    }
++
++    /// The handshake, up to the machine's last word of it.
++    fn begun() -> Self {
++        let mut line = Self::new();
++        assert!(line.says(true, 0xc3, 1250, 0));
++        assert!(!line.says(false, 0xc1, 43, 9), "it only confirms");
++        assert!(line.says(false, 0xe2, 1232, 11));
++        assert!(line.says(true, 0xe5, 80, 12));
++        line
++    }
++}
++
++#[test]
++fn over_quic_what_is_short_only_confirms() {
++    let mut line = Datagrams::begun();
++    for (ours, length, counts) in [
++        (true, 33, false),
++        (true, 55, false),
++        (true, 56, true),
++        (false, 55, false),
++        (false, 23, false),
++    ] {
++        assert_eq!(line.says(ours, 0x4f, length, 900), counts, "{length}");
++    }
++}
++
++#[test]
++fn over_quic_a_server_s_first_words_are_no_answer() {
++    // As www.facebook.com said it, and then its answer.
++    let mut line = Datagrams::begun();
++    assert!(line.says(true, 0x41, 330, 13));
++    assert!(!line.says(false, 0x55, 112, 20));
++    assert!(
++        !line.says(false, 0xe2, 1232, 21),
++        "some of the handshake again"
++    );
++    assert!(!line.says(false, 0x55, 272, 47));
++    assert!(!line.says(false, 0x55, 1232, 69));
++    assert!(line.says(false, 0x55, 80, 70));
++    assert!(line.says(false, 0x55, 1232, 300));
++    assert!(!line.says(false, 0x55, 41, 300));
++    // As much as that is no housekeeping any more, however soon it comes.
++    let mut line = Datagrams::begun();
++    assert!(line.says(true, 0x41, 330, 13));
++    assert!(!line.says(false, 0x55, 55, 14), "and this is not even that");
++    assert!(!line.says(false, 0x55, 1250, 14));
++    assert!(!line.says(false, 0x55, 1250, 14));
++    assert!(line.says(false, 0x55, 56, 14));
++}
++
++#[test]
++fn over_quic_whoever_asked_nothing_yet_has_its_answer() {
++    let mut line = Datagrams::begun();
++    assert!(line.says(false, 0x55, 112, 20), "that the line stands");
++    assert!(line.says(true, 0x41, 330, 30));
++    assert!(!line.says(false, 0x55, 272, 31));
++    assert!(line.says(true, 0x41, 330, 5000));
++    assert!(line.says(false, 0x55, 272, 5001));
++}
++
++#[test]
++fn over_quic_nothing_is_held_against_a_line_whose_beginning_nobody_heard() {
++    let mut line = Datagrams::new();
++    assert!(line.says(true, 0x41, 330, 0));
++    assert!(line.says(false, 0x55, 1232, 5));
++    assert!(!line.says(false, 0x55, 30, 6));
++}
++
++#[test]
++fn datagrams_of_another_kind_count_whatever_they_are() {
++    for first in [0x00, 0x04, 0x16, 0x3f] {
++        let mut line = Datagrams::new();
++        assert!(line.says(true, first, 40, 0), "{first}");
++        assert!(line.says(false, first, 30, 1), "{first}");
++        assert!(matches!(line.0, Sealed::Open));
++    }
++    // One like QUIC's that does not go to the web.
++    let piece = Piece {
++        ours: true,
++        bytes: &[0xc3],
++        length: 40,
++        from: 0,
++        heard: 0,
++    };
++    let mut sealed = Sealed::Open;
++    assert!(sealed.counts(&piece, false, false, Instant::now()));
++    assert!(
++        sealed.counts(&piece, true, true, Instant::now()),
++        "nor one on a connection"
++    );
++}
++
++#[test]
++fn the_numbers_are_those_that_were_chosen() {
++    assert_eq!((HANDSHAKE, DATA, HEAD), (22, 23, 5), "TLS's own");
++    assert_eq!((QUIC, LONG), (64, 128), "QUIC's own");
++    assert_eq!((HELLO, TICKET, ALIKE), (100, 64..=1500, 16));
++    assert_eq!((SHORT, SHORTER, CONFIRMS), (80, 44, 56));
++    assert_eq!((HOUSEKEEPING, MOST), (Duration::from_millis(50), 2500));
++}
 diff --git a/worker/vmm/src/vm/talk.rs b/worker/vmm/src/vm/talk.rs
 new file mode 100644
-index 0000000..9ee2828
+index 0000000..652b550
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk.rs
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,469 @@
 +//! What a machine waits for on its nets. Somebody outside answers in real time, whatever the machine's clocks say, so
 +//! while the machine has asked something and no answer has come, its time may not be skipped. Knows nothing of sockets,
 +//! so that it can be tested by itself; wire.rs listens for it.
 +//!
-+//! Every packet of its taps is looked at, up to its ports, flags and numbers and no further. A machine asks by a connection
-+//! that it opens, by a datagram, by a ping, and before any of these for the card that an address is at. Whoever connects to
-+//! the machine waits for it, not it for them; but what it sends them has to be confirmed, or it takes the line for dead.
++//! Every packet of its taps is looked at: its ports, flags and numbers, and where it is sealed how long its pieces are
++//! (sealed.rs). A machine asks by a connection that it opens, by a datagram, by a ping, and before any of these for the card
++//! that an address is at. Whoever connects to the machine waits for it, not it for them; but what it sends them has to be
++//! confirmed, or it takes the line for dead.
 +
 +use std::collections::HashMap;
 +use std::time::{Duration, Instant};
++
++#[path = "sealed.rs"]
++mod sealed;
++use sealed::{Piece, Sealed};
 +
 +/// How long an answer is waited for before the question counts as one that gets none, such as a connection that is kept
 +/// open for news.
@@ -4796,8 +5557,9 @@ index 0000000..9ee2828
 +/// The same for a card: whoever has it is on the machine's own net, and says so at once.
 +const NEAR: Duration = Duration::from_millis(500);
 +/// How long after a part of an answer the next part is expected, besides twice the way there and back: a server sends no
-+/// more than a few parts before it hears that they came.
-+const MORE: Duration = Duration::from_millis(120);
++/// more than a few parts before it hears that they came. And many send the top of a page before they have made the rest: at
++/// the front pages of 132 websites each of 10237 later parts came within 440 ms.
++const MORE: Duration = Duration::from_millis(500);
 +/// No way there and back is longer.
 +const FAR: Duration = Duration::from_secs(1);
 +/// How long a conversation in which nothing is said is remembered.
@@ -4807,6 +5569,8 @@ index 0000000..9ee2828
 +const EMPTY: u64 = 1 << 40;
 +/// The first port that Linux gives a connection of its own accord.
 +const EPHEMERAL: u16 = 32768;
++/// Where the web's servers listen, over TLS as well as over QUIC.
++const WEB: u16 = 443;
 +
 +const IPV4: u16 = 0x0800;
 +const IPV6: u16 = 0x86dd;
@@ -4850,8 +5614,10 @@ index 0000000..9ee2828
 +    with: With,
 +    /// Whether the machine sent it.
 +    ours: bool,
-+    /// Whether it carries anything.
++    /// Whether it carries anything: how many bytes, and where they begin in the frame.
 +    words: bool,
++    carries: usize,
++    at: usize,
 +    /// Whether its sender has more to say and only waits to hear that this came.
 +    more: bool,
 +    /// The rest is TCP's: its flags; the numbers of the first byte that the packet carries and of the one behind its last,
@@ -4918,6 +5684,8 @@ index 0000000..9ee2828
 +            },
 +            ours,
 +            words: true,
++            carries: 0,
++            at: 0,
 +            more: false,
 +            flags: 0,
 +            from: 0,
@@ -4950,15 +5718,20 @@ index 0000000..9ee2828
 +                if protocol == UDP {
 +                    return Some(Self {
 +                        words: end > at + 8,
++                        carries: end.saturating_sub(at + 8),
++                        at: at + 8,
 +                        ..said
 +                    });
 +                }
 +                let flags = *frame.get(at + 13)?;
-+                let carries = end.saturating_sub(at + usize::from(frame.get(at + 12)? >> 4) * 4);
++                let words = at + usize::from(frame.get(at + 12)? >> 4) * 4;
++                let carries = end.saturating_sub(words);
 +                let ends = u32::from(flags & SYN != 0) + u32::from(flags & FIN != 0);
 +                let from = four(at + 4)?;
 +                Some(Self {
 +                    words: carries > 0,
++                    carries,
++                    at: words,
 +                    // Whoever has nothing more to send marks the last of it.
 +                    more: carries > 0 && flags & PSH == 0,
 +                    flags,
@@ -4976,6 +5749,12 @@ index 0000000..9ee2828
 +    /// Whether it opens a connection.
 +    fn opens(&self) -> bool {
 +        self.flags & (SYN | ACK) == SYN
++    }
++
++    /// What it carries, as far as that is in the `frame` that it was read from.
++    pub fn carried<'a>(&self, frame: &'a [u8]) -> &'a [u8] {
++        let end = frame.len().min(self.at + self.carries);
++        frame.get(self.at..end).unwrap_or_default()
 +    }
 +}
 +
@@ -5044,6 +5823,8 @@ index 0000000..9ee2828
 +    sent: Option<Instant>,
 +    way: Option<Duration>,
 +    last: Instant,
++    /// What it is sealed with.
++    sealed: Sealed,
 +}
 +
 +impl Talk {
@@ -5059,15 +5840,25 @@ index 0000000..9ee2828
 +            sent: None,
 +            way: None,
 +            last: now,
++            sealed: Sealed::Open,
 +        }
 +    }
 +
-+    fn hear(&mut self, said: &Said, now: Instant) {
++    fn hear(&mut self, said: &Said, carried: &[u8], now: Instant) {
 +        self.last = now;
++        let piece = Piece {
++            ours: said.ours,
++            bytes: carried,
++            length: said.carries,
++            from: said.from,
++            heard: said.heard,
++        };
++        let (connection, web) = (said.with.protocol == TCP, said.with.far_port == WEB);
++        let words = said.words && self.sealed.counts(&piece, connection, web, now);
 +        if said.ours {
-+            self.we_say(said, now);
++            self.we_say(said, words, now);
 +        } else {
-+            self.they_say(said, now);
++            self.they_say(said, words, now);
 +        }
 +        // Whoever hangs up after a question may still wait for the answer, which ends when the other side hangs up too and
 +        // all of it has come.
@@ -5075,7 +5866,8 @@ index 0000000..9ee2828
 +        self.over = self.we.ended && self.asked.is_none() && (hangs_up || !self.they.under_way());
 +    }
 +
-+    fn we_say(&mut self, said: &Said, now: Instant) {
++    /// The machine says something: `words` is whether that is a question.
++    fn we_say(&mut self, said: &Said, words: bool, now: Instant) {
 +        if said.with.protocol == TCP {
 +            let before = self.we.to;
 +            self.we.says(said);
@@ -5085,16 +5877,17 @@ index 0000000..9ee2828
 +            if self.we.under_way() && self.we.to != before {
 +                self.sent = Some(now);
 +            }
-+        } else if said.words {
++        } else if words {
 +            self.sent = Some(now);
 +        }
-+        if (said.words || said.opens()) && !self.they.ended {
++        if (words || said.opens()) && !self.they.ended {
 +            self.asked = Some(now);
 +        }
 +    }
 +
-+    fn they_say(&mut self, said: &Said, now: Instant) {
-+        let answers = said.words || said.flags & SYN != 0;
++    /// The other side says something: `words` is whether that belongs to an answer.
++    fn they_say(&mut self, said: &Said, words: bool, now: Instant) {
++        let answers = words || said.flags & SYN != 0;
 +        let mut confirms = answers;
 +        if said.with.protocol == TCP {
 +            // It has come, since it is here: unless something before it is missing. Then the machine says when all has.
@@ -5143,7 +5936,8 @@ index 0000000..9ee2828
 +pub struct Talks(HashMap<With, Talk>);
 +
 +impl Talks {
-+    pub fn hear(&mut self, said: Said, now: Instant) {
++    /// Takes in what was `said`, and what it `carried` as far as that is at hand.
++    pub fn hear(&mut self, said: Said, carried: &[u8], now: Instant) {
 +        let talk = self
 +            .0
 +            .entry(said.with)
@@ -5160,7 +5954,7 @@ index 0000000..9ee2828
 +            talk.over = true;
 +        }
 +        if !talk.over {
-+            talk.hear(&said, now);
++            talk.hear(&said, carried, now);
 +        }
 +    }
 +
@@ -5212,10 +6006,10 @@ index 0000000..9ee2828
 +mod tests;
 diff --git a/worker/vmm/src/vm/talk_tests.rs b/worker/vmm/src/vm/talk_tests.rs
 new file mode 100644
-index 0000000..eb43074
+index 0000000..ce4bdf9
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk_tests.rs
-@@ -0,0 +1,1201 @@
+@@ -0,0 +1,1284 @@
 +use super::*;
 +
 +const HERE: [u8; 4] = [10, 64, 0, 3];
@@ -5301,9 +6095,28 @@ index 0000000..eb43074
 +        self.hears(&frame, ours);
 +    }
 +
++    /// A packet with these bytes in it, to or from `far_port` out there.
++    fn carries(&mut self, protocol: u8, ours: bool, far_port: u16, bytes: &[u8]) {
++        let flags = ACK | PSH;
++        let mut frame = frame(protocol, ours, 40000, THERE, far_port, flags, bytes.len());
++        let head = frame.len() - bytes.len();
++        frame[head..].copy_from_slice(bytes);
++        if protocol == TCP {
++            frame[38..42].copy_from_slice(&self.at[usize::from(!ours)].to_be_bytes());
++            frame[42..46].copy_from_slice(&self.at[usize::from(ours)].to_be_bytes());
++            let at = &mut self.at[usize::from(!ours)];
++            *at = at.wrapping_add(bytes.len() as u32);
++        }
++        let said = Said::read(&frame, frame.len(), ours).unwrap();
++        assert_eq!(said.carried(&frame), bytes);
++        assert_eq!(said.carried(&frame[..head + 1]), &bytes[..1]);
++        assert!(said.carried(&frame[..20]).is_empty());
++        self.talks.hear(said, bytes, self.now);
++    }
++
 +    fn hears(&mut self, frame: &[u8], ours: bool) {
 +        self.talks
-+            .hear(Said::read(frame, frame.len(), ours).unwrap(), self.now);
++            .hear(Said::read(frame, frame.len(), ours).unwrap(), &[], self.now);
 +    }
 +
 +    fn after(&mut self, span: Duration) -> bool {
@@ -5382,6 +6195,60 @@ index 0000000..eb43074
 +    assert!(!line.after(ms(1)), "all of it is there");
 +}
 +
++/// The heads of TLS records of this kind and these lengths, with nothing in them that means anything.
++fn records(kind: u8, lengths: &[u8]) -> Vec<u8> {
++    let one = |length: &u8| {
++        [
++            &[kind, 3, 3, 0, *length],
++            &vec![1; usize::from(*length)][..],
++        ]
++        .concat()
++    };
++    lengths.iter().flat_map(one).collect()
++}
++
++#[test]
++fn what_a_server_seals_before_it_answers_is_not_the_answer() {
++    // The web's servers set up HTTP/2 first. Others may answer in few words.
++    for (far_port, short, answers) in [(443, 57, false), (993, 57, true), (443, 90, true)] {
++        let mut line = Line::new();
++        line.carries(TCP, true, far_port, &records(22, &[200]));
++        line.carries(TCP, false, far_port, &records(22, &[122]));
++        line.carries(TCP, true, far_port, &records(23, &[53, 200]));
++        line.carries(TCP, false, far_port, &records(23, &[250, 250]));
++        assert!(line.after(Duration::from_secs(3)), "tickets");
++        line.carries(TCP, false, far_port, &records(23, &[short]));
++        assert_eq!(!line.after(MORE), answers, "{far_port} {short}");
++        assert_eq!(!line.after(Duration::from_secs(3)), answers);
++        line.carries(TCP, false, far_port, &records(23, &[250]));
++        assert!(line.after(MORE - ms(1)), "the answer");
++        assert!(!line.after(ms(1)));
++    }
++}
++
++#[test]
++fn what_only_confirms_over_quic_is_neither_a_question_nor_an_answer() {
++    let datagram = |first: u8, length: usize| [vec![first], vec![0; length - 1]].concat();
++    let mut line = Line::new();
++    for far_port in [443, 53] {
++        // One that is answered at once: the way there and back is short.
++        line.carries(UDP, true, far_port, &datagram(0x41, 300));
++        line.carries(UDP, false, far_port, &datagram(0x41, 900));
++    }
++    line.carries(UDP, true, 443, &datagram(0x41, 300));
++    line.carries(UDP, false, 443, &datagram(0x41, 40));
++    assert!(line.after(Duration::from_secs(3)), "it was only heard");
++    line.carries(UDP, false, 443, &datagram(0x41, 900));
++    line.carries(UDP, true, 443, &datagram(0x41, 40));
++    assert!(line.after(MORE - ms(1)));
++    assert!(!line.after(ms(1)), "that the answer came is no question");
++    // The same to another port, where nothing is known of what is said.
++    line.carries(UDP, true, 53, &datagram(0x41, 40));
++    assert!(line.after(Duration::from_secs(3)));
++    line.carries(UDP, false, 53, &datagram(0x41, 40));
++    assert!(!line.after(MORE));
++}
++
 +#[test]
 +fn a_connection_kept_open_for_news_does_not_hold_time_up_for_ever() {
 +    let mut line = Line::new();
@@ -5397,7 +6264,7 @@ index 0000000..eb43074
 +    assert!(!line.after(ms(1)), "the machine has to say something");
 +    line.tcp(true, 5000, 48592, SYN | ACK, 0);
 +    assert!(
-+        line.after(ms(300)),
++        line.after(2 * MORE),
 +        "or the caller is taken for gone before it is connected"
 +    );
 +    line.tcp(false, 5000, 48592, ACK | PSH, 200);
@@ -5405,7 +6272,7 @@ index 0000000..eb43074
 +    let before = line.at[0];
 +    line.tcp(true, 5000, 48592, ACK, 9000);
 +    line.tcp(true, 5000, 48592, ACK, 9000);
-+    assert!(line.after(ms(300)), "or all is sent again and again");
++    assert!(line.after(2 * MORE), "or all is sent again and again");
 +    line.tcp_that_heard(false, 5000, 48592, ACK, 0, before.wrapping_add(9000));
 +    assert!(line.after(ms(1)), "the second half has not come yet");
 +    line.tcp(false, 5000, 48592, ACK, 0);
@@ -5453,7 +6320,7 @@ index 0000000..eb43074
 +    line.at[0] = next.wrapping_sub(1);
 +    line.tcp(true, 5000, 48592, ACK, 0);
 +    line.at[0] = next;
-+    assert!(line.after(ms(300)));
++    assert!(line.after(2 * MORE));
 +    line.tcp(false, 5000, 48592, ACK, 0);
 +    assert!(!line.after(ms(1)), "it is");
 +    line.tcp(true, 5000, 48592, ACK, 0);
@@ -5465,7 +6332,7 @@ index 0000000..eb43074
 +        line.at[0] = next.wrapping_sub(1);
 +        line.tcp(true, 40000, 443, ACK, 0);
 +        line.at[0] = next;
-+        assert_eq!(line.after(ms(300)), asked);
++        assert_eq!(line.after(2 * MORE), asked);
 +        line.tcp(false, 40000, 443, ACK, 0);
 +        assert!(!line.after(ms(1)));
 +    }
@@ -5516,11 +6383,15 @@ index 0000000..eb43074
 +    let now = Instant::now();
 +    let mut talks = Talks::default();
 +    let asks = frame(UDP, true, 42656, [8, 8, 8, 8], 53, 0, 40);
-+    talks.hear(Said::read(&asks, asks.len(), true).unwrap(), now);
++    talks.hear(Said::read(&asks, asks.len(), true).unwrap(), &[], now);
 +    assert!(talks.waits(now + ms(100), PATIENCE, false));
 +    let answers = frame(UDP, false, 42656, [8, 8, 8, 8], 53, 0, 90);
 +    let then = now + ms(100);
-+    talks.hear(Said::read(&answers, answers.len(), false).unwrap(), then);
++    talks.hear(
++        Said::read(&answers, answers.len(), false).unwrap(),
++        &[],
++        then,
++    );
 +    assert!(talks.waits(then + MORE + ms(199), PATIENCE, false));
 +    assert!(!talks.waits(then + MORE + ms(200), PATIENCE, false));
 +    let everybody = frame(UDP, true, 40000, [224, 0, 0, 251], 5353, 0, 40);
@@ -5556,9 +6427,9 @@ index 0000000..eb43074
 +    }
 +    let mut line = Line::new();
 +    line.hears(&ping(true, 5), true);
-+    assert!(line.after(ms(300)));
++    assert!(line.after(2 * MORE));
 +    line.hears(&ping(false, 6), false);
-+    assert!(line.after(ms(300)), "that was another one's");
++    assert!(line.after(2 * MORE), "that was another one's");
 +    line.hears(&ping(false, 5), false);
 +    assert!(!line.after(Duration::ZERO), "and nothing comes after it");
 +    line.hears(&ping(true, 5), true);
@@ -5901,7 +6772,7 @@ index 0000000..eb43074
 +                || (whole && self.own())
 +                || self.under_way(true, n)
 +                || self.under_way(false, n));
-+        (self.own() && (within(self.open(), asks) || within(parts, ms(120) + self.way() * 2)))
++        (self.own() && (within(self.open(), asks) || within(parts, ms(500) + self.way() * 2)))
 +            || (line && within(Some(n - 1), patience))
 +    }
 +}
@@ -6045,6 +6916,8 @@ index 0000000..eb43074
 +                with,
 +                ours: one.ours,
 +                words: one.words,
++                carries: usize::from(one.words) * 10,
++                at: 0,
 +                more: one.more,
 +                flags: one.flags,
 +                from,
@@ -6091,7 +6964,7 @@ index 0000000..eb43074
 +                let mut talks = Talks::default();
 +                for (one, said) in &told {
 +                    talks.waits(start + one.at, PATIENCE, whole);
-+                    talks.hear(*said, start + one.at);
++                    talks.hear(*said, &[], start + one.at);
 +                }
 +                for later in [
 +                    Duration::ZERO,
@@ -6189,7 +7062,7 @@ index 0000000..eb43074
 +#[test]
 +fn the_numbers_are_those_that_were_chosen() {
 +    assert_eq!(PATIENCE, Duration::from_secs(8));
-+    assert_eq!((MORE, NEAR), (ms(120), ms(500)));
++    assert_eq!((MORE, NEAR), (ms(500), ms(500)));
 +    assert_eq!(
 +        (FAR, FORGOTTEN),
 +        (Duration::from_secs(1), Duration::from_secs(120))
@@ -6221,6 +7094,8 @@ index 0000000..eb43074
 +        with,
 +        ours: true,
 +        words: false,
++        carries: 0,
++        at: 74,
 +        more: false,
 +        flags: 2,
 +        from: 0x0102_0304,
@@ -6348,6 +7223,8 @@ index 0000000..eb43074
 +                ours: true,
 +                flags,
 +                words,
++                carries,
++                at: if protocol == 6 { 74 } else { 62 },
 +                more: words && protocol == 6,
 +                from: 0,
 +                to,
@@ -6997,10 +7874,10 @@ index 0000000..dd21908
 +}
 diff --git a/worker/vmm/src/vm/wire.rs b/worker/vmm/src/vm/wire.rs
 new file mode 100644
-index 0000000..e4c4baf
+index 0000000..a43a830
 --- /dev/null
 +++ b/worker/vmm/src/vm/wire.rs
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,352 @@
 +//! Listens on the nets of a machine: for what it waits for from outside (talk.rs), and for what goes between it and the
 +//! machines that share its time.
 +
@@ -7100,6 +7977,9 @@ index 0000000..e4c4baf
 +    }
 +}
 +
++/// As much as a frame can be that was put together from many.
++const FRAME: usize = (64 << 10) + 128;
++
 +/// Listens on a machine's taps.
 +pub struct Wire {
 +    /// How many nets the machine had ever been given when it was looked last; nothing as long as nobody listens.
@@ -7115,6 +7995,8 @@ index 0000000..e4c4baf
 +    came: Option<Instant>,
 +    /// The threads that carry frames between the taps and the machine.
 +    carriers: Vec<File>,
++    /// Room for one frame.
++    frame: Vec<u8>,
 +}
 +
 +impl Wire {
@@ -7129,6 +8011,7 @@ index 0000000..e4c4baf
 +            tally: Tally::default(),
 +            came: None,
 +            carriers: Vec::new(),
++            frame: vec![0; FRAME],
 +        }
 +    }
 +
@@ -7203,13 +8086,12 @@ index 0000000..e4c4baf
 +        let (now, date) = (Instant::now(), SystemTime::now());
 +        let since = now - std::mem::replace(&mut self.heard, now);
 +        for ear in &self.ears {
-+            let mut frame = [0u8; 128];
-+            while let Some(heard) = receive(ear.socket.as_raw_fd(), &mut frame) {
++            while let Some(heard) = receive(ear.socket.as_raw_fd(), &mut self.frame) {
 +                let ours = heard.ours;
 +                if !ours {
 +                    self.came = Some(now);
 +                }
-+                let start = &frame[..heard.length.min(frame.len())];
++                let start = &self.frame[..heard.length.min(FRAME)];
 +                if let Some((far, weight)) = weight(start, heard.length, ours)
 +                    && self.group.contains(&far)
 +                {
@@ -7222,7 +8104,7 @@ index 0000000..e4c4baf
 +                } else if let Some(said) = Said::read(start, heard.length, ours) {
 +                    // The kernel notes by the date when each came, which may be set in between.
 +                    let ago = date.duration_since(heard.at).unwrap_or_default().min(since);
-+                    self.talks.hear(said, now - ago);
++                    self.talks.hear(said, said.carried(start), now - ago);
 +                }
 +            }
 +        }

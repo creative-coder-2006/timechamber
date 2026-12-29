@@ -5,10 +5,12 @@ judged outside, by judge.py.  trip.py SEED CLOCK LONG OUTSIDE:PORT [FELLOW:PORT.
 
 CLOCK is what the machine counts its time by, tsc or kvm-clock. With LONG 1 there is a nap of hours in it: long enough for
 numbers that are too small for long spans to run over."""
-import hashlib, json, os, random, socket, struct, sys, threading, time, urllib.request
+import hashlib, json, os, random, socket, ssl, struct, sys, threading, time, urllib.request
 
 SEED, CLOCK, LONG, OUTSIDE, FELLOWS = int(sys.argv[1]), sys.argv[2], sys.argv[3] == '1', sys.argv[4], sys.argv[5:]
 PROCESSORS = sorted(os.sched_getaffinity(0))
+ANYBODY = ssl.create_default_context()
+ANYBODY.check_hostname, ANYBODY.verify_mode = False, ssl.CERT_NONE
 with open('/sys/devices/system/clocksource/clocksource0/current_clocksource', 'w') as source:
     source.write(CLOCK)
 steps, lock, over, began = [], threading.Lock(), threading.Event(), time.monotonic()
@@ -55,6 +57,12 @@ def load(seconds, word, length=300_000):
     """An answer that is too long for a server to send without hearing that its first parts came."""
     with urllib.request.urlopen(f'http://{OUTSIDE}/{seconds:.4f}/{word}/1/{length}', timeout=seconds + 5) as answer:
         return answer.read().decode() == (str(word) * length)[:length]
+
+
+def sealed(seconds, word):
+    """Over HTTPS. As soon as the line stands a server hands out tickets for the next time, and answers only later."""
+    with urllib.request.urlopen(f'https://{OUTSIDE.split(":")[0]}/{seconds:.4f}/{word}', timeout=seconds + 2, context=ANYBODY) as answer:
+        return answer.read().decode() == str(word)
 
 
 def shut(seconds, word):
@@ -112,7 +120,7 @@ def sums(data, rounds):
 
 def life(number):
     dice = random.Random(SEED * 100 + number)
-    kinds = dict(nap=6, ask=2, parts=1, word=1, load=1, shut=1, ping=1, silence=.4, file=2, sums=2, **(dict(fellow=6, compare=4) if FELLOWS else {}))
+    kinds = dict(nap=6, ask=2, sealed=2, parts=1, word=1, load=1, shut=1, ping=1, silence=.4, file=2, sums=2, **(dict(fellow=6, compare=4) if FELLOWS else {}))
     if LONG and number == 0:
         step('nap', 9000, lambda: nap(9000))
     for _ in range(9):
@@ -123,6 +131,8 @@ def life(number):
             step(kind, seconds, lambda: nap(seconds))
         elif kind == 'ask':
             step(kind, soon, lambda: ask(OUTSIDE, soon, word))
+        elif kind == 'sealed':
+            step(kind, soon, lambda: sealed(soon, word))
         elif kind == 'parts':
             step(kind, soon, lambda: ask(OUTSIDE, soon, word, 5))
         elif kind == 'word':

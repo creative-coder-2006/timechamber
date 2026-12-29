@@ -83,9 +83,28 @@ impl Line {
         self.hears(&frame, ours);
     }
 
+    /// A packet with these bytes in it, to or from `far_port` out there.
+    fn carries(&mut self, protocol: u8, ours: bool, far_port: u16, bytes: &[u8]) {
+        let flags = ACK | PSH;
+        let mut frame = frame(protocol, ours, 40000, THERE, far_port, flags, bytes.len());
+        let head = frame.len() - bytes.len();
+        frame[head..].copy_from_slice(bytes);
+        if protocol == TCP {
+            frame[38..42].copy_from_slice(&self.at[usize::from(!ours)].to_be_bytes());
+            frame[42..46].copy_from_slice(&self.at[usize::from(ours)].to_be_bytes());
+            let at = &mut self.at[usize::from(!ours)];
+            *at = at.wrapping_add(bytes.len() as u32);
+        }
+        let said = Said::read(&frame, frame.len(), ours).unwrap();
+        assert_eq!(said.carried(&frame), bytes);
+        assert_eq!(said.carried(&frame[..head + 1]), &bytes[..1]);
+        assert!(said.carried(&frame[..20]).is_empty());
+        self.talks.hear(said, bytes, self.now);
+    }
+
     fn hears(&mut self, frame: &[u8], ours: bool) {
         self.talks
-            .hear(Said::read(frame, frame.len(), ours).unwrap(), self.now);
+            .hear(Said::read(frame, frame.len(), ours).unwrap(), &[], self.now);
     }
 
     fn after(&mut self, span: Duration) -> bool {
@@ -164,6 +183,60 @@ fn whoever_has_more_to_say_is_waited_for() {
     assert!(!line.after(ms(1)), "all of it is there");
 }
 
+/// The heads of TLS records of this kind and these lengths, with nothing in them that means anything.
+fn records(kind: u8, lengths: &[u8]) -> Vec<u8> {
+    let one = |length: &u8| {
+        [
+            &[kind, 3, 3, 0, *length],
+            &vec![1; usize::from(*length)][..],
+        ]
+        .concat()
+    };
+    lengths.iter().flat_map(one).collect()
+}
+
+#[test]
+fn what_a_server_seals_before_it_answers_is_not_the_answer() {
+    // The web's servers set up HTTP/2 first. Others may answer in few words.
+    for (far_port, short, answers) in [(443, 57, false), (993, 57, true), (443, 90, true)] {
+        let mut line = Line::new();
+        line.carries(TCP, true, far_port, &records(22, &[200]));
+        line.carries(TCP, false, far_port, &records(22, &[122]));
+        line.carries(TCP, true, far_port, &records(23, &[53, 200]));
+        line.carries(TCP, false, far_port, &records(23, &[250, 250]));
+        assert!(line.after(Duration::from_secs(3)), "tickets");
+        line.carries(TCP, false, far_port, &records(23, &[short]));
+        assert_eq!(!line.after(MORE), answers, "{far_port} {short}");
+        assert_eq!(!line.after(Duration::from_secs(3)), answers);
+        line.carries(TCP, false, far_port, &records(23, &[250]));
+        assert!(line.after(MORE - ms(1)), "the answer");
+        assert!(!line.after(ms(1)));
+    }
+}
+
+#[test]
+fn what_only_confirms_over_quic_is_neither_a_question_nor_an_answer() {
+    let datagram = |first: u8, length: usize| [vec![first], vec![0; length - 1]].concat();
+    let mut line = Line::new();
+    for far_port in [443, 53] {
+        // One that is answered at once: the way there and back is short.
+        line.carries(UDP, true, far_port, &datagram(0x41, 300));
+        line.carries(UDP, false, far_port, &datagram(0x41, 900));
+    }
+    line.carries(UDP, true, 443, &datagram(0x41, 300));
+    line.carries(UDP, false, 443, &datagram(0x41, 40));
+    assert!(line.after(Duration::from_secs(3)), "it was only heard");
+    line.carries(UDP, false, 443, &datagram(0x41, 900));
+    line.carries(UDP, true, 443, &datagram(0x41, 40));
+    assert!(line.after(MORE - ms(1)));
+    assert!(!line.after(ms(1)), "that the answer came is no question");
+    // The same to another port, where nothing is known of what is said.
+    line.carries(UDP, true, 53, &datagram(0x41, 40));
+    assert!(line.after(Duration::from_secs(3)));
+    line.carries(UDP, false, 53, &datagram(0x41, 40));
+    assert!(!line.after(MORE));
+}
+
 #[test]
 fn a_connection_kept_open_for_news_does_not_hold_time_up_for_ever() {
     let mut line = Line::new();
@@ -179,7 +252,7 @@ fn whoever_calls_the_machine_is_not_waited_for_once_all_has_reached_it() {
     assert!(!line.after(ms(1)), "the machine has to say something");
     line.tcp(true, 5000, 48592, SYN | ACK, 0);
     assert!(
-        line.after(ms(300)),
+        line.after(2 * MORE),
         "or the caller is taken for gone before it is connected"
     );
     line.tcp(false, 5000, 48592, ACK | PSH, 200);
@@ -187,7 +260,7 @@ fn whoever_calls_the_machine_is_not_waited_for_once_all_has_reached_it() {
     let before = line.at[0];
     line.tcp(true, 5000, 48592, ACK, 9000);
     line.tcp(true, 5000, 48592, ACK, 9000);
-    assert!(line.after(ms(300)), "or all is sent again and again");
+    assert!(line.after(2 * MORE), "or all is sent again and again");
     line.tcp_that_heard(false, 5000, 48592, ACK, 0, before.wrapping_add(9000));
     assert!(line.after(ms(1)), "the second half has not come yet");
     line.tcp(false, 5000, 48592, ACK, 0);
@@ -235,7 +308,7 @@ fn whether_somebody_is_still_there_is_a_question() {
     line.at[0] = next.wrapping_sub(1);
     line.tcp(true, 5000, 48592, ACK, 0);
     line.at[0] = next;
-    assert!(line.after(ms(300)));
+    assert!(line.after(2 * MORE));
     line.tcp(false, 5000, 48592, ACK, 0);
     assert!(!line.after(ms(1)), "it is");
     line.tcp(true, 5000, 48592, ACK, 0);
@@ -247,7 +320,7 @@ fn whether_somebody_is_still_there_is_a_question() {
         line.at[0] = next.wrapping_sub(1);
         line.tcp(true, 40000, 443, ACK, 0);
         line.at[0] = next;
-        assert_eq!(line.after(ms(300)), asked);
+        assert_eq!(line.after(2 * MORE), asked);
         line.tcp(false, 40000, 443, ACK, 0);
         assert!(!line.after(ms(1)));
     }
@@ -298,11 +371,15 @@ fn a_name_is_waited_for_and_a_call_to_everybody_is_not() {
     let now = Instant::now();
     let mut talks = Talks::default();
     let asks = frame(UDP, true, 42656, [8, 8, 8, 8], 53, 0, 40);
-    talks.hear(Said::read(&asks, asks.len(), true).unwrap(), now);
+    talks.hear(Said::read(&asks, asks.len(), true).unwrap(), &[], now);
     assert!(talks.waits(now + ms(100), PATIENCE, false));
     let answers = frame(UDP, false, 42656, [8, 8, 8, 8], 53, 0, 90);
     let then = now + ms(100);
-    talks.hear(Said::read(&answers, answers.len(), false).unwrap(), then);
+    talks.hear(
+        Said::read(&answers, answers.len(), false).unwrap(),
+        &[],
+        then,
+    );
     assert!(talks.waits(then + MORE + ms(199), PATIENCE, false));
     assert!(!talks.waits(then + MORE + ms(200), PATIENCE, false));
     let everybody = frame(UDP, true, 40000, [224, 0, 0, 251], 5353, 0, 40);
@@ -338,9 +415,9 @@ fn a_ping_is_waited_for_until_it_is_back() {
     }
     let mut line = Line::new();
     line.hears(&ping(true, 5), true);
-    assert!(line.after(ms(300)));
+    assert!(line.after(2 * MORE));
     line.hears(&ping(false, 6), false);
-    assert!(line.after(ms(300)), "that was another one's");
+    assert!(line.after(2 * MORE), "that was another one's");
     line.hears(&ping(false, 5), false);
     assert!(!line.after(Duration::ZERO), "and nothing comes after it");
     line.hears(&ping(true, 5), true);
@@ -683,7 +760,7 @@ impl Book<'_> {
                 || (whole && self.own())
                 || self.under_way(true, n)
                 || self.under_way(false, n));
-        (self.own() && (within(self.open(), asks) || within(parts, ms(120) + self.way() * 2)))
+        (self.own() && (within(self.open(), asks) || within(parts, ms(500) + self.way() * 2)))
             || (line && within(Some(n - 1), patience))
     }
 }
@@ -827,6 +904,8 @@ fn numbered(with: With, told: &[Told]) -> Vec<(Told, Said)> {
                 with,
                 ours: one.ours,
                 words: one.words,
+                carries: usize::from(one.words) * 10,
+                at: 0,
                 more: one.more,
                 flags: one.flags,
                 from,
@@ -873,7 +952,7 @@ fn whatever_is_said_the_rule_is_the_one_in_the_book() {
                 let mut talks = Talks::default();
                 for (one, said) in &told {
                     talks.waits(start + one.at, PATIENCE, whole);
-                    talks.hear(*said, start + one.at);
+                    talks.hear(*said, &[], start + one.at);
                 }
                 for later in [
                     Duration::ZERO,
@@ -971,7 +1050,7 @@ fn what_goes_between_two_machines_counts_the_same_however_it_is_cut() {
 #[test]
 fn the_numbers_are_those_that_were_chosen() {
     assert_eq!(PATIENCE, Duration::from_secs(8));
-    assert_eq!((MORE, NEAR), (ms(120), ms(500)));
+    assert_eq!((MORE, NEAR), (ms(500), ms(500)));
     assert_eq!(
         (FAR, FORGOTTEN),
         (Duration::from_secs(1), Duration::from_secs(120))
@@ -1003,6 +1082,8 @@ fn a_real_packet_is_read_as_what_it_is() {
         with,
         ours: true,
         words: false,
+        carries: 0,
+        at: 74,
         more: false,
         flags: 2,
         from: 0x0102_0304,
@@ -1130,6 +1211,8 @@ fn the_newer_kind_of_address_is_read_too() {
                 ours: true,
                 flags,
                 words,
+                carries,
+                at: if protocol == 6 { 74 } else { 62 },
                 more: words && protocol == 6,
                 from: 0,
                 to,

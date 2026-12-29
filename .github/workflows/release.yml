@@ -36,6 +36,7 @@ jobs:
           cd empty/timechamber-*/
           . ~/virtax/env
           works() {
+              hash -r
               for _ in $(seq 60); do vx machine list > /dev/null 2>&1 && break; sleep 1; done
               disk=$(vx disk list --json | jq -r '.disks[] | select(.name == "demo") | .id')
               copy=$(vx disk copy "$disk" --name "$1" --json | jq -r .id) && vx disk wait "$copy" > /dev/null

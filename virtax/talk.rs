@@ -2,12 +2,17 @@
 //! while the machine has asked something and no answer has come, its time may not be skipped. Knows nothing of sockets,
 //! so that it can be tested by itself; wire.rs listens for it.
 //!
-//! Every packet of its taps is looked at, up to its ports, flags and numbers and no further. A machine asks by a connection
-//! that it opens, by a datagram, by a ping, and before any of these for the card that an address is at. Whoever connects to
-//! the machine waits for it, not it for them; but what it sends them has to be confirmed, or it takes the line for dead.
+//! Every packet of its taps is looked at: its ports, flags and numbers, and where it is sealed how long its pieces are
+//! (sealed.rs). A machine asks by a connection that it opens, by a datagram, by a ping, and before any of these for the card
+//! that an address is at. Whoever connects to the machine waits for it, not it for them; but what it sends them has to be
+//! confirmed, or it takes the line for dead.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
+
+#[path = "sealed.rs"]
+mod sealed;
+use sealed::{Piece, Sealed};
 
 /// How long an answer is waited for before the question counts as one that gets none, such as a connection that is kept
 /// open for news.
@@ -15,8 +20,9 @@ pub const PATIENCE: Duration = Duration::from_secs(8);
 /// The same for a card: whoever has it is on the machine's own net, and says so at once.
 const NEAR: Duration = Duration::from_millis(500);
 /// How long after a part of an answer the next part is expected, besides twice the way there and back: a server sends no
-/// more than a few parts before it hears that they came.
-const MORE: Duration = Duration::from_millis(120);
+/// more than a few parts before it hears that they came. And many send the top of a page before they have made the rest: at
+/// the front pages of 132 websites each of 10237 later parts came within 440 ms.
+const MORE: Duration = Duration::from_millis(500);
 /// No way there and back is longer.
 const FAR: Duration = Duration::from_secs(1);
 /// How long a conversation in which nothing is said is remembered.
@@ -26,6 +32,8 @@ const FORGOTTEN: Duration = Duration::from_secs(120);
 const EMPTY: u64 = 1 << 40;
 /// The first port that Linux gives a connection of its own accord.
 const EPHEMERAL: u16 = 32768;
+/// Where the web's servers listen, over TLS as well as over QUIC.
+const WEB: u16 = 443;
 
 const IPV4: u16 = 0x0800;
 const IPV6: u16 = 0x86dd;
@@ -69,8 +77,10 @@ pub struct Said {
     with: With,
     /// Whether the machine sent it.
     ours: bool,
-    /// Whether it carries anything.
+    /// Whether it carries anything: how many bytes, and where they begin in the frame.
     words: bool,
+    carries: usize,
+    at: usize,
     /// Whether its sender has more to say and only waits to hear that this came.
     more: bool,
     /// The rest is TCP's: its flags; the numbers of the first byte that the packet carries and of the one behind its last,
@@ -137,6 +147,8 @@ impl Said {
             },
             ours,
             words: true,
+            carries: 0,
+            at: 0,
             more: false,
             flags: 0,
             from: 0,
@@ -169,15 +181,20 @@ impl Said {
                 if protocol == UDP {
                     return Some(Self {
                         words: end > at + 8,
+                        carries: end.saturating_sub(at + 8),
+                        at: at + 8,
                         ..said
                     });
                 }
                 let flags = *frame.get(at + 13)?;
-                let carries = end.saturating_sub(at + usize::from(frame.get(at + 12)? >> 4) * 4);
+                let words = at + usize::from(frame.get(at + 12)? >> 4) * 4;
+                let carries = end.saturating_sub(words);
                 let ends = u32::from(flags & SYN != 0) + u32::from(flags & FIN != 0);
                 let from = four(at + 4)?;
                 Some(Self {
                     words: carries > 0,
+                    carries,
+                    at: words,
                     // Whoever has nothing more to send marks the last of it.
                     more: carries > 0 && flags & PSH == 0,
                     flags,
@@ -195,6 +212,12 @@ impl Said {
     /// Whether it opens a connection.
     fn opens(&self) -> bool {
         self.flags & (SYN | ACK) == SYN
+    }
+
+    /// What it carries, as far as that is in the `frame` that it was read from.
+    pub fn carried<'a>(&self, frame: &'a [u8]) -> &'a [u8] {
+        let end = frame.len().min(self.at + self.carries);
+        frame.get(self.at..end).unwrap_or_default()
     }
 }
 
@@ -263,6 +286,8 @@ struct Talk {
     sent: Option<Instant>,
     way: Option<Duration>,
     last: Instant,
+    /// What it is sealed with.
+    sealed: Sealed,
 }
 
 impl Talk {
@@ -278,15 +303,25 @@ impl Talk {
             sent: None,
             way: None,
             last: now,
+            sealed: Sealed::Open,
         }
     }
 
-    fn hear(&mut self, said: &Said, now: Instant) {
+    fn hear(&mut self, said: &Said, carried: &[u8], now: Instant) {
         self.last = now;
+        let piece = Piece {
+            ours: said.ours,
+            bytes: carried,
+            length: said.carries,
+            from: said.from,
+            heard: said.heard,
+        };
+        let (connection, web) = (said.with.protocol == TCP, said.with.far_port == WEB);
+        let words = said.words && self.sealed.counts(&piece, connection, web, now);
         if said.ours {
-            self.we_say(said, now);
+            self.we_say(said, words, now);
         } else {
-            self.they_say(said, now);
+            self.they_say(said, words, now);
         }
         // Whoever hangs up after a question may still wait for the answer, which ends when the other side hangs up too and
         // all of it has come.
@@ -294,7 +329,8 @@ impl Talk {
         self.over = self.we.ended && self.asked.is_none() && (hangs_up || !self.they.under_way());
     }
 
-    fn we_say(&mut self, said: &Said, now: Instant) {
+    /// The machine says something: `words` is whether that is a question.
+    fn we_say(&mut self, said: &Said, words: bool, now: Instant) {
         if said.with.protocol == TCP {
             let before = self.we.to;
             self.we.says(said);
@@ -304,16 +340,17 @@ impl Talk {
             if self.we.under_way() && self.we.to != before {
                 self.sent = Some(now);
             }
-        } else if said.words {
+        } else if words {
             self.sent = Some(now);
         }
-        if (said.words || said.opens()) && !self.they.ended {
+        if (words || said.opens()) && !self.they.ended {
             self.asked = Some(now);
         }
     }
 
-    fn they_say(&mut self, said: &Said, now: Instant) {
-        let answers = said.words || said.flags & SYN != 0;
+    /// The other side says something: `words` is whether that belongs to an answer.
+    fn they_say(&mut self, said: &Said, words: bool, now: Instant) {
+        let answers = words || said.flags & SYN != 0;
         let mut confirms = answers;
         if said.with.protocol == TCP {
             // It has come, since it is here: unless something before it is missing. Then the machine says when all has.
@@ -362,7 +399,8 @@ impl Talk {
 pub struct Talks(HashMap<With, Talk>);
 
 impl Talks {
-    pub fn hear(&mut self, said: Said, now: Instant) {
+    /// Takes in what was `said`, and what it `carried` as far as that is at hand.
+    pub fn hear(&mut self, said: Said, carried: &[u8], now: Instant) {
         let talk = self
             .0
             .entry(said.with)
@@ -379,7 +417,7 @@ impl Talks {
             talk.over = true;
         }
         if !talk.over {
-            talk.hear(&said, now);
+            talk.hear(&said, carried, now);
         }
     }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Answers questions after as many seconds as each question says. As the world outside, in a machine whose time nobody
 touches or on another server, those seconds are real. In a machine that shares its time with whoever asks, they are
-theirs.  outside.py [PORT]
+theirs.  outside.py [PORT [CERTIFICATE]]
 
   GET /SECONDS/WORD               answers with the word after that long
   GET /SECONDS/WORD/PARTS         answers with the word in so many parts, each a little later than the one before
@@ -9,16 +9,18 @@ theirs.  outside.py [PORT]
   GET /clock/WORD                 answers at once with what this machine's stopwatch says
   a datagram SECONDS WORD         is answered with the word after that long, or never if SECONDS is negative
 
+With a CERTIFICATE, a file that has the key in it too, it answers the same over HTTPS, at that one's own port.
+
 outside.py --call HOST:PORT...    calls these again and again, as anybody may, and writes a line for each call: what was
                                   wrong with it, and how long it took
 outside.py --chat HOST...         says something to each of these ten times a second, as machines do that belong together
                                   and tell each other that they are still there
 """
-import itertools, random, socket, sys, threading, time, urllib.request
+import itertools, random, socket, ssl, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-# How long after a part of an answer the next one comes, in seconds. Timechamber expects it within 0.12.
-BETWEEN = .06
+# How long after a part of an answer the next one comes, in seconds. Timechamber expects it within half a second.
+BETWEEN = .25
 
 
 def long(word, length):
@@ -53,6 +55,14 @@ class Outside(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     request_queue_size, daemon_threads = 256, True
+
+
+def sealed(certificate):
+    server, context = Server(('0.0.0.0', 443), Outside), ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(certificate)
+    # Each caller's own thread shakes hands with it.
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    server.serve_forever()
 
 
 def datagrams(port):
@@ -102,4 +112,6 @@ elif __name__ == '__main__' and sys.argv[1:2] == ['--chat']:
 elif __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 7100
     threading.Thread(target=datagrams, args=(port,), daemon=True).start()
+    if len(sys.argv) > 2:
+        threading.Thread(target=sealed, args=(sys.argv[2],), daemon=True).start()
     Server(('0.0.0.0', port), Outside).serve_forever()

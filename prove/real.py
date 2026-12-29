@@ -12,22 +12,19 @@
                                           server with a database, and one connection to it that is never closed. After every
                                           month virtax does something else with it. No hour and no answer may be missing, the
                                           date has to be right, and nothing may have grown.
+  prove/real.py web [--sites 132]         curl asks the front pages of well-known websites, and two services that take three
+                                          seconds for their answer, and gives up after ten seconds by the machine's clock. While
+                                          waits are skipped it must not give up on any that answers in ordinary time.
 """
 import argparse, itertools, json, pathlib, random, subprocess, sys, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import prove
-from prove import inside, vx
+from prove import fetch, inside, vx
 from safe import clocks
 
 FROM = 'public.ecr.aws/docker/library/'
-
-
-def image(name, what):
-    disk = json.loads(vx('disk', 'from-image', what, '--name', name, '--json'))['id']
-    vx('disk', 'wait', disk, patience=600)
-    return disk
 
 
 def machine(name, disk, net, *more, memory='1G', cpus='1'):
@@ -69,7 +66,7 @@ done
 
 
 def database(given, network, keep):
-    disk = image('real-postgres', f'{FROM}postgres:17-alpine')
+    disk = fetch(f'{FROM}postgres:17-alpine', 'real-postgres')
     keep(disk=disk)
     second = json.loads(vx('disk', 'copy', disk, '--name', 'real-shop', '--json'))['id']
     vx('disk', 'wait', second)
@@ -114,7 +111,7 @@ def database(given, network, keep):
 
 
 def cluster(given, network, keep):
-    base = keep(disk=image('real-etcd', given.etcd))
+    base = keep(disk=fetch(given.etcd, 'real-etcd'))
     disks = []
     for at in range(3):
         disk = json.loads(vx('disk', 'copy', base, '--name', f'real-etcd-{at}', '--json'))['id']
@@ -179,9 +176,9 @@ print(early, late, len(due))
 
 
 def calendar(given, network, keep):
-    disk = keep(disk=image('real-calendar', f'{FROM}python:3.12-alpine'))
+    disk = keep(disk=fetch(f'{FROM}python:3.12-alpine', 'real-calendar'))
     made = keep(machine('real-calendar', disk, network, '--', 'sleep', '1000000000'))['id']
-    redis = keep(machine('real-redis', keep(disk=image('real-redis', f'{FROM}redis:7-alpine')), network, '--', 'redis-server', '--save', '', '--protected-mode', 'no'))
+    redis = keep(machine('real-redis', keep(disk=fetch(f'{FROM}redis:7-alpine', 'real-redis')), network, '--', 'redis-server', '--save', '', '--protected-mode', 'no'))
     inside(made, '(echo "* * * * * date +%s >> /minutes" | crontab -; SHELL=/bin/sh crond) > /dev/null 2>&1 < /dev/null')
     code = KEYS.replace('{{', '{').replace('}}', '}').replace('{redis}', address(redis)).replace('{span}', str(given.days * 86400 - 120)).replace('{keys}', '300')
     inside(made, f"cat > /keys.py <<'X'\n{code}\nX\nnohup sh -c 'python3 /keys.py > /keys 2>&1' > /dev/null 2>&1 &")
@@ -228,7 +225,7 @@ while True:
 
 
 def year(given, network, keep):
-    disk = keep(disk=image('real-year', f'{FROM}python:3.12-alpine'))
+    disk = keep(disk=fetch(f'{FROM}python:3.12-alpine', 'real-year'))
     made = keep(machine('real-year', disk, network, '--most-cpus', '4', '--', 'sleep', '1000000000'))
     at, began = made['id'], time.monotonic()
     inside(at, '(echo "0 * * * * date +%s >> /diary" | crontab -; SHELL=/bin/sh crond) > /dev/null 2>&1 < /dev/null')
@@ -290,12 +287,54 @@ def year(given, network, keep):
                    f'{noted["wrong"]} answered wrong, all over {noted["connections"]} connection; the date is off by {off:.1f} s; the machine\'s init has grown by {grown} KB; broken off {len(broken)} times')
 
 
+# One question after the other, with a rest after each that is long enough to notice.
+ASK = r'''
+while read -r how where rest; do
+    curl -4 -s -o /dev/null $how -m 10 -A Mozilla/5.0 -w "$how $where %{exitcode} %{time_total}\n" "https://$where"
+    sleep $rest
+done
+'''
+SLOW = ('httpbin.org/delay/3', 'postman-echo.com/delay/3')
+
+
+def web(given, network, keep):
+    disk = keep(disk=fetch(f'{FROM}buildpack-deps:curl', 'real-web'))
+    box = keep(machine('real-web', disk, network, '--command', 'sleep', '--', '1000000000'))['id']
+    inside(box, f"cat > /ask.sh <<'X'{ASK}X")
+    sites = [line.split() for line in (HERE / 'websites.txt').read_text().splitlines() if line[0] != '#'][:given.sites]
+    asks = [(how, f'{site}/') for how in ('--http2', '--http1.1') for site, *_ in sites] + [('--http3-only', f'{site}/') for site, *three in sites if three] + [(how, slow) for how in ('--http2', '--http1.1') for slow in SLOW]
+
+    def said(asks, skipping):
+        """How each ended, by curl, and after how long."""
+        inside(box, f"cat > /asks <<'X'\n" + ''.join(f'{how} {where} {60 * skipping}\n' for how, where in asks) + 'X')
+        # In ordinary time eight at once: nothing is skipped that others could hide.
+        does = 'sh /ask.sh < /asks' if skipping else 'for n in 0 1 2 3 4 5 6 7; do awk "NR % 8 == $n" /asks | sh /ask.sh & done; wait'
+        ran = subprocess.run(['vx', 'machine', 'skip' if skipping else 'exec', box, '--', 'sh', '-c', does], capture_output=True, text=True, timeout=3000)
+        if ran.returncode:
+            raise prove.Broken(ran.stderr.strip()[-300:])
+        return {(how, where): (int(code), float(took)) for how, where, code, took in map(str.split, ran.stdout.splitlines())}
+
+    ordinary, skipped = said(asks, False), said(asks, True)
+    answer = [ask for ask in asks if ordinary[ask][0] == 0]
+    late = [ask for ask in answer if skipped[ask][0]]
+    # The world outside has its moods: whoever did not answer is asked once more, both ways.
+    again, once_more = said(late, False), said(late, True)
+    wrong = [ask for ask in late if once_more[ask][0] and not again[ask][0]]
+    count = lambda how: sum(ask[0] == how and ask[1] not in SLOW for ask in answer)
+    for how, where in late:
+        print(f'{how} {where}: {skipped[how, where]} while waits were skipped, {ordinary[how, where]} in ordinary time; once more {once_more[how, where]} and {again[how, where]}', flush=True)
+    return not wrong and len(answer) > len(asks) * .8, (
+        f'{len(sites)} websites and 2 slow services, each with a limit of 10 s: over HTTP/2 {count("--http2")}, over HTTP/1.1 {count("--http1.1")} and over HTTP/3 {count("--http3-only")} websites answer in ordinary time; '
+        f'while waits were skipped {len(answer) - len(late)} of these {len(answer)} answers came at once, {len(late) - len(wrong)} when asked again and {len(wrong)} not' + ''.join(f'; {how} {where}' for how, where in wrong[:9]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('what', choices=('database', 'cluster', 'calendar', 'year'))
+    parser.add_argument('what', choices=('database', 'cluster', 'calendar', 'year', 'web'))
     parser.add_argument('--rounds', type=int, default=100)
     parser.add_argument('--hours', type=float, default=1)
     parser.add_argument('--days', type=int)
+    parser.add_argument('--sites', type=int, default=1000)
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--etcd', default='quay.io/coreos/etcd:v3.5.17')
     parser.add_argument('--addresses', default='10.64.0', help='how the addresses of the network begin')
@@ -310,7 +349,7 @@ def main():
         return made or disk
 
     try:
-        right, said = dict(database=database, cluster=cluster, calendar=calendar, year=year)[given.what](given, network, keep)
+        right, said = dict(database=database, cluster=cluster, calendar=calendar, year=year, web=web)[given.what](given, network, keep)
     except (prove.Broken, ValueError) as error:
         right, said = False, str(error)
     finally:

@@ -57,3 +57,4 @@ for program in virtax-control virtax-worker; do
     if [[ " ${changed[*]} " = *" $program "* ]]; then systemctl restart "$program"; fi
 done
 if [ "${1:-}" = undo ]; then echo "virtax's own programs are back: ${changed[*]}"; else echo "machines started from now on have Timechamber: ${changed[*]}"; fi
+if [[ " ${changed[*]} " = *" vx "* ]]; then echo "a shell that used vx before looks for it anew after: hash -r"; fi

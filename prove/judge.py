@@ -18,7 +18,7 @@ APART = .0002    # the clocks of two machines that share one time may be this fa
 OVER = .003      # a machine may live this much longer than it was given, in the middle of many times
 
 # What is asked of the world outside, whose time does not stand still when the machine's is made to; and all questions.
-OUTSIDE = ('ask', 'parts', 'word', 'load', 'shut', 'ping')
+OUTSIDE = ('ask', 'sealed', 'parts', 'word', 'load', 'shut', 'ping')
 ANSWERED = (*OUTSIDE, 'silence', 'fellow', 'compare')
 
 

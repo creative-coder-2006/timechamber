@@ -48,20 +48,25 @@ something could slip through between two questions.
 ## The world outside
 
 Somebody outside answers in real time, whatever the machine's clocks say. A machine that has asked a question and is taken to its
-next timer meets the question's own time limit, and gives up before the answer can come. So the ports, flags and numbers of every
-packet are followed, and nothing that the packets carry ([`talk.rs`](../virtax/talk.rs), [`wire.rs`](../virtax/wire.rs)):
+next timer meets the question's own time limit, and gives up before the answer can come. So every packet is followed by its ports,
+flags, numbers and lengths ([`talk.rs`](../virtax/talk.rs), [`wire.rs`](../virtax/wire.rs)). What is said is never looked at:
 
 - **A question keeps the time ordinary until its answer has come.** Questions are connections that the machine opens, what it says
   on them, datagrams, pings, and the search for the card that has an address.
 - **An answer may come in parts.** A far server sends a few, and waits to hear that they came before it sends more. TCP marks the
   last of what a sender has to say: as long as that mark is missing, more is on its way. After the mark, a next part is still
-  expected for 120 ms, plus twice the way there and back.
+  expected for half a second, plus twice the way there and back, since many websites send the top of a page before they have made
+  the rest. At the front pages of 132 of them, every one of 10,237 later parts came within that, the last one after 0.44 s.
+- **Over HTTPS a server has a few things to say before it answers:** tickets for the next time, and how it wants to speak HTTP/2. They
+  come at once, however long the answer takes. Nobody else can read them, but how long they are can be seen, and at those 132
+  websites that told all of them from the answer ([`sealed.rs`](../virtax/sealed.rs)). Over HTTP/3 the packets that only confirm are
+  told by their length too.
 - **Whoever hangs up its own end after a question still waits.** The answer ends when the other side hangs up too.
 - **Whoever calls the machine waits for it, not it for them.** But what it sends them has to be confirmed, or it takes the line for
   dead. So that is waited for, and so is a caller that takes no more for now.
 - **Nothing is waited for longer than 8 s**, such as a connection that is kept open for news. `--patience` sets another limit.
-- **`--whole-calls` counts a connection as one question** until somebody hangs up. That is for a program that calls an AI: the
-  server says a few words of its own long before it answers.
+- **`--whole-calls` counts a connection as one question** until somebody hangs up. That is for a program that calls an AI, which may
+  begin its answer at once and go on with it seconds later.
 
 This is why a live AI can work in the machine over the internet while the machine's waits are skipped.
 
@@ -121,7 +126,6 @@ While time is skipped, a machine with one processor keeps about two of the serve
   before.
 - **A connection that is kept busy keeps the machine at normal speed**, as it should. Chromium does this to fetch its own updates, so
   for SentinelBench it was kept from calling outside.
-- **An answer that a server writes in pieces more than 120 ms apart**, plus twice the way, counts as complete too early.
-  `--whole-calls` is for that.
+- **An answer that a server writes in pieces more than half a second apart** counts as complete too early. `--whole-calls` is for that.
 - **Other ways to ask are not known**, such as tunnels that are neither TCP nor UDP.
 - **Memory that virtax has put away on a disk** comes back in real time. A machine that waits for it may see that wait longer than it is.

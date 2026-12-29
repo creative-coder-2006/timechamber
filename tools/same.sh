@@ -9,8 +9,9 @@ patch=$here/virtax/$version.patch
 monitor=worker/vmm/src/vm
 files=(
     chamber.rs=$monitor/chamber.rs clocks.rs=$monitor/clocks.rs leap.rs=$monitor/leap.rs group.rs=$monitor/group.rs
-    talk.rs=$monitor/talk.rs wire.rs=$monitor/wire.rs pings.rs=$monitor/virtio/vsock/pings.rs
+    talk.rs=$monitor/talk.rs sealed.rs=$monitor/sealed.rs wire.rs=$monitor/wire.rs pings.rs=$monitor/virtio/vsock/pings.rs
     leap_tests.rs=$monitor/leap_tests.rs group_tests.rs=$monitor/group_tests.rs talk_tests.rs=$monitor/talk_tests.rs
+    sealed_tests.rs=$monitor/sealed_tests.rs
     skip.proto=machine/proto/virtax/machine/skip.proto worker-skip.rs=worker/bin/src/skip.rs vx-skip.rs=cli/src/skip.rs
 )
 if [ -n "${1:-}" ]; then

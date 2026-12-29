@@ -1,0 +1,133 @@
+# Well-known websites, for real.py web. A 3 marks those that also answered over HTTP/3 in December 2026.
+archive.org
+arxiv.org 3
+aws.amazon.com
+azure.microsoft.com
+bitbucket.org
+boxd.sh
+cloud.google.com 3
+duckduckgo.com
+elpais.com
+en.wikipedia.org
+europa.eu
+example.com 3
+github.com
+gitlab.com
+go.dev
+huggingface.co 3
+kernel.org
+medium.com 3
+news.ycombinator.com
+nodejs.org
+open.spotify.com 3
+openai.com 3
+pypi.org 3
+react.dev
+redis.io
+slack.com 3
+stackoverflow.com
+stripe.com
+ubuntu.com
+vercel.com
+virtax.dev
+wordpress.com 3
+www.adobe.com 3
+www.airbnb.com 3
+www.allegro.pl
+www.amazon.com 3
+www.amd.com
+www.anthropic.com 3
+www.apple.com
+www.baidu.com
+www.bbc.com 3
+www.bestbuy.com
+www.bing.com 3
+www.bloomberg.com
+www.booking.com
+www.cloudflare.com 3
+www.cnn.com 3
+www.debian.org
+www.digitalocean.com
+www.docker.com
+www.doordash.com 3
+www.dropbox.com 3
+www.ebay.com 3
+www.espn.com
+www.etsy.com 3
+www.expedia.com
+www.facebook.com 3
+www.fandom.com
+www.flipkart.com
+www.forbes.com 3
+www.glassdoor.com 3
+www.gnu.org
+www.google.com 3
+www.gov.uk 3
+www.harvard.edu
+www.heroku.com
+www.homedepot.com
+www.ibm.com
+www.ikea.com 3
+www.imdb.com 3
+www.indeed.com 3
+www.instacart.com
+www.instagram.com 3
+www.intel.com 3
+www.lemonde.fr 3
+www.linkedin.com 3
+www.lyft.com
+www.mercadolibre.com
+www.microsoft.com
+www.mit.edu
+www.mongodb.com
+www.mozilla.org 3
+www.mysql.com
+www.nasa.gov
+www.naver.com
+www.netflix.com
+www.netlify.com
+www.nih.gov 3
+www.nike.com
+www.npmjs.com
+www.nvidia.com
+www.nytimes.com
+www.oracle.com
+www.otto.de
+www.ox.ac.uk 3
+www.paypal.com
+www.php.net
+www.pinterest.com 3
+www.postgresql.org
+www.python.org 3
+www.quora.com 3
+www.rakuten.co.jp
+www.reddit.com 3
+www.reuters.com
+www.ruby-lang.org
+www.rust-lang.org
+www.salesforce.com
+www.shopify.com 3
+www.spiegel.de
+www.stanford.edu
+www.taobao.com 3
+www.target.com 3
+www.theguardian.com 3
+www.tiktok.com
+www.tripadvisor.com
+www.tumblr.com 3
+www.twitch.tv 3
+www.uber.com
+www.un.org
+www.walmart.com
+www.washingtonpost.com
+www.weather.com
+www.who.int 3
+www.wikipedia.org
+www.wsj.com
+www.yahoo.com
+www.youtube.com 3
+www.zalando.de
+www.zara.com 3
+www.zillow.com
+x.com 3
+zoom.us
