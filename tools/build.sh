@@ -10,6 +10,7 @@ zig=0.17.1
 zig_sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
 
 mkdir -p "$result" "$(dirname "$source")"
+result=$(cd "$result" && pwd)
 if [ ! -d "$source/.git" ]; then
     git -c advice.detachedHead=false clone -q --depth 1 --branch "v$version" https://github.com/boxd-sh/virtax "$source"
 fi
@@ -33,9 +34,10 @@ fi
 
 # virtax's own release build optimises the whole program at once, which takes much longer and changes nothing here.
 export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 VIRTAX_RELEASE=$version
+export CARGO_TARGET_DIR=$result/target
 if [ "${3:-}" = test ]; then
     cargo test --release --locked --package virtax-vmm --lib -- leap wire
 fi
 cargo build --release --locked --package virtax-vmm
-install -m 755 target/release/virtax-vmm "$result/virtax-vmm"
+install -m 755 "$result/target/release/virtax-vmm" "$result/virtax-vmm"
 echo "$result/virtax-vmm is virtax $version's monitor with Timechamber"

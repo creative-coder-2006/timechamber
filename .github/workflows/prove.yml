@@ -38,11 +38,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            build/virtax-*/target
+            build/target
             build/zig
             ~/.cargo/registry
-          key: build-${{ hashFiles('virtax/**', 'tools/build.sh') }}
-          restore-keys: build-
+          key: monitor-${{ hashFiles('virtax/**', 'tools/build.sh') }}
+          restore-keys: monitor-
       - run: tools/build.sh "" "" test
       - uses: actions/upload-artifact@v4
         with: {name: virtax-vmm, path: build/virtax-vmm, retention-days: 30}
