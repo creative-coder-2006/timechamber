@@ -82,6 +82,7 @@ through, here one with 8 virtual processors and 32 GB
 | Normal speed, as many as virtax had room for | 121 | 121 |
 | Timechamber, one experiment after another | 8 | 308 |
 
-**2.5 times as much, not 44 or 65 times.** At the prices that [boxd](https://boxd.sh/pricing) asks for processors and memory in use, 97
-hours of lab time come to about $0.12 instead of $0.28. That is little either way: what Timechamber saves is the days
-until the answer, not the bill.
+**2.5 times as much, not 44 or 65 times.** In money, by the meter of [boxd](https://boxd.sh/pricing), where the server was
+rented: 97 hours of lab time cost about $0.15 with Timechamber, and $0.45 with 60 robots at normal speed, which ran for the
+whole hour. The 121 ran for 11 minutes only, so $0.34 for them is an estimate. All of that is little: what Timechamber saves
+is the days until the answer, not the bill.
