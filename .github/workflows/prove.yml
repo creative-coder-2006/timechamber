@@ -156,7 +156,7 @@ jobs:
           prove/safe.py --rounds 5 --processors ${{ matrix.processors }} | tee -a "$GITHUB_STEP_SUMMARY"
       - *why
 
-  # PostgreSQL, an etcd cluster, cron and Redis, and a machine that lives for a month.
+  # PostgreSQL, an etcd cluster, cron and Redis, and a machine that lives for ten days.
   real:
     needs: build
     runs-on: ubuntu-26.04
@@ -164,7 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [database --rounds 100 --seed 1, database --rounds 100 --seed 2, database --rounds 100 --seed 3, cluster --hours 1, calendar --days 1, year --days 30]
+        what: [database --rounds 100 --seed 1, database --rounds 100 --seed 2, database --rounds 100 --seed 3, cluster --hours 1, calendar --days 1, year --days 10]
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/server

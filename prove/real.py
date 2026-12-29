@@ -78,12 +78,18 @@ def database(given, network, keep):
         while time.monotonic() - since < 180:
             try:
                 return ask('select 1')
-            except prove.Broken:
+            except prove.Broken as error:
+                problem = error
                 time.sleep(.1)
-        raise prove.Broken('the database does not come back')
+        # What there is to see of it from outside, for whoever has to find out why.
+        seen = [subprocess.run(['timeout', '20', 'vx', 'machine', *words], capture_output=True, text=True) for words in (
+            ('list',), ('logs', db['id']), ('exec', db['id'], '--', 'sh', '-c', 'date; ps; df /; cat /proc/net/arp; ls -l /var/lib/postgresql/data | tail -5'), ('exec', shop['id'], '--', 'sh', '-c', 'date; cat /proc/net/arp; ps'))]
+        raise prove.Broken(f'the database does not come back: {problem}\n' + '\n'.join((one.stdout + one.stderr)[-1500:] for one in seen))
 
     answers()
     ask('create table orders (id bigint primary key, at timestamptz)')
+    # What the image's own start script has written, such as who may connect, it did not bring to the disk itself.
+    inside(db['id'], 'sync')
     inside(shop['id'], f"cat > /shop.sh <<'X'\n{SHOP.format(db=address(db))}\nX\nnohup sh /shop.sh > /dev/null 2>&1 &")
     dice, cuts, told, began = random.Random(given.seed), 0, 0, time.monotonic()
     # By the shop's clock: a machine that is started anew has the server's date again.
@@ -92,6 +98,7 @@ def database(given, network, keep):
         skipping = Skipping(db['id'], shop['id'])
         time.sleep(dice.uniform(.2, 2.5))
         # As if somebody pulled the plug.
+        print(f'cut {number + 1}', file=sys.stderr, flush=True)
         vx('machine', 'stop', db['id'], '--force')
         said = skipping.end(10)
         told += isinstance(said, str)

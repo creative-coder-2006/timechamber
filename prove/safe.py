@@ -226,9 +226,10 @@ def one_round(name, processors, network, machines, points):
 
     made, other = machine(name), machine(f'{name}-other')
     at, life, others = made['id'], Life(made['id']), Life(other['id'])
-    for what, stop, go_on in (('pause', 'pause', 'resume'), ('hibernation', 'hibernate', 'wake')):
+    for what, stop, stopped, go_on in (('pause', 'pause', 'paused', 'resume'), ('hibernation', 'hibernate', 'hibernated', 'wake')):
         during(what, [made], 'machine', stop, at)
         since = time.monotonic()
+        vx('machine', 'wait', at, stopped, patience=120)
         time.sleep(1)
         vx('machine', go_on, at)
         runs(at)
