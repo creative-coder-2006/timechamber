@@ -26,8 +26,16 @@ fi
 sudo tools/install.sh "$PWD"
 for _ in $(seq 60); do vx machine list > /dev/null 2>&1 && break; sleep 1; done
 
-disk=$(vx disk from-image public.ecr.aws/docker/library/alpine:3.22 --name demo --json | jq -r .id)
-vx disk wait "$disk" > /dev/null
+# Now and then a registry sends nothing for minutes. Then another one that has the same image is asked.
+disk=
+for registry in public.ecr.aws/docker mirror.gcr.io docker.io; do
+    disk=$(vx disk from-image "$registry/library/alpine:3.22" --name demo --json | jq -r .id) || disk=
+    [ -n "$disk" ] && timeout 90 vx disk wait "$disk" > /dev/null && break
+    echo "nothing comes from $registry"
+    vx disk remove "$disk" > /dev/null 2>&1 || true
+    disk=
+done
+[ -n "$disk" ] || { echo "no registry sends the image alpine:3.22, which the machine is made from" >&2; exit 1; }
 net=$(vx network create --name demo --json | jq -r .id)
 machine=$(vx machine create "$disk" --name demo --cpus 1 --memory 256M --net "eth0=$net" --wait --json -- sleep 1000000000 | jq -r .id)
 echo

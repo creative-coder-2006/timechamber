@@ -51,8 +51,27 @@ def vx(*words, patience=60):
     return done.stdout
 
 
+# After some 19,000 commands in a machine virtax's line to it breaks, without Timechamber as well (lost.py), and whatever is
+# under way then fails with these words. The next one gets a new line.
+LOST, lost = 'or init in the machine, does not answer', []
+
+
 def inside(machine, script):
-    return vx('machine', 'exec', machine, '--', 'sh', '-c', script).strip()
+    """What a command in a machine says. One that virtax lost on the way is given once more."""
+    order = 'machine', 'exec', machine, '--', 'sh', '-c', script
+    try:
+        return vx(*order).strip()
+    except Broken as error:
+        if LOST not in str(error):
+            raise
+        lost.append(script)
+        return vx(*order).strip()
+
+
+def begin(machine, script):
+    """Has something go on in a machine by itself: once, even if the order for it is given twice."""
+    mark = f'/tmp/began-{time.monotonic_ns()}'
+    inside(machine, f'[ -e {mark} ] || {{ : > {mark}; nohup {script} & }}')
 
 
 def fetch(what, name):
@@ -239,7 +258,8 @@ class Round:
         clock, long = dice.choice(('tsc', 'kvm-clock')), int(long or dice.random() < .1 and self.mode != 'normal' and not self.machines[1:])
         for at, made in enumerate(self.machines):
             others = ' '.join(fellow for other, fellow in enumerate(fellows) if other != at)
-            inside(made['id'], f'rm -f /tmp/trip.json; nohup python3 /trip.py {seed * 10 + at if self.machines[1:] else seed} {clock} {long} {outside} {others} > /tmp/trip.log 2>&1 &')
+            inside(made['id'], 'rm -f /tmp/trip.json')
+            begin(made['id'], f'python3 /trip.py {seed * 10 + at if self.machines[1:] else seed} {clock} {long} {outside} {others} > /tmp/trip.log 2>&1')
         noted = {}
         for turn in itertools.count():
             if len(noted) == len(self.machines):
@@ -270,7 +290,8 @@ class Round:
         at = self.machines[-1]['id']
         watch = lambda: float(inside(at, "python3 -c 'import time; print(time.monotonic())'"))
         usual = float(inside(at, 'python3 /file.py'))
-        inside(at, f'rm -f /tmp/pings; nohup sh -c "sleep 30; python3 /file.py > /tmp/file; sleep 30; ping -c 3 -W 5 {world} > /tmp/pings" > /dev/null 2>&1 &')
+        inside(at, 'rm -f /tmp/pings')
+        begin(at, f'sh -c "sleep 30; python3 /file.py > /tmp/file; sleep 30; ping -c 3 -W 5 {world} > /tmp/pings" > /dev/null 2>&1')
         drift, took = [], 0.
         for length, stands in ((span, .7), (300, 0.)):
             before, since = watch(), time.monotonic()
@@ -288,7 +309,7 @@ class Round:
     def talking(self, fellows):
         """How fast machines live that do nothing but tell each other ten times a second that they are still there."""
         for one in self.machines:
-            inside(one['id'], f'nohup timeout 60 python3 /outside.py --chat {" ".join(fellow.split(":")[0] for fellow in fellows)} > /dev/null 2>&1 &')
+            begin(one['id'], f'timeout 60 python3 /outside.py --chat {" ".join(fellow.split(":")[0] for fellow in fellows)} > /dev/null 2>&1')
         self.lives(5)
         lived, took, _, _ = self.lives(30)
         self.lives(60)
@@ -380,6 +401,8 @@ def main():
             subprocess.run(['vx', 'network', 'remove', network], capture_output=True)
     wrong_with += judge.together(trips)
     print(said(fault or mode, given, trips, wrong_with), flush=True)
+    if lost:
+        print(f'virtax lost {len(lost)} of the commands on the way: they were given once more', flush=True)
     total = judge.count(trips)
     right = total['right'] == total['rounds'] and not wrong_with
     return int(right if fault else not right)

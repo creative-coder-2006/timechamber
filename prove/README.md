@@ -43,6 +43,10 @@ prove/prove.py --rounds 20 --machines 2 --slow-net 5  # what they say to each ot
 prove/prove.py --rounds 2 --normal                    # without Timechamber, to see that the test itself is fair
 ```
 
+After some 19,000 commands in a machine, virtax's line to it breaks, and the command that is under way fails. That is so without
+Timechamber too: [`lost.py`](lost.py) shows it on virtax as boxd makes it. A round takes about 50 commands, so a long run gets there, and
+gives a lost one once more. How often that was is said at the end.
+
 ## What virtax does meanwhile
 
 [`safe.py`](safe.py) has virtax pause, hibernate, capture and stop a machine in the middle of a skip, and starts it again from the
