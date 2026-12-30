@@ -1,5 +1,6 @@
 //! A machine's processors and clocks in the hands of the time control: it sees from beside them when all processors
-//! sleep, holds them, reads how they are, and moves whatever the machine counts its time by, all of it at once.
+//! sleep, holds them, reads how they are, and moves whatever the machine counts its time by, all of it at once. For x86-64:
+//! elsewhere arch::counter_khz names no counter, and nobody is given a time control.
 
 use std::fs::File;
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
@@ -10,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use kvm_ioctls::VmFd;
 
+use super::arch;
 use super::bus::lock;
 use super::leap::{cycles, nanos};
 use super::vcpu::{Gate, Processors, Vcpu, kick_thread};
@@ -512,7 +514,7 @@ impl Asked {
         let read = {
             let (slots, fds) = (slots.clone(), fds.clone());
             Arc::new(move |id: usize| {
-                let takes_interrupts = lock(&vcpus[id]).get_kvm_run().if_flag != 0;
+                let takes_interrupts = arch::takes_interrupts(&mut lock(&vcpus[id]));
                 *lock(&slots[id]) = One::read(fds[id], takes_interrupts);
             })
         };

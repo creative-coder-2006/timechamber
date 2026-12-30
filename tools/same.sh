@@ -2,7 +2,7 @@
 # The files in virtax/ are there to be read: checks that they are the ones that each patch adds. There is one for every
 # release of virtax that Timechamber is for, and they differ only in what they change in virtax's own files.
 #   tools/same.sh              fails if any differs
-#   tools/same.sh SOURCE       writes the patch and the files anew from virtax's source with Timechamber in it
+#   tools/same.sh SOURCE...    writes patches and files anew from virtax's sources with Timechamber in them, one for each release
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 monitor=worker/vmm/src/vm
@@ -13,12 +13,12 @@ files=(
     sealed_tests.rs=$monitor/sealed_tests.rs
     skip.proto=machine/proto/virtax/machine/skip.proto worker-skip.rs=worker/bin/src/skip.rs vx-skip.rs=cli/src/skip.rs
 )
-if [ -n "${1:-}" ]; then
-    release=$(git -C "$1" describe --tags --abbrev=0)
-    git -C "$1" add -AN .
-    git -C "$1" diff --binary "$release" > "$here/virtax/${release#v}.patch"
-    for file in "${files[@]}"; do cp "$1/${file#*=}" "$here/virtax/${file%%=*}"; done
-fi
+for source in "$@"; do
+    release=$(git -C "$source" describe --tags --abbrev=0)
+    git -C "$source" add -AN .
+    git -C "$source" diff --binary "$release" > "$here/virtax/${release#v}.patch"
+    for file in "${files[@]}"; do cp "$source/${file#*=}" "$here/virtax/${file%%=*}"; done
+done
 trees=$(mktemp -d)
 trap 'rm -rf "$trees"' EXIT
 for patch in "$here"/virtax/*.patch; do

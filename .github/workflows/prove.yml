@@ -133,6 +133,28 @@ jobs:
           ours=$(comm -23 <(echo "$still") <(echo "$before"))
           [ -z "$ours" ] || { echo "Failing only with the change: $ours" | "$GITHUB_WORKSPACE/.github/say.sh"; exit 1; }
 
+  # What virtax asks of whoever changes it: its own lints and formats, and that it builds for ARM, macOS and Windows as before.
+  check:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            build/target
+            build/kit
+            ~/.cargo/registry
+          key: programs-${{ inputs.virtax }}-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
+          restore-keys: programs-${{ inputs.virtax }}-
+      - run: |
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu g++-aarch64-linux-gnu > /dev/null
+          pipx install uv > /dev/null
+          sudo npm install --silent --global bun
+          tools/build.sh all > /dev/null
+          prove/check.sh build | "$GITHUB_WORKSPACE/.github/say.sh"
+
   # virtax's Python and TypeScript clients, which can skip as well: virtax's own tests of them, and then real machines, with
   # the package that people get.
   clients:

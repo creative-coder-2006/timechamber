@@ -1218,10 +1218,10 @@ index 380c57c60..3d6047075 100644
      pub fn fs(&self) -> crate::Fs {
 diff --git a/sdk/rust/src/skipping.rs b/sdk/rust/src/skipping.rs
 new file mode 100644
-index 000000000..29c9913e5
+index 000000000..9065fc75a
 --- /dev/null
 +++ b/sdk/rust/src/skipping.rs
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,222 @@
 +//! Machines that live without their waits.
 +
 +use std::time::Duration;
@@ -1434,7 +1434,10 @@ index 000000000..29c9913e5
 +    /// What ended it before: a machine that is paused, saved, moved or stopped goes on in ordinary time, and those that
 +    /// shared its time with it.
 +    pub async fn end(mut self) -> Result<Lived, Error> {
-+        let _ = self.orders.send(order(skip_order::Order::GoOn(GoOn {}))).await;
++        let _ = self
++            .orders
++            .send(order(skip_order::Order::GoOn(GoOn {})))
++            .await;
 +        match self.over.join_next().await {
 +            Some(Ok(lived)) => lived,
 +            _ => Ok(self.lived()),
@@ -1525,10 +1528,10 @@ index 2ed58323d..5f3bc1cc3 100644
          request: Request<tonic::Streaming<m::ConsoleRequest>>,
 diff --git a/sdk/rust/tests/skip.rs b/sdk/rust/tests/skip.rs
 new file mode 100644
-index 000000000..dfb56d4fd
+index 000000000..51b33057e
 --- /dev/null
 +++ b/sdk/rust/tests/skip.rs
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,122 @@
 +#![allow(clippy::unwrap_used, clippy::expect_used)]
 +
 +mod fake;
@@ -1612,8 +1615,14 @@ index 000000000..dfb56d4fd
 +        panic!("the machines are named first");
 +    };
 +    assert_eq!(start.machines, ["mch_1", "mch_2"]);
-+    assert_eq!((start.patience, start.whole_calls), (Some(500_000_000), true));
-+    assert!(matches!(orders(&fake)[..], [Some(Order::Live(_)), Some(Order::GoOn(_))]));
++    assert_eq!(
++        (start.patience, start.whole_calls),
++        (Some(500_000_000), true)
++    );
++    assert!(matches!(
++        orders(&fake)[..],
++        [Some(Order::Live(_)), Some(Order::GoOn(_))]
++    ));
 +}
 +
 +#[tokio::test]
@@ -1629,7 +1638,10 @@ index 000000000..dfb56d4fd
 +    }
 +    assert_eq!(skipping.lived().lived, Duration::from_mins(15));
 +    let error = skipping.end().await.unwrap_err();
-+    assert!(error.to_string().contains("the machine was paused"), "{error}");
++    assert!(
++        error.to_string().contains("the machine was paused"),
++        "{error}"
++    );
 +}
 +
 +#[tokio::test]
@@ -2247,10 +2259,10 @@ index 000000000..8a3d539ef
 +mod tests;
 diff --git a/worker/bin/src/skip_tests.rs b/worker/bin/src/skip_tests.rs
 new file mode 100644
-index 000000000..f6faf100b
+index 000000000..f4aaa7f02
 --- /dev/null
 +++ b/worker/bin/src/skip_tests.rs
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,180 @@
 +use std::io::{BufRead, Write};
 +
 +use super::*;
@@ -2410,7 +2422,10 @@ index 000000000..f6faf100b
 +    let time = Time::of(&start(&["a"]), &[socket]).await.unwrap();
 +    let answers = time.answers(tokio_stream::iter([order(skip_order::Order::Live(9))]));
 +    let heard = tokio::task::spawn_blocking(move || said.recv_timeout(Duration::from_secs(5)));
-+    heard.await.unwrap().expect("the vmm says all it has to say");
++    heard
++        .await
++        .unwrap()
++        .expect("the vmm says all it has to say");
 +    let answers: Vec<_> = answers.map(Result::unwrap).collect().await;
 +    assert!(answers.len() < 5000, "most of it nobody heard");
 +    let last = answers.last().unwrap();
@@ -2440,6 +2455,33 @@ index 02d5178e1..636724ef6 100644
      let stop = match virtax_program::stop_on_signals() {
          Ok(stop) => stop,
          Err(error) => return (Err(error.into()), Closing::Closed),
+diff --git a/worker/vmm/src/vm/arch/aarch64/mod.rs b/worker/vmm/src/vm/arch/aarch64/mod.rs
+index 29e11640d..bdea8f3f7 100644
+--- a/worker/vmm/src/vm/arch/aarch64/mod.rs
++++ b/worker/vmm/src/vm/arch/aarch64/mod.rs
+@@ -480,6 +480,22 @@ mod machine {
+         }
+     }
+ 
++    /// Nobody controls a machine's time here yet: what clocks.rs reads and
++    /// moves are x86-64's counters and timers.
++    pub fn counter_khz(_vcpu: &VcpuFd) -> Option<u32> {
++        None
++    }
++
++    pub fn takes_interrupts(_vcpu: &mut VcpuFd) -> bool {
++        true
++    }
++
++    /// What a machine set its real-time clock to is its own affair here, and
++    /// its date is never ahead.
++    pub fn date_ahead(_clock_setting: i64) -> i64 {
++        0
++    }
++
+     pub fn processor(
+         _kvm: &Kvm,
+         vcpu: &VcpuFd,
 diff --git a/worker/vmm/src/vm/arch/x86_64/legacy.rs b/worker/vmm/src/vm/arch/x86_64/legacy.rs
 index 091604a85..e80158d4b 100644
 --- a/worker/vmm/src/vm/arch/x86_64/legacy.rs
@@ -2520,6 +2562,34 @@ index 091604a85..e80158d4b 100644
          let days = i64::try_from(seconds / 86_400).unwrap_or(0);
          let (year, month, day) = civil(days);
          let of_day = seconds % 86_400;
+diff --git a/worker/vmm/src/vm/arch/x86_64/mod.rs b/worker/vmm/src/vm/arch/x86_64/mod.rs
+index f7504b6b3..4c81c879e 100644
+--- a/worker/vmm/src/vm/arch/x86_64/mod.rs
++++ b/worker/vmm/src/vm/arch/x86_64/mod.rs
+@@ -58,6 +58,23 @@ pub fn aborts_to_vmm(_vm: &VmFd) -> bool {
+     false
+ }
+ 
++/// How many thousand cycles a second a machine's counter makes, for whoever
++/// controls its time (chamber.rs).
++pub fn counter_khz(vcpu: &VcpuFd) -> Option<u32> {
++    vcpu.get_tsc_khz().ok()
++}
++
++/// Whether a processor that is held takes interrupts.
++pub fn takes_interrupts(vcpu: &mut VcpuFd) -> bool {
++    vcpu.get_kvm_run().if_flag != 0
++}
++
++/// How far a saved machine's date was ahead: the setting of its real-time
++/// clock says nothing else here.
++pub fn date_ahead(clock_setting: i64) -> i64 {
++    clock_setting
++}
++
+ pub struct Psci;
+ 
+ impl Psci {
 diff --git a/worker/vmm/src/vm/chamber.rs b/worker/vmm/src/vm/chamber.rs
 new file mode 100644
 index 000000000..2a937f5ae
@@ -3472,12 +3542,13 @@ index 000000000..2a937f5ae
 +}
 diff --git a/worker/vmm/src/vm/clocks.rs b/worker/vmm/src/vm/clocks.rs
 new file mode 100644
-index 000000000..e75026a42
+index 000000000..726dbbbf9
 --- /dev/null
 +++ b/worker/vmm/src/vm/clocks.rs
-@@ -0,0 +1,969 @@
+@@ -0,0 +1,971 @@
 +//! A machine's processors and clocks in the hands of the time control: it sees from beside them when all processors
-+//! sleep, holds them, reads how they are, and moves whatever the machine counts its time by, all of it at once.
++//! sleep, holds them, reads how they are, and moves whatever the machine counts its time by, all of it at once. For x86-64:
++//! elsewhere arch::counter_khz names no counter, and nobody is given a time control.
 +
 +use std::fs::File;
 +use std::os::fd::{AsRawFd, FromRawFd, RawFd};
@@ -3488,6 +3559,7 @@ index 000000000..e75026a42
 +
 +use kvm_ioctls::VmFd;
 +
++use super::arch;
 +use super::bus::lock;
 +use super::leap::{cycles, nanos};
 +use super::vcpu::{Gate, Processors, Vcpu, kick_thread};
@@ -3990,7 +4062,7 @@ index 000000000..e75026a42
 +        let read = {
 +            let (slots, fds) = (slots.clone(), fds.clone());
 +            Arc::new(move |id: usize| {
-+                let takes_interrupts = lock(&vcpus[id]).get_kvm_run().if_flag != 0;
++                let takes_interrupts = arch::takes_interrupts(&mut lock(&vcpus[id]));
 +                *lock(&slots[id]) = One::read(fds[id], takes_interrupts);
 +            })
 +        };
@@ -6043,7 +6115,7 @@ index 000000000..72c0b36c4
 +    assert_eq!(cycles(5_000_000, 1), 5);
 +}
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index da5ff8b7b..0af3d9fe2 100644
+index da5ff8b7b..199b6cac3 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -1,15 +1,21 @@
@@ -6082,7 +6154,7 @@ index da5ff8b7b..0af3d9fe2 100644
              false => refill::Refill::idle(helper),
          });
 +        // Asked before they run: a processor that sleeps in KVM answers nobody.
-+        let khz = vcpus.first().and_then(|vcpu| vcpu.get_tsc_khz().ok());
++        let khz = vcpus.first().and_then(arch::counter_khz);
 +        let helper = refill
 +            .as_ref()
 +            .map(|refill| std::os::fd::AsRawFd::as_raw_fd(&*refill.helper()));
@@ -6110,20 +6182,16 @@ index da5ff8b7b..0af3d9fe2 100644
              paused_us: std::sync::atomic::AtomicU64::new(0),
              still: Mutex::new(still),
              paused,
-@@ -1812,6 +1832,12 @@ impl Vm {
+@@ -1812,6 +1832,8 @@ impl Vm {
                          Box::new(virtio::stand_in::StandIn::of(device)?),
                      )?;
                  }
-+                clocks::set_ahead(
-+                    state
-+                        .legacy
-+                        .as_ref()
-+                        .map_or(0, |legacy| legacy.clock_setting),
-+                );
++                let setting = state.legacy.as_ref().map(|legacy| legacy.clock_setting);
++                clocks::set_ahead(setting.map_or(0, arch::date_ahead));
                  comeback::carried(&built.guest)?;
                  built.set(state)?;
                  built.finish(wanted, How::Carried)
-@@ -2003,6 +2029,10 @@ impl Vm {
+@@ -2003,6 +2025,10 @@ impl Vm {
          }
          self.maker.joins.hold();
          let paused = self.processors.pause();

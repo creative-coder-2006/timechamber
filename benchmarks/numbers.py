@@ -160,7 +160,9 @@ def own():
     ours = sum(len(re.findall(test, patch, re.M)) for test in (r'^\+\s*#\[(?:tokio::)?test', r'^\+def test_', r'^\+test\('))
     passed, before, now_and_then, left_out = (int(total(rows, column)) for column in ('passed', 'failed_without_the_change_too', 'failed_among_others_only', 'left_out'))
     unsteady = f', {now_and_then} failed among the others but not by itself' * bool(now_and_then)
-    yield f'{passed - ours:,} pass on GitHub\'s servers with the change in ({links(row["run"] for row in rows)}). {before} fails there with it and without it{unsteady}, and {left_out} need more than such a server has.'
+    asked = read('virtax-checks.csv')[0]
+    yield (f'{passed - ours:,} pass on GitHub\'s servers with the change in ({links(row["run"] for row in rows)}). {before} fails there with it and without it{unsteady}, and {left_out} need more than such a server has. '
+           f'And of the {asked["checks"]} checks that virtax has for a change like this one, such as its lints for x86-64, ARM, macOS and Windows, {asked["right"]} pass ({link(asked["run"])}).')
 
 
 def facts():
