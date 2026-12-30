@@ -285,13 +285,14 @@ class Round:
     def alone(self, span, world):
         """What a machine does that has nothing to do. By how much its stopwatch goes on more than it is let live, for `span`
         seconds of its time and for five minutes more: once its time stands still for a while after that, and once whoever has
-        it in hand is simply gone. How fast that went. And in the middle of that, how long a file takes, against ordinary time,
-        and how many of three pings come back from the `world` outside."""
+        it in hand is simply gone. How fast that went. And in the middle of that, how long the quickest of three files takes,
+        against one in ordinary time, since now and then the server's disk has other things to do; and how many of three pings
+        come back from the `world` outside."""
         at = self.machines[-1]['id']
         watch = lambda: float(inside(at, "python3 -c 'import time; print(time.monotonic())'"))
         usual = float(inside(at, 'python3 /file.py'))
-        inside(at, 'rm -f /tmp/pings')
-        begin(at, f'sh -c "sleep 30; python3 /file.py > /tmp/file; sleep 30; ping -c 3 -W 5 {world} > /tmp/pings" > /dev/null 2>&1')
+        inside(at, 'rm -f /tmp/pings /tmp/file')
+        begin(at, f'sh -c "for _ in 1 2 3; do sleep 30; python3 /file.py >> /tmp/file; done; sleep 30; ping -c 3 -W 5 {world} > /tmp/pings" > /dev/null 2>&1')
         drift, took = [], 0.
         for length, stands in ((span, .7), (300, 0.)):
             before, since = watch(), time.monotonic()
@@ -304,7 +305,7 @@ class Round:
                 self.close()
             drift.append(watch() - before - lived - (time.monotonic() - since - here - stands))
         self.take()
-        return dict(drift=drift, pace=(span + 300) / took, files=(usual, float(inside(at, 'cat /tmp/file'))), pings=int(inside(at, "cat /tmp/pings 2> /dev/null | grep -c 'bytes from' || true")))
+        return dict(drift=drift, pace=(span + 300) / took, files=(usual, min(map(float, inside(at, 'cat /tmp/file').split()))), pings=int(inside(at, "cat /tmp/pings 2> /dev/null | grep -c 'bytes from' || true")))
 
     def talking(self, fellows):
         """How fast machines live that do nothing but tell each other ten times a second that they are still there."""
