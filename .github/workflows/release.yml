@@ -27,9 +27,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with: {name: download, path: download}
-      - run: |
+      - name: Through a pipe, as everybody is told to
+        run: |
           mkdir empty && cd empty
-          TIMECHAMBER_FROM="file://$GITHUB_WORKSPACE/download" bash ../download/try.sh | tee -a "$GITHUB_STEP_SUMMARY"
+          cat ../download/try.sh | TIMECHAMBER_FROM="file://$GITHUB_WORKSPACE/download" bash | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -q 'A machine called demo runs now' "$GITHUB_STEP_SUMMARY"
       - name: Taken off again, virtax is as it was, and it can be put back
         run: |
           cd empty/timechamber-*/

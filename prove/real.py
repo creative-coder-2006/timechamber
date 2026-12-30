@@ -54,11 +54,13 @@ def lived(answer):
     return int(answer['lived']) / 1e9, int(answer['took']) / 1e9
 
 
+# A shop does not wait for an answer for more than a minute. Without that limit it would wait two hours by its own clock, until
+# its system asks whether anybody is there, if the database loses its power in the middle of an answer: in ordinary time too.
 SHOP = r'''
 n=0
 while true; do
     n=$((n + 1))
-    if psql -h {db} -U postgres -qAt -v ON_ERROR_STOP=1 -c "insert into orders values ($n, now())" 2> /dev/null; then echo $n >> /confirmed; fi
+    if timeout 60 psql -h {db} -U postgres -qAt -v ON_ERROR_STOP=1 -c "insert into orders values ($n, now())" 2> /dev/null; then echo $n >> /confirmed; fi
     sleep $(awk -v s=$n 'BEGIN {{ srand(s); print rand() * 40 }}')
 done
 '''
