@@ -18,7 +18,7 @@ jobs:
       - run: tools/build.sh all
       - run: tools/pack.sh
       - uses: actions/upload-artifact@v6
-        with: {name: download, path: "build/download/*.*\nbuild/download/SHA256SUMS", retention-days: 30}
+        with: {name: download, path: "build/download/*.tar.zst\nbuild/download/try.sh\nbuild/download/SHA256SUMS", retention-days: 30, if-no-files-found: error}
 
   try:
     needs: pack
@@ -62,4 +62,4 @@ jobs:
         with: {name: download, path: download}
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" download/* --title "Timechamber $GITHUB_REF_NAME, for virtax $(cat virtax/VERSION)" --notes-file .github/release.md
+        run: gh release create "$GITHUB_REF_NAME" download/*.tar.zst download/try.sh download/SHA256SUMS --title "Timechamber $GITHUB_REF_NAME, for virtax $(cat virtax/VERSION)" --notes-file .github/release.md
