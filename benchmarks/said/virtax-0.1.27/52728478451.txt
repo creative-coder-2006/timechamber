@@ -1,0 +1,147 @@
+# Run 37 of 2026-12-30, commit 53f7858
+## clients
+virtax's Python client 0.1.27+timechamber: 9 of 9 right
+the Python client: 161 passed
+the TypeScript client: 313 passed, 0 failed
+## faults (0)
+noticed      frames-under-way-ignored: time is skipped while something is under way between two machines: seed 5001: fellow: failed after 18.281 s: TimeoutError('timed out'); compare: failed after 9.266 s: TimeoutError('timed out'); fellow: failed after 33.864 s: TimeoutError('timed out'); fellow: an answer due after 41.248 s came after 49.947 s (34 s)
+noticed      left-standing: a machine that virtax paused in the middle of a skip is not let go afterwards: WRONG  nothing breaks: mch_869adb4a2a846700c0e6 does not run (1044 s)
+noticed      callers-forgotten: what the machine sends to a caller is not followed until it has come: seed 501: call: whoever called from outside got ConnectionResetError(104,-'Connection-reset-by-peer') after 0.301 s; call: whoever called from outside got ConnectionResetError(104,-'Connection-reset-by-peer') after 0.941 s (47 s)
+noticed      network-ignored: nobody listens to what the machine waits for from outside: seed 500: sealed: failed after 2.066 s: TimeoutError('The read operation timed out') (asked for after 0.049 s, the world gave it after 0.049); sealed: failed after 2.147 s: TimeoutError('The read operation timed out') (asked for after 0.140 s, the world gave i (13 s)
+noticed      work-is-rest: a processor that works is taken for one that sleeps: seed 511: nap: 33.506 s instead of 33.142 s, too long (173 s)
+noticed      one-counter-stays: one processor's counter is not moved with the others: one-counter-stays, 1 machine, 2 processors: 0 of 0 rounds right, 0 steps, 0 of 0 questions answered, a clock went back 0 times in 0 looks, 0 s lived in 0 s, naps late by 0.00 ms in the middle and 0.0 ms at most; 300 s of its life took more than 110 s here (162 s)
+on AMD EPYC 9V45 96-Core Processor:
+## faults (1)
+noticed      hand-over-ignored: a frame that came is not waited for until the machine has it: seed 5001: pace: it only waited, and lived no more than 10.3 times as fast; pace: they only talked now and then, and lived no more than 2.0 times as fast (144 s)
+noticed      long-spans-run-over: numbers are too small for spans of hours: seed 500: clock: it says 2864.155 s more than the machine was let live; clock: it says -300.019 s more than the machine was let live (158 s)
+noticed      init-forgotten: a machine that asks whether its caller is still there is not given the time for the answer: WRONG  a server with too much to do: a command inside a machine lives through two hours: error: the machine's worker, or init in the machine, does not answer (167 s)
+noticed      datagrams-ignored: only connections are listened to, not datagrams: seed 503: word: an answer due after 2.479 s came after 4.159 s (57 s)
+noticed      disk-ignored: a disk that still works for the machine is not waited for: seed 500: files: 14.402 s for one that takes 0.102 s in ordinary time (22 s)
+noticed      kvm-clock-stays: KVM's own clock is not moved: kvm-clock-stays, 1 machine, 2 processors: 0 of 0 rounds right, 0 steps, 0 of 0 questions answered, a clock went back 0 times in 0 looks, 0 s lived in 0 s, naps late by 0.00 ms in the middle and 0.0 ms at most; vx machine exec mch_12f1e318f3934719204c: cat: can (51 s)
+on Intel(R) Xeon(R) 6975P-C:
+## faults (2)
+noticed      answers-lie-unseen: a disk's answer that the machine has not noticed yet is not waited for: seed 500: files: 44.223 s for one that takes 0.133 s in ordinary time (23 s)
+noticed      date-falls-back: virtax's own pause sets the date back to the server's: WRONG  pause: something was skipped: 0.01 s (135 s)
+noticed      tickets-are-answers: the tickets that a server hands out over HTTPS are taken for its answer: seed 502: sealed: failed after 3.843 s: TimeoutError('The read operation timed out') (asked for after 1.536 s, the world gave it after 1.536) (72 s)
+noticed      pings-ignored: a ping is no question: seed 500: ping: failed after 5.005 s: TimeoutError('timed out'); ping: 0 of 3 came back while there was nothing else to do (25 s)
+no harm      helper-forgotten: virtax's helper processor is not moved with the machine's own: helper-forgotten, 1 machine, 2 processors: 20 of 20 rounds right, 721 steps, 344 of 344 questions answered, 188 of 188 callers from outside served, a clock went back 0 times in 133986 looks, 10060 s lived in 254 s, naps late by 0.09 ms in the middle and 4.3 ms (323 s)
+noticed      kvm-clock-overshoots: KVM's own clock is moved a hundredth too far: seed 500: clock: it says 2.999 s more than the machine was let live; clock: it says 2.999 s more than the machine was let live (22 s)
+on AMD EPYC 9V45 96-Core Processor:
+## faults (3)
+no harm      disk-hears-late: a disk hears of what the machine wants of it up to half a millisecond later: disk-hears-late, 1 machine, 2 processors: 20 of 20 rounds right, 721 steps, 344 of 344 questions answered, 202 of 202 callers from outside served, a clock went back 0 times in 133958 looks, 10061 s lived in 255 s, naps late by 0.10 ms in the middle and 4.9 ms  (338 s)
+noticed      date-not-saved: a saved machine forgets how far ahead its date is: WRONG  hibernation: something was skipped: -508.18 s (190 s)
+noticed      said-again-is-an-answer: what a server only says once more is taken for the answer to what was asked since: seed 502: load: failed after 12.384 s: TimeoutError('timed out') (asked for after 2.339 s, the world gave it after 2.339); ask: failed after 9.947 s: TimeoutError('timed out') (asked for after 1.888 s, the world gave it after 1.888); sealed: failed after 9.793 (75 s)
+noticed      distance-ignored: the next part of an answer is expected as soon from far away as from near by: seed 502: parts: failed after 3.804 s: TimeoutError('timed out') (asked for after 0.000 s, the world gave it after 0.000) (160 s)
+noticed      held-time-counts: time goes on for a machine whose time stands still: seed 500: clock: it says 0.700 s more than the machine was let live (21 s)
+no harm      timers-not-set-again: timers go off when they would have without the leap: timers-not-set-again, 1 machine, 2 processors: 20 of 20 rounds right, 721 steps, 344 of 344 questions answered, 191 of 191 callers from outside served, a clock went back 0 times in 133954 looks, 10060 s lived in 246 s, naps late by 0.10 ms in the middle and 7. (321 s)
+on Intel(R) Xeon(R) 6975P-C:
+## faults (4)
+no harm      server-answers-late: the server is slow to answer whatever a machine asks it: safe-server-answers-late: 1 rounds of all that virtax does with a machine: 35 of 35 right (249 s)
+noticed      one-machine-stays: one machine of a group is not moved with the others: one-machine-stays, 2 machines with one time, 1 processor each: 0 of 0 rounds right, 0 steps, 0 of 0 questions answered, 0 of 0 to each other, a clock went back 0 times in 0 looks, 0 s lived in 0 s, naps late by 0.00 ms in the middle and 0.0 ms at most; vx mach (31 s)
+noticed      second-part-ignored: an answer counts as whole when its first part has come: seed 501: parts: failed after 2.643 s: TimeoutError('timed out') (asked for after 0.069 s, the world gave it after 0.069); parts: failed after 2.389 s: TimeoutError('timed out') (asked for after 0.192 s, the world gave it after 0.192); parts: failed after 2.00 (38 s)
+no harm      parts-expected-sooner: the next part of an answer is expected a third sooner: parts-expected-sooner, 1 machine, 2 processors, the world 900 ms away: 20 of 20 rounds right, 721 steps, 344 of 344 questions answered, 182 of 182 callers from outside served, a clock went back 0 times in 135972 looks, 10212 s lived in 877 s, naps late by 0.10 (1211 s)
+noticed      held-time-counts-back: time that stood still is taken off twice: seed 500: clock: it says -0.620 s more than the machine was let live (22 s)
+noticed      first-timer-passed: the machine is taken to its last timer instead of its first: seed 500: nap: 23.679 s instead of 23.360 s, too long (23 s)
+on AMD EPYC 9V74 80-Core Processor:
+## faults (5)
+no harm      disk-says-so-late: a disk tells the machine of its answers half a millisecond after it gave them: disk-says-so-late, 1 machine, 2 processors: 20 of 20 rounds right, 721 steps, 344 of 344 questions answered, 205 of 205 callers from outside served, a clock went back 0 times in 133936 looks, 10061 s lived in 263 s, naps late by 0.10 ms in the middle and 5.8 m (362 s)
+noticed      others-timers-ignored: only the first machine's timers are looked at: seed 5041: nap: 29.589 s instead of 29.319 s, too long (120 s)
+noticed      caller-not-missed: nobody notices that whoever controls the time is gone: caller-not-missed, 1 machine, 2 processors: 0 of 0 rounds right, 0 steps, 0 of 0 questions answered, a clock went back 0 times in 0 looks, 0 s lived in 0 s, naps late by 0.00 ms in the middle and 0.0 ms at most; somebody else controls the time of mch_dd833b5d3 (18 s)
+noticed      hanging-up-ends-it: whoever hangs up its own end is taken to wait for nothing: seed 500: shut: failed after 6.912 s: TimeoutError('timed out') (asked for after 1.755 s, the world gave it after 1.755) (27 s)
+noticed      end-ignored: the machine lives longer than it was given: seed 500: span: it lived 0.039 s longer than it was given, in the middle of 7 times (25 s)
+noticed      interrupts-ignored: an interrupt on its way to a sleeping processor is not looked at: seed 503: nap: 1001.030 s instead of 8.673 s, too long; nap: 998.922 s instead of 1.576 s, too long; nap: 1000.884 s instead of 24.109 s, too long; nap: 999.540 s instead of 1.923 s, too long (69 s)
+on AMD EPYC 9V74 80-Core Processor:
+## real (calendar --days 1)
+calendar: right: 1 days in 532 s: cron ran 1440 times in 1440 minutes, 0 times not a minute after the time before; of 300 keys 0 went early and 0 late
+## real (cluster --hours 1)
+cluster: right: 60 minutes with one time in 378 s, 10 times as fast: 0 elections, the leader is still the same, everything written is there; one of them by itself: 3.2 times as fast
+## real (database --rounds 100 --seed 1)
+database: right: 100 times cut off in the middle, 787 orders confirmed in 4.4 hours of the shop, none missing; whoever skipped was told 100 times; 298 s here
+## real (database --rounds 100 --seed 2)
+database: right: 100 times cut off in the middle, 364 orders confirmed in 2.0 hours of the shop, none missing; whoever skipped was told 100 times; 288 s here
+## real (database --rounds 100 --seed 3)
+database: right: 100 times cut off in the middle, 871 orders confirmed in 4.9 hours of the shop, none missing; whoever skipped was told 100 times; 303 s here
+## real (year --days 10)
+year: right: 10 days in 0.3 hours: 240 hours in the diary, 239 of them a full one after the one before; 1440 questions, 0 answered wrong, all over 1 connection; the date is off by 0.0 s; the machine's init has grown by 0 KB; broken off 0 times
+10 days in 19 minutes: Sat Jan  9 10:31:30 UTC 2027; {'asked': 1440, 'wrong': 0, 'back': 0, 'apart': 0, 'connections': 1}; init has 944 KB; next: pause
+## rounds, a whole system (1)
+live, 1 machine, 2 processors, a whole system: 25 of 25 rounds right, 904 steps, 402 of 402 questions answered, 468 of 468 callers from outside served, a clock went back 0 times in 496162 looks, 37302 s lived in 540 s, naps late by 0.18 ms in the middle and 3.5 ms at most
+## rounds, a whole system (2)
+live, 1 machine, 2 processors, a whole system: 25 of 25 rounds right, 905 steps, 438 of 438 questions answered, 423 of 423 callers from outside served, a clock went back 0 times in 613948 looks, 46118 s lived in 530 s, naps late by 0.12 ms in the middle and 10.5 ms at most
+## rounds, far from the world (1)
+live, 1 machine, 2 processors, the world 150 ms away: 25 of 25 rounds right, 904 steps, 449 of 449 questions answered, 422 of 422 callers from outside served, a clock went back 0 times in 495952 looks, 37256 s lived in 735 s, naps late by 0.11 ms in the middle and 0.2 ms at most
+## rounds, far from the world (2)
+live, 1 machine, 2 processors, the world 150 ms away: 25 of 25 rounds right, 908 steps, 405 of 405 questions answered, 623 of 623 callers from outside served, a clock went back 0 times in 972110 looks, 73062 s lived in 1060 s, naps late by 0.10 ms in the middle and 0.9 ms at most
+## rounds, four processors (1)
+live, 1 machine, 4 processors: 25 of 25 rounds right, 904 steps, 407 of 407 questions answered, 1770 of 1770 callers from outside served, a clock went back 0 times in 970116 looks, 37287 s lived in 2059 s, naps late by 0.67 ms in the middle and 2.5 ms at most
+## rounds, four processors (2)
+live, 1 machine, 4 processors: 25 of 25 rounds right, 901 steps, 406 of 406 questions answered, 701 of 701 callers from outside served, a clock went back 0 times in 268536 looks, 10323 s lived in 767 s, naps late by 0.67 ms in the middle and 3.0 ms at most
+## rounds, one processor (1)
+live, 1 machine, 1 processor: 25 of 25 rounds right, 901 steps, 447 of 447 questions answered, 243 of 243 callers from outside served, a clock went back 0 times in 67891 looks, 10193 s lived in 342 s, naps late by 0.10 ms in the middle and 3.6 ms at most
+## rounds, one processor (2)
+live, 1 machine, 1 processor: 25 of 25 rounds right, 901 steps, 394 of 394 questions answered, 226 of 226 callers from outside served, a clock went back 0 times in 68411 looks, 10271 s lived in 321 s, naps late by 0.10 ms in the middle and 8.1 ms at most
+## rounds, over a bad line (1)
+live, 1 machine, 2 processors, over a bad line: 25 of 25 rounds right, 903 steps, 390 of 390 questions answered, 321 of 321 callers from outside served, a clock went back 0 times in 376104 looks, 28235 s lived in 558 s, naps late by 0.08 ms in the middle and 0.2 ms at most
+## rounds, over a bad line (2)
+live, 1 machine, 2 processors, over a bad line: 25 of 25 rounds right, 903 steps, 396 of 396 questions answered, 339 of 339 callers from outside served, a clock went back 0 times in 376706 looks, 28281 s lived in 591 s, naps late by 0.09 ms in the middle and 0.5 ms at most
+## rounds, three machines with one time (1)
+live, 3 machines with one time, 1 processor each: 25 of 25 rounds right, 2700 steps, 829 of 829 questions answered, 932 of 932 to each other, 498 of 498 callers from outside served, a clock went back 0 times in 43693 looks, 6569 s lived in 1786 s, naps late by 0.14 ms in the middle and 4.2 ms at most
+## rounds, three machines with one time (2)
+live, 3 machines with one time, 1 processor each: 25 of 25 rounds right, 2700 steps, 836 of 836 questions answered, 954 of 954 to each other, 458 of 458 callers from outside served, a clock went back 0 times in 42270 looks, 6354 s lived in 1662 s, naps late by 0.14 ms in the middle and 7.7 ms at most
+## rounds, two machines on a slow net (1)
+live, 2 machines with one time, 2 processors each, a net 5 ms slower: 25 of 25 rounds right, 1800 steps, 581 of 581 questions answered, 584 of 584 to each other, 669 of 669 callers from outside served, a clock went back 0 times in 52702 looks, 3994 s lived in 1038 s, naps late by 0.58 ms in the middle and 2.5 ms at most
+## rounds, two machines on a slow net (2)
+live, 2 machines with one time, 2 processors each, a net 5 ms slower: 25 of 25 rounds right, 1800 steps, 525 of 525 questions answered, 611 of 611 to each other, 743 of 743 callers from outside served, a clock went back 0 times in 57608 looks, 4377 s lived in 1055 s, naps late by 0.74 ms in the middle and 5.8 ms at most
+## rounds, two processors (1)
+live, 1 machine, 2 processors: 25 of 25 rounds right, 900 steps, 426 of 426 questions answered, 215 of 215 callers from outside served, a clock went back 0 times in 16008 looks, 1204 s lived in 299 s, naps late by 0.09 ms in the middle and 0.7 ms at most
+## rounds, two processors (2)
+live, 1 machine, 2 processors: 25 of 25 rounds right, 901 steps, 431 of 431 questions answered, 237 of 237 callers from outside served, a clock went back 0 times in 135768 looks, 10197 s lived in 322 s, naps late by 0.10 ms in the middle and 3.7 ms at most
+## rules (group)
+45118909 states in all
+three machines: 15725361 states, time was skipped in 915471, 82s
+two machines, two frames, a timer, one had begun to count before the other: 2297409 states, time was skipped in 299577, 8s
+two machines, a frame, a timer, a call from outside: 5570032 states, time was skipped in 1511818, 20s
+two machines, two frames, one may be lost: 2750886 states, time was skipped in 425622, 9s
+two machines, a frame, a timer, stopped for a while: 7571826 states, time was skipped in 828358, 25s
+test tests::nor_does_a_bigger_one has been running for over 60 seconds
+two machines, a frame, two timers: 3265969 states, time was skipped in 1107010, 10s
+two machines, two frames, a timer: 7937426 states, time was skipped in 1075805, 29s
+running 1 test
+72 of 72 changes noticed in 224 s
+group: 72 of 72 changes noticed
+## rules (leap)
+17 of 17 changes noticed in 19 s
+leap: 17 of 17 changes noticed
+## rules (pings)
+36 of 36 changes noticed in 134 s
+pings: 36 of 36 changes noticed
+## rules (sealed)
+221 of 221 changes noticed in 177 s
+sealed: 221 of 221 changes noticed
+## rules (talk)
+318 of 318 changes noticed in 819 s
+talk: 318 of 318 changes noticed
+## safe, a whole system
+safe-2-system: 5 rounds of all that virtax does with a machine: 155 of 155 right
+## safe, one processor
+safe-1: 5 rounds of all that virtax does with a machine: 395 of 395 right
+## safe, two processors
+safe-2: 5 rounds of all that virtax does with a machine: 395 of 395 right
+## truth (1)
+140357 packets right
+over HTTP/3: 1587 questions in 434 conversations, 1586 waited for until the answer came; of 443 asked by themselves 442 would have been for 8 s; of 1774 s waited 589 for nothing
+over HTTP/2 and older: 4796 questions in 1111 conversations, 4796 waited for until the answer came; of 1272 asked by themselves 1272 would have been for 8 s; of 4042 s waited 814 for nothing
+## truth (2)
+135630 packets right
+over HTTP/3: 2008 questions in 459 conversations, 2008 waited for until the answer came; of 430 asked by themselves 427 would have been for 8 s; of 1791 s waited 618 for nothing
+over HTTP/2 and older: 5732 questions in 1534 conversations, 5732 waited for until the answer came; of 1439 asked by themselves 1439 would have been for 8 s; of 4241 s waited 883 for nothing
+## virtax (virtax virtax-client virtax-control-api virtax-machine virtax-program virtax-ingress)
+563 passed, 0 failed, 12 need more than a runner has
+## virtax (virtax-control)
+Failing in virtax as it is, too: an_acme_issuer_proves_names_over_dns_and_gets_and_renews_certificates
+Failing among the others, but not by itself: 
+379 passed, 1 failed, 2 need more than a runner has
+## virtax (virtax-vmm virtax-cli)
+664 passed, 0 failed, 160 need more than a runner has
+## virtax (virtax-worker)
+1236 passed, 0 failed, 40 need more than a runner has
