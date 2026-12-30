@@ -34,7 +34,8 @@ step() { # NAME COMMAND...
 }
 step "the format of all Rust" cargo fmt --all --check
 step "what is under Apache 2.0 needs nothing of the core" release/open-all-the-way
-step "lints of everything on x86-64" cargo clippy --locked --workspace --all-targets
+# But for the two modules for the kernel, which are built against the one that runs here.
+step "lints of everything on x86-64" cargo clippy --locked --workspace --exclude virtax-guest-module --exclude virtax-host-module --all-targets
 step "lints of what is changed, on ARM" cargo clippy --locked --target aarch64-unknown-linux-gnu --all-targets "${changed[@]}"
 step "lints of vx on macOS" cargo clippy --locked --target aarch64-apple-darwin --package virtax-cli
 step "lints of vx on Windows" cargo clippy --locked --target x86_64-pc-windows-gnu --package virtax-cli --all-targets
@@ -44,9 +45,9 @@ step "its format" uv run --quiet --frozen ruff format --check src tests tools
 step "its lints" uv run --quiet --frozen ruff check src tests tools
 step "its types" uv run --quiet --frozen mypy
 step "the API's own test of its files" ../../release/same-api-test
-step "what the packages carry" ../../release/published-files
 cd ../typescript
 step "the TypeScript client's packages" bun install --frozen-lockfile
 step "its lints and types" bun run check
+step "what the packages of all clients carry" ../../release/published-files
 echo "virtax's own checks: $right of $steps right"
 [ "$right" = "$steps" ]
