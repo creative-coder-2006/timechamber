@@ -3,33 +3,88 @@
 //! a server hands out once a connection stands, the settings of HTTP/2 and the confirmations of QUIC come at once, however
 //! long the answer takes. Whoever took them for the answer would skip the wait for the real one.
 //!
-//! The numbers are measured: over TLS at the front pages of 132 websites, and over QUIC at 8 that Chrome loaded.
+//! The numbers are measured: at the front pages of 132 websites, and in 3300 conversations of Chrome's with 136 websites that
+//! were opened with its own keys, so that it is known what each piece really was. prove/truth.py does that anew.
 
 use std::ops::RangeInclusive;
 use std::time::{Duration, Instant};
 
-/// The kinds of TLS records that matter here, and how long a record's head is.
+/// The kinds of TLS records, the version that stands in all of them, how long a record's head is, and the most behind it.
+const CIPHER: u8 = 20;
 const HANDSHAKE: u8 = 22;
 const DATA: u8 = 23;
+const KINDS: RangeInclusive<u8> = CIPHER..=DATA;
+const SINCE: [u8; 2] = [3, 3];
 const HEAD: usize = 5;
+const RECORD: usize = (16 << 10) + 2048;
 /// No hello is as short as this, and everything that the older TLS 1.2 says after it is, at least at the end.
 const HELLO: usize = 100;
-/// How long tickets are: 74 to 581 bytes there, one or two of them, whose lengths differed by 16 bytes at most.
+/// How long tickets are: 74 to 991 bytes there, one or two of them, whose lengths differed by 16 bytes at most. And how soon
+/// after the machine's last word of the handshake they come: all but 12 of 2266 did, and for one of these a question was open.
 const TICKET: RangeInclusive<usize> = 64..=1500;
 const ALIKE: usize = 16;
-/// With what is shorter HTTP/2 is set up: 75 bytes at most there, while the shortest answer began with 112.
+const TICKETS: Duration = Duration::from_millis(500);
+/// With what is shorter HTTP/2 is set up: all but 2 of 2926 records were. What is shorter than any ticket has the settings
+/// in it.
 const SHORT: usize = 80;
-/// The same once the first answer has come: only confirmations are left, and none has more than two of them in it.
+const SETTINGS: usize = 74;
+/// The same once the settings or an answer have come: only confirmations are left, and 3 records had more than two of them in
+/// it. The shortest answer that came first had 55 bytes, but for 3 without a word. The older TLS 1.2 adds so much more to each.
 const SHORTER: usize = 44;
+const OLDER: usize = 7;
 
-/// The bits of a QUIC datagram's first byte that say that it is one, and that it belongs to the handshake.
+/// With what is shorter Chrome begins HTTP/2: with 87 bytes there, and older ones with 93, while its first question over the
+/// older HTTP had more than 200. And how long its housekeeping in HTTP/2 is: what confirms the settings, what says "go on" or
+/// "stop", what says how urgent something is, and a ping. It sent 5502 records that were so long, and 11 of them belonged to a
+/// question.
+const BEGINS: usize = 150;
+const HOUSE: [usize; 4] = [26, 30, 31, 34];
+
+/// The bits of a QUIC datagram's first byte that say that it is one, and that it opens the line or is said before it stands;
+/// and those that tell what of that it is: the first words, a question sent early, or the end of the handshake.
 const QUIC: u8 = 0x40;
 const LONG: u8 = 0x80;
-/// What is shorter only confirms: 3974 of Chrome's 3988 confirmations were, and none of its 545 questions.
+const KIND: u8 = 0x30;
+const FIRST: u8 = 0x00;
+const EARLY: u8 = 0x10;
+/// What of the machine's is shorter only confirms: 68839 of Chrome's 80160 confirmations were, and 128 of its 12605 questions,
+/// none of which was shorter than the second number. And what of a server's is, once its housekeeping is over: 12692 of 13113
+/// confirmations were, while 173 of 12743 answers had no longer piece.
 const CONFIRMS: usize = 56;
-/// How long after the handshake housekeeping comes, and how much of it: within 45 ms there, and 1981 bytes at most.
-const HOUSEKEEPING: Duration = Duration::from_millis(50);
+const NO_QUESTION: usize = 47;
+const NO_ANSWER: usize = 49;
+/// But whoever confirms does so at once: of 23750 confirmations between those numbers 4 came so long after the server had said
+/// anything, and 110 of 128 questions did.
+const AT_ONCE: Duration = Duration::from_millis(50);
+/// How soon after its first word beyond the handshake a server's housekeeping comes, and how much of it: all but 26 of 1145
+/// pieces came sooner, as Facebook's second tickets do not, and it was 1981 bytes at most.
+const HOUSEKEEPING: Duration = Duration::from_millis(10);
 const MOST: usize = 2500;
+/// How long Chrome's first datagrams are, 858 times out of 858 and as nobody else's: by that and by the version of QUIC its
+/// conversations are told from others. As long as it has asked nothing, what is shorter than the last number only sets up the
+/// line: 1157 of 1212 pieces were, and 6 of its 632 first questions.
+const CHROME_FIRST: usize = 1250;
+const VERSION: [u8; 4] = [0, 0, 0, 1];
+const ASKS: usize = 230;
+
+/// What a piece of a conversation counts for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Counts {
+    /// For nothing: it only keeps house.
+    #[default]
+    Not,
+    /// It is the machine's, and most likely keeps house as well, so that nobody answers it. But a question could happen to
+    /// be as long: so it is waited for a while, as another part of an answer is.
+    Hardly,
+    /// It is a question, or belongs to an answer.
+    Fully,
+}
+
+impl From<bool> for Counts {
+    fn from(fully: bool) -> Self {
+        if fully { Self::Fully } else { Self::Not }
+    }
+}
 
 /// What is known of a conversation by what it is sealed with.
 #[derive(Clone, Copy, Debug, Default)]
@@ -56,7 +111,7 @@ pub struct Piece<'a> {
 impl Sealed {
     /// Whether a piece is a question, if the machine says it, or belongs to an answer, if the other side does. `web` is
     /// whether the conversation is one with a web server's port, by a connection or by datagrams.
-    pub fn counts(&mut self, piece: &Piece, connection: bool, web: bool, now: Instant) -> bool {
+    pub fn counts(&mut self, piece: &Piece, connection: bool, web: bool, now: Instant) -> Counts {
         match piece.bytes {
             [HANDSHAKE, 3, _, _, _, 1, ..] if connection && piece.ours => {
                 // A second hello, where the server wants another one, begins nothing anew.
@@ -72,8 +127,8 @@ impl Sealed {
             _ => {}
         }
         match self {
-            Self::Open => true,
-            Self::Tls(tls) => tls.counts(piece),
+            Self::Open => Counts::Fully,
+            Self::Tls(tls) => tls.counts(piece, now),
             Self::Quic(quic) => quic.counts(piece, now),
         }
     }
@@ -97,8 +152,13 @@ impl Records {
     }
 
     /// Tells the kind and length of each record whose head is complete with these `bytes`, the first of which has the
-    /// number `from`. Whether they begin in the middle of a record; nothing if something before them is missing.
+    /// number `from`. Whether they begin in the middle of a record; nothing if something before them is missing, until some
+    /// begin with a head again.
     fn follow(&mut self, from: u32, bytes: &[u8], mut each: impl FnMut(u8, usize)) -> Option<bool> {
+        let missing = self.next.wrapping_sub(from).cast_signed() < 0;
+        if missing && is_head(bytes) {
+            *self = Self::from(from);
+        }
         let mut at = usize::try_from(self.next.wrapping_sub(from).cast_signed()).ok()?;
         let middle = at > 0 && self.come == 0;
         while let Some(byte) = bytes.get(at) {
@@ -119,25 +179,50 @@ impl Records {
     }
 }
 
+/// Whether these bytes look like the head of a record. Sealed ones do so once in sixteen million times by chance.
+fn is_head(bytes: &[u8]) -> bool {
+    matches!(bytes, [kind, one, two, high, low, ..] if KINDS.contains(kind)
+        && [*one, *two] == SINCE
+        && usize::from(u16::from_be_bytes([*high, *low])) <= RECORD)
+}
+
+/// Whether the first cipher that a hello offers is none. Chrome does that, and so does all that is built from it, so that
+/// servers get used to what they do not know (RFC 8701). All of its 3018 hellos there did, and none of seven other programs.
+fn is_chrome(hello: &[u8]) -> bool {
+    // Before it stand the heads of the record and of the hello, its version, 32 bytes by chance, a name that has its length
+    // before it, and how many ciphers there are.
+    let name = HEAD + 4 + 2 + 32;
+    let first = hello
+        .get(name)
+        .map(|length| name + 1 + usize::from(*length) + 2);
+    let cipher = first.and_then(|first| hello.get(first..first + 2));
+    cipher.is_some_and(|cipher| cipher[0] == cipher[1] && cipher[0] & 15 == 10)
+}
+
 /// A connection that is sealed with TLS, from the machine's hello on.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Tls {
     web: bool,
     we: Records,
     they: Records,
-    /// Whether something was missing in between: whatever is said counts then, as if it were open.
-    lost: bool,
     /// Whether the server has said anything, and how many sealed records the machine has said since. In TLS 1.3 the first
     /// one only ends the handshake, and in the `older` one before it, none does.
     spoke: bool,
     sealed: usize,
     older: bool,
+    /// When the machine said its last word of the handshake.
+    stands: Option<Instant>,
     /// The first record after the handshake that may be a ticket; whether no more can come; and whether an answer has come.
     ticket: Option<usize>,
     settled: bool,
     answered: bool,
-    /// Whether the server's last record belongs to an answer.
-    answers: bool,
+    /// Whether the settings of HTTP/2 have come; whether it is Chrome that asks, and whether that has begun HTTP/2.
+    settings: bool,
+    chrome: bool,
+    two: bool,
+    /// What the machine's last record counts for, and the server's.
+    asks: Counts,
+    answers: Counts,
 }
 
 impl Tls {
@@ -146,57 +231,94 @@ impl Tls {
             web,
             we: Records::from(hello.from),
             they: Records::from(hello.heard),
+            chrome: is_chrome(hello.bytes),
             ..Self::default()
         }
     }
 
-    fn counts(&mut self, piece: &Piece) -> bool {
-        if self.lost {
-            return true;
-        }
-        let (mut counts, before) = (piece.ours, self.answers);
+    fn counts(&mut self, piece: &Piece, now: Instant) -> Counts {
         let mut side = if piece.ours { self.we } else { self.they };
+        let before = if piece.ours { self.asks } else { self.answers };
+        let mut counts = Counts::Not;
         let middle = side.follow(piece.from, piece.bytes, |kind, length| {
-            if piece.ours {
-                self.we_say(kind, length);
+            let one = if piece.ours {
+                self.we_say(kind, length, now)
             } else {
-                self.they_say(kind, length);
-                counts |= self.answers;
-            }
+                self.they_say(kind, length, now)
+            };
+            counts = counts.max(one);
         });
+        // Of a record whose head is not complete yet, nobody knows how long it is.
+        let begun = piece.ours && side.come > 0;
         if piece.ours {
             self.we = side;
         } else {
             self.they = side;
         }
-        self.lost = middle.is_none();
+        // Where something is missing, whatever is said counts, as if it were open. And whoever has asked nothing yet has its
+        // answer with whatever is said.
+        if middle.is_none() || begun || (!piece.ours && !self.has_asked()) {
+            return Counts::Fully;
+        }
         // The rest of a record is what its beginning was.
-        counts || self.lost || !self.asks() || (middle == Some(true) && before)
+        if middle == Some(true) {
+            counts = counts.max(before);
+        }
+        counts
     }
 
     /// Whether the machine has asked anything beyond the handshake.
-    fn asks(&self) -> bool {
-        self.sealed > usize::from(!self.older)
+    fn has_asked(&self) -> bool {
+        self.sealed > self.ends()
     }
 
-    fn we_say(&mut self, kind: u8, length: usize) {
+    /// How many of the machine's sealed records belong to the handshake.
+    fn ends(&self) -> usize {
+        usize::from(!self.older)
+    }
+
+    fn we_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
         self.older |= kind == HANDSHAKE && length < HELLO;
+        let more = if self.older { OLDER } else { 0 };
+        let keeps_house = self.two && HOUSE.iter().any(|house| house + more == length);
         // What is sealed before the server has said a word is a question sent early, and no end of the handshake.
-        self.sealed += usize::from(kind == DATA && self.spoke);
+        if kind == DATA && self.spoke {
+            self.sealed += 1;
+            self.stands.get_or_insert(now);
+            self.two |= self.chrome && self.sealed == self.ends() + 1 && length < BEGINS;
+        }
+        // The end of the handshake asks nothing, and on the web nobody speaks before he is asked.
+        let ends = self.web && !self.older && self.sealed == 1;
+        self.asks = match kind {
+            DATA if keeps_house || ends => Counts::Hardly,
+            CIPHER if self.web && !self.older => Counts::Hardly,
+            _ => Counts::Fully,
+        };
+        self.asks
     }
 
-    fn they_say(&mut self, kind: u8, length: usize) {
+    fn they_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
         self.spoke = true;
-        self.answers = kind != DATA || self.sealed == 0 || self.is_answer(length);
+        self.answers = (kind != DATA || self.sealed == 0 || self.is_answer(length, now)).into();
+        self.answers
     }
 
     /// Whether a sealed record of the server's that comes after the handshake belongs to an answer.
-    fn is_answer(&mut self, length: usize) -> bool {
-        if self.web && length < if self.answered { SHORTER } else { SHORT } {
+    fn is_answer(&mut self, length: usize, now: Instant) -> bool {
+        let short = match (self.settings || self.answered, self.older) {
+            (false, _) => SHORT,
+            (true, false) => SHORTER,
+            (true, true) => SHORTER + OLDER,
+        };
+        if self.web && length < short {
             // HTTP/2 begins with such ones, and by then all tickets are out.
             self.settled = true;
-            return false;
+            self.settings |= length < SETTINGS;
+            // Whoever has only begun HTTP/2 so far has all it wanted with the settings.
+            return self.settings && self.two && self.sealed == self.ends() + 1;
         }
+        let since = |stands: Instant| now.saturating_duration_since(stands);
+        self.settled |= self.stands.is_some_and(|stands| since(stands) >= TICKETS);
         if !self.settled && !self.older && TICKET.contains(&length) {
             let first = self.ticket.replace(length);
             self.settled = first.is_some();
@@ -213,33 +335,68 @@ impl Tls {
 /// A conversation that is sealed with QUIC, as HTTP/3 is: here not even the ends of what is said can be seen.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Quic {
-    /// Whether its beginning was heard, whether the machine has asked anything beyond the handshake, and since when the
-    /// server says anything beyond it, and how much.
+    /// Whether it is Chrome that asks, whether the beginning was heard, whether the machine has asked anything beyond the
+    /// handshake, and since when the server says anything beyond it, and how much.
+    chrome: bool,
     begun: bool,
     asks: bool,
     stands: Option<Instant>,
     said: usize,
+    /// When the server last said anything at all.
+    heard: Option<Instant>,
 }
 
 impl Quic {
-    fn counts(&mut self, piece: &Piece, now: Instant) -> bool {
-        if piece.length < CONFIRMS {
-            return false;
-        }
-        let handshake = piece.bytes.first().is_some_and(|byte| byte & LONG != 0);
+    fn counts(&mut self, piece: &Piece, now: Instant) -> Counts {
+        let first = piece.bytes.first().copied().unwrap_or_default();
+        let handshake = first & LONG != 0;
         if piece.ours {
-            self.asks |= !handshake;
-            return true;
+            return self.we_say(handshake.then_some(first & KIND), piece, now);
+        }
+        self.heard = Some(now);
+        if !handshake {
+            self.stands.get_or_insert(now);
+        }
+        if piece.length < NO_ANSWER {
+            return Counts::Not;
         }
         if handshake {
             self.begun = true;
-            return !self.asks;
+            return (!self.asks).into();
         }
-        let stands = *self.stands.get_or_insert(now);
         self.said = self.said.saturating_add(piece.length);
-        let housekeeping =
-            self.said <= MOST && now.saturating_duration_since(stands) < HOUSEKEEPING;
-        !self.asks || !self.begun || !housekeeping
+        let since = |stands: Instant| now.saturating_duration_since(stands);
+        let soon = self
+            .stands
+            .is_some_and(|stands| since(stands) < HOUSEKEEPING);
+        let housekeeping = self.said <= MOST && soon;
+        (!self.asks || !self.begun || !housekeeping).into()
+    }
+
+    /// The machine says something, and `kind` tells what it is as long as the line does not stand.
+    fn we_say(&mut self, kind: Option<u8>, piece: &Piece, now: Instant) -> Counts {
+        if piece.length < NO_QUESTION {
+            return Counts::Not;
+        }
+        let since = |heard: Instant| now.saturating_duration_since(heard);
+        let at_once = self.heard.is_none_or(|heard| since(heard) < AT_ONCE);
+        if piece.length < CONFIRMS && at_once {
+            return Counts::Hardly;
+        }
+        let opens = kind == Some(FIRST);
+        self.chrome |= opens
+            && piece.length == CHROME_FIRST
+            && piece
+                .bytes
+                .get(1..5)
+                .is_some_and(|version| version == VERSION);
+        let sets_up = kind.is_some_and(|kind| kind != EARLY) || !self.asks;
+        if self.chrome && (opens || (sets_up && piece.length < ASKS)) {
+            return Counts::Hardly;
+        }
+        // Whoever else ends the handshake may ask something along with that, but nobody can tell.
+        self.asks |= self.chrome || kind.is_none_or(|kind| kind == EARLY);
+        Counts::Fully
     }
 }
 

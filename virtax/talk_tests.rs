@@ -141,6 +141,60 @@ fn a_question_is_waited_for_until_its_answer_has_come() {
 }
 
 #[test]
+fn whoever_does_not_answer_at_all_is_waited_for_no_longer_at_every_try() {
+    let mut line = Line::new();
+    let first = line.now;
+    let tries = |line: &mut Line, at: u64| {
+        line.now = first + ms(at);
+        line.at[0] = 7;
+        line.tcp(true, 40000, 443, SYN, 0);
+    };
+    // As Linux does it: every second, and then half as often each time.
+    for at in [0, 1020, 2050, 3070, 4100, 5120] {
+        tries(&mut line, at);
+        assert!(line.after(ms(1019)), "{at}");
+    }
+    line.now = first;
+    assert!(line.after(PATIENCE - ms(1)));
+    assert!(!line.after(ms(1)), "eight seconds after the first");
+    for at in [7140, 11300, 19300, 35400] {
+        tries(&mut line, at);
+        assert!(line.after(FAR - ms(1)), "there and back, {at}");
+        assert!(!line.after(ms(1)), "{at}");
+    }
+    // One that gets through after all is like any other.
+    tries(&mut line, 67000);
+    line.now += ms(90);
+    line.tcp(false, 40000, 443, SYN | ACK, 0);
+    line.tcp(true, 40000, 443, ACK, 300);
+    assert!(line.after(PATIENCE - ms(1)));
+    assert!(!line.after(ms(1)));
+    // And a new connection from the same port is a new question.
+    line.at[0] = 5000;
+    line.tcp(true, 40000, 443, SYN, 0);
+    assert!(line.after(PATIENCE - ms(1)));
+    assert!(!line.after(ms(1)));
+}
+
+#[test]
+fn what_is_said_once_more_is_no_answer() {
+    // A server that has not heard yet that the end of its handshake came sends it again, while the question is on its way.
+    let mut line = Line::new();
+    line.tcp(true, 40000, 443, SYN, 0);
+    line.tcp(false, 40000, 443, SYN | ACK, 0);
+    line.tcp(true, 40000, 443, ACK | PSH, 500);
+    line.tcp(false, 40000, 443, ACK | PSH, 162);
+    line.tcp(true, 40000, 443, ACK | PSH, 2208);
+    line.now += ms(200);
+    line.at[1] -= 162;
+    line.tcp(false, 40000, 443, ACK | PSH, 162);
+    assert!(line.after(PATIENCE - ms(201)));
+    line.tcp(false, 40000, 443, ACK | PSH, 371);
+    assert!(line.after(MORE - ms(1)));
+    assert!(!line.after(ms(1)));
+}
+
+#[test]
 fn whoever_is_far_away_needs_longer_for_the_next_part() {
     for (way, longest) in [(0, 0), (1, 2), (150, 300), (700, 1400), (3000, 2000)] {
         let mut line = Line::new();
@@ -210,6 +264,32 @@ fn what_a_server_seals_before_it_answers_is_not_the_answer() {
         assert_eq!(!line.after(Duration::from_secs(2)), answers);
         line.carries(TCP, false, far_port, &records(23, &[250]));
         assert!(line.after(MORE - ms(1)), "the answer");
+        assert!(!line.after(ms(1)));
+    }
+}
+
+#[test]
+fn a_browser_s_housekeeping_after_the_answer_is_not_waited_for_like_a_question() {
+    // Chrome says "go on" once the answer has come: 30 bytes. Nobody answers that, but a question of 51 is one.
+    for (length, asks) in [(30, false), (34, false), (51, true)] {
+        let mut line = Line::new();
+        // Its hello offers a cipher first that is none.
+        let mut hello = records(22, &[200]);
+        (hello[47], hello[48]) = (0x0a, 0x0a);
+        line.carries(TCP, true, 443, &hello);
+        line.carries(TCP, false, 443, &records(22, &[122]));
+        line.carries(TCP, true, 443, &records(23, &[53, 87, 200]));
+        line.carries(TCP, false, 443, &records(23, &[250, 57, 26, 250]));
+        assert!(line.after(ms(5)));
+        line.carries(TCP, true, 443, &records(23, &[length]));
+        let sent = line.now;
+        assert!(line.after(ms(3)), "whether it came is not known yet");
+        line.tcp(false, 40000, 443, ACK, 0);
+        assert!(line.after(MORE - ms(4)), "for a while in any case");
+        // The way there and back was nothing at first, and is not known better since.
+        assert_eq!(line.after(ms(1)), asks, "{length}");
+        line.now = sent;
+        assert_eq!(line.after(PATIENCE - ms(1)), asks);
         assert!(!line.after(ms(1)));
     }
 }
@@ -625,9 +705,10 @@ struct Told {
     ours: bool,
     flags: u8,
     words: bool,
-    /// Whether it only asks if anybody is still there; whether something is missing before it; whether its sender has heard
-    /// all that was said to it; and whether it takes no more.
+    /// Whether it only asks if anybody is still there; whether it says its last words once more; whether something is missing
+    /// before it; whether its sender has heard all that was said to it; and whether it takes no more.
     probe: bool,
+    again: bool,
     gap: bool,
     all: bool,
     full: bool,
@@ -668,7 +749,8 @@ impl Book<'_> {
             .rfind(furthest)
             .is_some_and(|n| self.told[n].0.more);
         let hung_up = self.end(true).is_some_and(|end| end < at);
-        (!told.ours && (told.words || told.flags & SYN != 0)).then_some(!more && !hung_up)
+        let new = self.with.protocol != TCP || self.is_new(at) || self.under_way(false, at);
+        (new && !told.ours && (told.words || told.flags & SYN != 0)).then_some(!more && !hung_up)
     }
 
     fn names(&self) -> bool {
@@ -678,7 +760,9 @@ impl Book<'_> {
     /// The question that is still open, or the last part of an answer that is not all of it. Of several names that were
     /// asked for the last one, as long as there are fewer answers.
     fn open(&self) -> Option<usize> {
-        let asks = |one: &Told| one.ours && (one.words || one.flags & (SYN | ACK) == SYN);
+        // Of the tries to open a connection only the first one asks: `latest` leaves none but the same one behind it.
+        let opens = |one: &Told| one.flags & (SYN | ACK) == SYN && one.at == self.told[0].0.at;
+        let asks = |one: &Told| one.ours && (one.words || opens(one));
         if self.names() {
             let count = |open: usize, one: &(Told, Said)| match one.0.ours {
                 true => open + usize::from(one.0.words),
@@ -813,10 +897,14 @@ impl Book<'_> {
                 || (whole && self.own())
                 || self.under_way(true, n)
                 || self.under_way(false, n));
+        let word = match self.spoken(false, n) {
+            None => ms(1000),
+            Some(_) => patience,
+        };
         (self.own()
             && (within(self.open(), asks)
                 || within(parts, ms(2000).min(patience / 4) + self.way() * 2)))
-            || (line && within(Some(n - 1), patience))
+            || (line && within(Some(n - 1), word))
     }
 }
 
@@ -826,7 +914,10 @@ fn latest(with: With, told: &[(Told, Said)], patience: Duration) -> &[(Told, Sai
     let mut over = false;
     for (at, (one, _)) in told.iter().enumerate() {
         let silent = at > 0 && one.at - told[at - 1].0.at >= FORGOTTEN.max(patience);
-        let opens = one.flags & (SYN | ACK) == SYN;
+        // The same try to open it once more is no new one, as long as there was no other word between them.
+        let same = |other: &(Told, Said)| other.0.ours && other.0.flags == SYN;
+        let again = !over && one.ours && one.probe && told[from..at].iter().all(same);
+        let opens = one.flags & (SYN | ACK) == SYN && !(at > from && again);
         if silent || opens || (over && (one.flags & SYN != 0 || (one.ours && one.words))) {
             (from, over) = (at, false);
         }
@@ -851,6 +942,7 @@ fn packets(protocol: u8) -> Vec<Told> {
         flags: 0,
         words: false,
         probe: false,
+        again: false,
         gap: false,
         all: true,
         full: false,
@@ -870,11 +962,11 @@ fn packets(protocol: u8) -> Vec<Told> {
             }
             continue;
         }
-        for (flags, words) in [(SYN, false), (RST, false)] {
+        for (flags, probe) in [(SYN, false), (SYN, true), (RST, false)] {
             every.push(Told {
                 ours,
                 flags,
-                words,
+                probe,
                 ..one
             });
         }
@@ -907,6 +999,13 @@ fn packets(protocol: u8) -> Vec<Told> {
             ours: false,
             flags: ACK,
             full: true,
+            ..one
+        });
+        every.push(Told {
+            ours: false,
+            flags: ACK,
+            words: true,
+            again: true,
             ..one
         });
         for (gap, more) in [(true, false), (false, true), (true, true)] {
@@ -954,7 +1053,8 @@ fn numbered(with: With, told: &[Told]) -> Vec<(Told, Said)> {
             let more = u32::from(one.words) * 10
                 + u32::from(one.flags & SYN != 0)
                 + u32::from(one.flags & FIN != 0);
-            let from = next[speaks] - u32::from(one.probe) + u32::from(one.gap) * 5;
+            let before = u32::from(one.probe) + u32::from(one.again) * 10;
+            let from = next[speaks] - before + u32::from(one.gap) * 5;
             let said = Said {
                 with,
                 ours: one.ours,
@@ -1012,6 +1112,8 @@ fn whatever_is_said_the_rule_is_the_one_in_the_book() {
                 }
                 for later in [
                     Duration::ZERO,
+                    FAR - short,
+                    FAR,
                     part - short,
                     part,
                     NEAR - short,

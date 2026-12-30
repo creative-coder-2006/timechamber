@@ -9,6 +9,8 @@
   ... --long      every trip has a nap of hours in it, not only one in ten of a machine by itself
   ... --slow-net 5          what goes to a machine takes so many milliseconds longer
   ... --far 150             the world outside is so many milliseconds away, there and back
+  ... --bad 1               of a hundred packets to or from the world outside so many are lost and as many come twice, and
+                            some come out of order
   ... --system    the machines boot a whole Debian through firmware, as a computer of its own does, instead of running a
                   command from the files of an image
   ... --fault F   the machines run on the monitor F, which has a fault in it (faults.py): ends with 0 as soon as anything
@@ -239,11 +241,11 @@ def process(made):
         return struct.unpack('3i', line.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
 
 
-def slow_net(made, delay):
-    """What goes to a machine takes `delay` milliseconds longer: its monitor has the tap that the server sends it by."""
+def net(made, *how):
+    """What goes to a machine is held up, lost or doubled as netem says: its monitor has the tap that the server sends it by."""
     taps = {line.split()[1] for info in pathlib.Path(f'/proc/{process(made)}/fdinfo').iterdir() for line in info.read_text().splitlines() if line.startswith('iff:')}
     for tap in taps:
-        subprocess.run(['tc', 'qdisc', 'replace', 'dev', tap, 'root', 'netem', 'delay', f'{delay}ms'], check=True)
+        subprocess.run(['tc', 'qdisc', 'replace', 'dev', tap, 'root', 'netem', *how], check=True)
 
 
 # Brings a file to the disk in pieces, as a database does, and says how long that took.
@@ -268,8 +270,8 @@ def remove(at):
 class Round:
     """The machines of a proof and whoever has their time in hand."""
 
-    def __init__(self, machines, mode, world):
-        self.machines, self.mode, self.world, self.chamber, self.noted = machines, mode, world, None, {}
+    def __init__(self, machines, mode, world, bad):
+        self.machines, self.mode, self.world, self.bad, self.chamber, self.noted = machines, mode, world, bad, None, {}
         self.dice = random.Random()
         self.take()
 
@@ -277,7 +279,7 @@ class Round:
         if self.mode == 'normal':
             return
         self.chamber = timechamber.find(self.machines[0])
-        self.chamber.patience(3)
+        self.chamber.patience(5 if self.bad else 3)
         self.chamber.share(self.machines[1:])
 
     def close(self):
@@ -328,7 +330,7 @@ class Round:
         for at, made in enumerate(self.machines):
             others = ' '.join(fellow for other, fellow in enumerate(fellows) if other != at)
             inside(made['id'], 'rm -f /tmp/trip.json')
-            begin(made['id'], f'python3 /trip.py {seed * 10 + at if self.machines[1:] else seed} {clock} {long} {outside} {others} > /tmp/trip.log 2>&1')
+            begin(made['id'], f'python3 /trip.py {seed * 10 + at if self.machines[1:] else seed} {clock} {long} {int(self.bad > 0)} {outside} {others} > /tmp/trip.log 2>&1')
         noted = {}
         for turn in itertools.count():
             if len(noted) == len(self.machines):
@@ -351,22 +353,27 @@ class Round:
             noted[self.machines[0]['id']]['calls'] = [call.split() for call in calls]
         return list(noted.values())
 
+    def stood(self):
+        """For how long the world outside stood still itself at the most since somebody last asked, in seconds."""
+        return max(map(float, inside(self.world['id'], 'cat /tmp/stood 2> /dev/null; : > /tmp/stood').split()), default=0.) if self.world else 0.
+
     def alone(self, span, world):
         """What a machine does that has nothing to do. By how much its stopwatch goes on more than it is let live, for `span`
         seconds of its time and for five minutes more: once its time stands still for a while after that, and once whoever has
-        it in hand is simply gone. How fast that went. And in the middle of that, how long the quickest of three files takes,
-        against one in ordinary time, since now and then the server's disk has other things to do; and how many of three pings
-        come back from the `world` outside."""
+        it in hand is simply gone. How fast that went: for a whole system in the quicker of the two times, since now and then
+        it has work of its own. And in the middle of that, how long the quickest of three files takes, against one in ordinary
+        time, since now and then the server's disk has other things to do; and how many of three pings come back from the
+        `world` outside."""
         at = self.machines[-1]['id']
         watch = lambda: float(inside(at, "python3 -c 'import time; print(time.monotonic())'"))
         usual = float(inside(at, 'python3 /file.py'))
         inside(at, 'rm -f /tmp/pings /tmp/file')
         begin(at, f'sh -c "for _ in 1 2 3; do sleep 30; python3 /file.py >> /tmp/file; done; sleep 30; python3 /outside.py --ping {world} > /tmp/pings" > /dev/null 2>&1')
-        drift, took = [], 0.
+        drift, took = [], []
         for length, stands in ((span, .7), (300, 0.)):
             before, since = watch(), time.monotonic()
             lived, here, _, _ = self.lives(length)
-            took += here
+            took.append(here)
             time.sleep(stands)
             if stands:
                 self.chamber.free()
@@ -374,7 +381,8 @@ class Round:
                 self.close()
             drift.append(watch() - before - lived - (time.monotonic() - since - here - stands))
         self.take()
-        return dict(drift=drift, pace=(span + 300) / took, files=(usual, min(map(float, inside(at, 'cat /tmp/file').split()))), pings=int(inside(at, 'cat /tmp/pings 2> /dev/null || true') or 0))
+        pace = max(span / took[0], 300 / took[1]) if at in through else (span + 300) / sum(took)
+        return dict(drift=drift, pace=pace, files=(usual, min(map(float, inside(at, 'cat /tmp/file').split()))), pings=int(inside(at, 'cat /tmp/pings 2> /dev/null || true') or 0))
 
     def talking(self, fellows):
         """How fast machines live that do nothing but tell each other ten times a second that they are still there."""
@@ -391,7 +399,7 @@ def said(mode, given, trips, wrong):
     total = judge.count(trips)
     line = f'{mode}, {given.machines} machine{"s with one time" * (given.machines > 1)}, {given.processors} processor{"s" * (given.processors > 1)}{" each" * (given.machines > 1)}'
     line += f', a whole system{" each" * (given.machines > 1)}' * given.system
-    line += f', the world {given.far:.0f} ms away' * (given.far > 0) + f', a net {given.slow_net:.0f} ms slower' * (given.slow_net > 0) + ': '
+    line += f', the world {given.far:.0f} ms away' * (given.far > 0) + f', a net {given.slow_net:.0f} ms slower' * (given.slow_net > 0) + f', over a bad line' * (given.bad > 0) + ': '
     line += f'{total["right"]} of {total["rounds"]} rounds right, {total["steps"]} steps, {total["answered"]} of {total["asked"]} questions answered, '
     if given.machines > 1:
         line += f'{total["heard"]} of {total["fellows"]} to each other, '
@@ -414,6 +422,7 @@ def main():
     parser.add_argument('--long', action='store_true')
     parser.add_argument('--slow-net', type=float, default=0)
     parser.add_argument('--far', type=float, default=0)
+    parser.add_argument('--bad', type=float, default=0)
     parser.add_argument('--system', action='store_true')
     how = parser.add_mutually_exclusive_group()
     how.add_argument('--fault', type=pathlib.Path)
@@ -427,7 +436,7 @@ def main():
     fault = given.fault.name if given.fault else None
     name = f'prove-{"system-" * given.system}{fault or mode}-{given.machines}-{given.processors}-{given.seed}'
     network = given.network or json.loads(vx('network', 'create', '--name', name, '--json'))['id']
-    made, trips, hands, outside, wrong_with = [], [], None, given.outside, []
+    made, trips, hands, outside, wrong_with, stood = [], [], None, given.outside, [], []
     try:
         if outside is None:
             made.append(machine(f'{name}-world', 1, network, 'outside.py'))
@@ -443,16 +452,27 @@ def main():
             inside(one['id'], f"cat > /file.py <<'X'\n{FILE}\nX")
         fellows = [answers(one, FELLOW) for one in machines]
         for one in machines if given.slow_net else []:
-            slow_net(one, given.slow_net)
+            net(one, 'delay', f'{given.slow_net}ms')
         world = made[0] if given.outside is None else None
         if world and given.far:
-            slow_net(world, given.far)
+            net(world, 'delay', f'{given.far}ms')
+        for one in made if given.bad else []:
+            # What takes longer than what comes behind it is overtaken.
+            net(one, 'delay', '20ms', '8ms', 'loss', f'{given.bad}%', 'duplicate', f'{given.bad}%')
         if world:
             inside(world['id'], f'nohup python3 /outside.py --call {" ".join(fellows)} >> /tmp/calls 2>&1 &')
-        hands = Round(machines, mode, world)
+        hands = Round(machines, mode, world, given.bad)
         for seed in range(given.seed, given.seed + given.rounds):
-            for trip in hands.trips(seed, outside, fellows if given.machines > 1 else [], given.long):
-                trip.update(far=given.far / 1e3, slow=given.slow_net / 1e3, together=int(given.machines > 1), round=seed)
+            for once_more in (True, False):
+                lived = hands.trips(seed, outside, fellows if given.machines > 1 else [], given.long)
+                for trip in lived:
+                    trip.update(far=given.far / 1e3, slow=given.slow_net / 1e3, bad=given.bad, together=int(given.machines > 1), round=seed)
+                # Whoever answers late because its server had other things to do says nothing about whoever asked.
+                still = hands.stood()
+                if still < judge.ANSWER / 2 or not once_more or not any(map(judge.faults, lived)):
+                    break
+                stood.append(still)
+            for trip in lived:
                 trips.append(trip)
                 wrong = judge.faults(trip)
                 if wrong:
@@ -477,6 +497,8 @@ def main():
     print(said(fault or mode, given, trips, wrong_with), flush=True)
     if lost:
         print(f'virtax lost {len(lost)} of the commands on the way: they were given once more', flush=True)
+    if stood:
+        print(f'{len(stood)} rounds in which the world outside stood still itself, for {max(stood):.1f} s at most, were lived once more', flush=True)
     total = judge.count(trips)
     right = total['right'] == total['rounds'] and not wrong_with
     return int(right if fault else not right)

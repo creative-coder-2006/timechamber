@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 #[path = "sealed.rs"]
 mod sealed;
-use sealed::{Piece, Sealed};
+use sealed::{Counts, Piece, Sealed};
 
 /// How long an answer is waited for before the question counts as one that gets none, such as a connection that is kept
 /// open for news.
@@ -329,11 +329,14 @@ impl Talk {
             heard: said.heard,
         };
         let (connection, web) = (said.with.protocol == TCP, said.with.far_port == WEB);
-        let words = said.words && self.sealed.counts(&piece, connection, web, now);
+        let mut counts = Counts::Not;
+        if said.words {
+            counts = self.sealed.counts(&piece, connection, web, now);
+        }
         if said.ours {
-            self.we_say(said, words, now);
+            self.we_say(said, counts, now);
         } else {
-            self.they_say(said, words, now);
+            self.they_say(said, counts == Counts::Fully, now);
         }
         // Whoever hangs up after a question may still wait for the answer, which ends when the other side hangs up too and
         // all of it has come.
@@ -341,8 +344,8 @@ impl Talk {
         self.over = self.we.ended && self.asked.is_none() && (hangs_up || !self.they.under_way());
     }
 
-    /// The machine says something: `words` is whether that is a question.
-    fn we_say(&mut self, said: &Said, words: bool, now: Instant) {
+    /// The machine says something, which `counts` as a question or does not.
+    fn we_say(&mut self, said: &Said, counts: Counts, now: Instant) {
         if said.with.protocol == TCP {
             let before = self.we.to;
             self.we.says(said);
@@ -352,18 +355,28 @@ impl Talk {
             if self.we.under_way() && self.we.to != before {
                 self.sent = Some(now);
             }
-        } else if words {
+        } else if counts != Counts::Not {
             self.sent = Some(now);
         }
-        if (words || said.opens()) && !self.they.ended {
+        // One more try to open the connection is the same question once more.
+        if self.they.ended || (said.opens() && self.asked.is_some()) {
+            return;
+        }
+        if counts == Counts::Fully || said.opens() {
             self.asked = Some(now);
             self.names += u32::from(said.with.names());
+        } else if counts == Counts::Hardly {
+            self.part = Some(now);
         }
     }
 
     /// The other side says something: `words` is whether that belongs to an answer.
     fn they_say(&mut self, said: &Said, words: bool, now: Instant) {
-        let answers = words || said.flags & SYN != 0;
+        // What it only says once more is no answer to what was asked since, unless something was missing.
+        let new = said.with.protocol != TCP
+            || self.they.under_way()
+            || self.they.to.is_none_or(|to| after(said.to, to));
+        let answers = new && (words || said.flags & SYN != 0);
         let mut confirms = answers;
         if said.with.protocol == TCP {
             // It has come, since it is here: unless something before it is missing. Then the machine says when all has.
@@ -407,7 +420,18 @@ impl Talk {
             || self.part.is_some_and(|came| within(came, part));
         let line = protocol == TCP
             && (self.we.under_way() || self.they.under_way() || self.full || (self.own && whole));
-        !self.over && ((self.own && answer) || (line && within(self.last, patience)))
+        // Who has not said a word may not be there. Whoever is confirms a try to open the connection at once.
+        let word = if self.they.to.is_none() {
+            FAR
+        } else {
+            patience
+        };
+        !self.over && ((self.own && answer) || (line && within(self.last, word)))
+    }
+
+    /// Whether this only tries once more to open the connection, since nobody has answered.
+    fn tries_again(&self, said: &Said) -> bool {
+        said.ours && said.opens() && self.they.to.is_none() && self.we.to == Some(said.to)
     }
 }
 
@@ -423,7 +447,8 @@ impl Talks {
             .entry(said.with)
             .or_insert_with(|| Talk::new(said.with.began(said.ours), now));
         let begins = said.flags & SYN != 0;
-        if said.opens() || (talk.over && (begins || (said.ours && said.words))) {
+        let opens = said.opens() && !talk.tries_again(&said);
+        if opens || (talk.over && (begins || (said.ours && said.words))) {
             *talk = Talk::new(said.with.began(said.ours), now);
         }
         if begins {

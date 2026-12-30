@@ -167,9 +167,9 @@ maker's simulator in place of the motors.
 | An idle hour | 3.1 s, about 1,150 times as fast |
 | A two-day wait, by the machine's own clock | 172,800.001 s |
 | A question to a real website, and a minute's sleep after it that is skipped | 0.12 s longer than the question alone, in the middle of 128 websites |
-| The change to virtax | 4,133 lines in 12 new files, 884 lines in 45 of virtax's own, and 3,541 lines of tests |
+| The change to virtax | 4,418 lines in 12 new files, 884 lines in 45 of virtax's own, and 4,015 lines of tests |
 | Changes to the machine's programs, its kernel or KVM | none |
-| Tests of the rules by themselves | 69. All 543 small changes to the rules make one of them fail |
+| Tests of the rules by themselves | 84. All 543 small changes to the rules make one of them fail |
 | Tasks that took longer | 25 of 358 and 7 of 99. In 28 of these 32 the AI took more steps that time |
 
 ## How it works
@@ -215,24 +215,24 @@ between them. A machine with nothing to do stays asleep through the others' leap
 
 - **A machine has many clocks, and they must never disagree.** Each processor has a counter and a timer of its own, KVM keeps one more
   clock, and there are an ACPI timer, a battery clock and the date. All move by the same step while no processor runs, and each
-  processor's own thread moves its processor ([`Clocks::shift`](virtax/clocks.rs#L751-L787), [`Errands`](virtax/clocks.rs#L64-L72)).
+  processor's own thread moves its processor ([`Clocks::shift`](virtax/clocks.rs#L814-L850), [`Errands`](virtax/clocks.rs#L64-L72)).
 - **"Does nothing" is not "waits for nothing".** Between a disk's answer and the interrupt that tells of it lie a few microseconds in
   which the machine looks idle and nothing is open. We made that gap longer on purpose: without the rule for it, a file that takes
-  0.15 s took 46 s by the machine's own clock ([`Control::stop`](virtax/chamber.rs#L254-L296), [`rests_until`](virtax/leap.rs#L23-L35)).
+  0.15 s took 46 s by the machine's own clock ([`Control::stop`](virtax/chamber.rs#L256-L298), [`rests_until`](virtax/leap.rs#L23-L35)).
 - **The internet answers in real time.** Skip a second while a question is out, and the machine gives up before the answer can come. So
   every conversation is followed by the ports, flags, numbers and lengths of its packets, never by what they say: answers in parts,
   from far away, over lines that were hung up halfway ([`Talk`](virtax/talk.rs#L281-L302)).
 - **Over HTTPS a server talks before it answers.** It hands out tickets for the next time and settles how to speak HTTP/2, all of it
   sealed. As long as that was taken for the answer, 27 of 309 questions to real websites ran into their time limit. The lengths of
-  what it says give it away. Now as many answers come in time as without skipping ([`is_answer`](virtax/sealed.rs#L194-L210)).
+  what it says give it away. Now as many answers come in time as without skipping ([`is_answer`](virtax/sealed.rs#L307-L332)).
 - **Several machines cannot be stopped at the same instant.** While one is looked at, another may just be sending it something. So each
   says what it ever sent and got, and only if the sums agree is nothing under way. Every order in which this can happen was walked
   through ([`Leader`](virtax/group.rs#L107-L113)).
 - **virtax has its own hands on the machine.** It may pause, save or move it in the middle of a skip, or give it another processor. It
-  gets the machine at once, and the machine's date stays as far ahead as it was ([`Chamber::let_go`](virtax/chamber.rs#L893-L898)). A
+  gets the machine at once, and the machine's date stays as far ahead as it was ([`Chamber::let_go`](virtax/chamber.rs#L905-L910)). A
   machine that was moved between two servers 60 times in the middle of a skip stood still for 28 ms, against 25 ms without one.
 - **It must never leave a machine standing.** If whoever controls the time crashes, or a monitor is killed, every machine goes on by
-  itself in ordinary time ([`Control::part`](virtax/chamber.rs#L475-L485)).
+  itself in ordinary time ([`Control::part`](virtax/chamber.rs#L481-L491)).
 - **Speed is all in the leap.** A year has about 380 million of them. Processors are watched without being stopped, and read and moved by
   their own threads at the same time: 71 µs from timer to timer instead of 157 µs in our first version.
 
@@ -277,7 +277,7 @@ which processors, network cards, packets and the monitors' own words can take tu
 was time skipped that somebody needed. Twenty rules broken on purpose were noticed there too, and so was each of 543 small changes to
 the code that decides.
 
-virtax has tests of its own, too. Of those for all that is changed, its clients included, 2,094 pass on GitHub's servers with the change in ([#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794)). 1 fails there with it and without it, and 197 need more than such a server has.
+virtax has tests of its own, too. Of those for all that is changed, its clients included, 2,079 pass on GitHub's servers with the change in ([#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794)). 1 fails there with it and without it, and 197 need more than such a server has.
 
 [How all of this is tested, and what it does not show](prove/README.md)
 

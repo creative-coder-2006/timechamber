@@ -32,6 +32,7 @@ class Fault:
 
 ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 900', 'safe'
 TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 50'
+BAD = '--machines 1 --processors 2 --bad 3'
 # Between a disk's answer and the interrupt that tells of it lie a few microseconds. Here it is half a millisecond.
 LATE = ('virtio/vhost_user.rs', '                link.frontend.set_vring_call(index, event)?;\n', '''                let late = vmm_sys_util::eventfd::EventFd::new(0)?;
                 let (heard, event) = (late.try_clone()?, event.try_clone()?);
@@ -103,7 +104,9 @@ FAULTS = [
     Fault('init-forgotten', 'a machine that asks whether its caller is still there is not given the time for the answer', 'virtio/vsock/connections.rs',
           '|| self.pings.open(Instant::now()))', '|| (self.pings.open(Instant::now()) && false))', SAFE, also=SLOW_ANSWERS),
     Fault('tickets-are-answers', 'the tickets that a server hands out over HTTPS are taken for its answer', 'sealed.rs',
-          'Self::Tls(tls) => tls.counts(piece),', 'Self::Tls(tls) => tls.counts(piece) || true,', FAR),
+          'Self::Tls(tls) => tls.counts(piece, now),', 'Self::Tls(tls) => tls.counts(piece, now).max(Counts::Fully),', FAR),
+    Fault('said-again-is-an-answer', 'what a server only says once more is taken for the answer to what was asked since', 'talk.rs',
+          '|| self.they.under_way()\n            || self.they.to.is_none_or(', '|| true\n            || self.they.to.is_none_or(', BAD),
     Fault('second-part-ignored', 'an answer counts as whole when its first part has come', 'talk.rs',
           'const MORE: Duration = Duration::from_secs(2);', 'const MORE: Duration = Duration::from_secs(0);', ONE),
     Fault('caller-not-missed', 'nobody notices that whoever controls the time is gone', 'chamber.rs',

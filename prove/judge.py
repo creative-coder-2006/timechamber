@@ -5,7 +5,8 @@ SOON = .01       # and an answer from outside this much: whenever machines are t
                  # and in `held` seconds of a trip it stood still for longer
 LATE = .25       # a nap may end this much too late: the machine shares its server with others
 ANSWER = 1.5     # an answer may take this much longer than the server waited
-WAYS = 12        # and so many times the way there and back, where that is far
+WAYS = 12        # and so many times the way there and back, where that is far,
+BAD = 7          # and so many seconds, where some of it is lost on the way
 STEP = .05       # the date and the stopwatch may differ this much over one step
 SHARE = 12       # so many times as long as it worked a step may take: the others want the processors too
 FILES = 4        # so many times as long as in ordinary time a file may take whose machine has nothing else to do,
@@ -27,7 +28,7 @@ ANSWERED = (*OUTSIDE, 'silence', 'fellow', 'compare')
 def faults(trip):
     """Everything that is wrong with a trip, in words; nothing for one that is right."""
     found = []
-    longest, held = ANSWER + WAYS * trip.get('far', 0), trip.get('held', 0) + SETTLE * trip.get('together', 0)
+    longest, held = ANSWER + WAYS * trip.get('far', 0) + BAD * (trip.get('bad', 0) > 0), trip.get('held', 0) + SETTLE * trip.get('together', 0)
     for step in trip['steps']:
         kind, asked, took = step['kind'], step['asked'], step['took']
         if step['error'] or not step['ok']:
@@ -60,7 +61,7 @@ def faults(trip):
     usual, skipped = trip.get('files', (1, 1))
     if skipped > usual * FILES + JITTER:
         found.append(f'files: {skipped:.3f} s for one that takes {usual:.3f} s in ordinary time')
-    if trip.get('pings', 3) < 3:
+    if trip.get('pings', 3) < 3 and not trip.get('bad'):
         found.append(f'ping: {trip["pings"]} of 3 came back while there was nothing else to do')
     for wrong, took in trip.get('calls', []):
         if wrong != '-':

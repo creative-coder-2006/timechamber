@@ -50,6 +50,20 @@ jobs:
           rustc --edition 2024 -O --test virtax/group.rs -o walk
           ./walk --ignored --nocapture | "$GITHUB_WORKSPACE/.github/say.sh"
 
+  # What the rule for the internet guesses, against what a real browser really asked real websites.
+  truth:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tcpdump tshark > /dev/null
+          prove/truth.py --websites 30 --seed ${{ matrix.seed }}${{ github.event_name == 'workflow_dispatch' && github.run_number || '' }} | "$GITHUB_WORKSPACE/.github/say.sh"
+
   # virtax with Timechamber in it.
   build:
     runs-on: ubuntu-26.04
@@ -89,6 +103,8 @@ jobs:
           restore-keys: programs-
       - run: |
           sudo apt-get install -y -qq erofs-utils > /dev/null
+          # The tests of the ingress listen at port 80.
+          sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=0
           tools/build.sh all > /dev/null
           cd "build/virtax-$(cat virtax/VERSION)"
           export PATH="$GITHUB_WORKSPACE/build/kit/zig:$GITHUB_WORKSPACE/build/kit/bin:$GITHUB_WORKSPACE/build/kit/go/bin:$PATH" VIRTAX_RELEASE=$(cat ../../virtax/VERSION)
@@ -153,6 +169,7 @@ jobs:
           - {name: three machines with one time, with: --machines 3 --processors 1, seed: 6}
           - {name: two machines on a slow net, with: --machines 2 --processors 2 --slow-net 5, seed: 7}
           - {name: a whole system, with: --processors 2 --system, seed: 8}
+          - {name: over a bad line, with: --processors 2 --bad 1, seed: 9}
         server: [1, 2]
     name: rounds, ${{ matrix.kind.name }} (${{ matrix.server }})
     steps:

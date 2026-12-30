@@ -82,15 +82,10 @@ impl Errands {
         }
     }
 
-    /// Whether the threads of so many processors and the time control's have to share the server's. Then whoever waits for
-    /// another one sleeps instead of looking on: it would only keep that one waiting.
+    /// Whether the server has no processor to spare. Then whoever waits for another one sleeps instead of looking on: it
+    /// would only keep that one waiting.
     pub fn crowded(&self) -> bool {
         self.crowded.load(Ordering::Relaxed)
-    }
-
-    fn crowd(&self, processors: usize) {
-        let there = std::thread::available_parallelism().map_or(1, usize::from);
-        self.crowded.store(processors >= there, Ordering::Relaxed);
     }
 
     /// Takes on errand `number` for processor `id`, unless somebody has. Each errand is taken on once for each, and only
@@ -143,6 +138,65 @@ impl Errands {
             }
             std::hint::spin_loop();
         }
+    }
+}
+
+/// Whether the server has a processor to spare. It has none if this machine alone needs them all, nor if the time
+/// control's own thread had to wait for one lately, because other machines or programs want them too. Whoever looks on
+/// then instead of sleeping keeps somebody from working, maybe the very one that it waits for.
+#[derive(Default)]
+struct Queue {
+    alone: bool,
+    /// Where the kernel says how long this thread has waited so far.
+    waits: Option<File>,
+    /// How long that was at the last look, and when that was.
+    last: Option<(u64, Instant)>,
+    until: Option<Instant>,
+}
+
+impl Queue {
+    /// How often it is looked, what part of the time a wait has to be to count, and for how long it does then.
+    const OFTEN: Duration = Duration::from_millis(5);
+    const PART: u32 = 50;
+    const STAYS: Duration = Duration::from_millis(100);
+
+    /// For the thread that this is called on, and a machine with so many processors.
+    fn begin(&mut self, processors: usize) {
+        let there = std::thread::available_parallelism().map_or(1, usize::from);
+        self.alone = processors >= there;
+        self.waits = File::open("/proc/thread-self/schedstat").ok();
+        self.last = None;
+    }
+
+    /// How long this thread has waited for a processor so far, in nanoseconds.
+    fn waited(&self) -> Option<u64> {
+        let mut text = [0u8; 80];
+        let length = self.waits.as_ref()?.read_at(&mut text, 0).ok()?;
+        let text = std::str::from_utf8(text.get(..length)?).ok()?;
+        text.split_ascii_whitespace().nth(1)?.parse().ok()
+    }
+
+    fn look(&mut self) -> bool {
+        let now = Instant::now();
+        if self.last.is_none_or(|(_, then)| now - then >= Self::OFTEN)
+            && let Some(waited) = self.waited()
+        {
+            self.note(waited, now);
+        }
+        self.crowded(now)
+    }
+
+    fn note(&mut self, waited: u64, now: Instant) {
+        if let Some((before, then)) = self.last.replace((waited, now)) {
+            let wait = Duration::from_nanos(waited.saturating_sub(before));
+            if wait > (now - then) / Self::PART {
+                self.until = Some(now + Self::STAYS);
+            }
+        }
+    }
+
+    fn crowded(&self, now: Instant) -> bool {
+        self.alone || self.until.is_some_and(|until| now < until)
     }
 }
 
@@ -523,6 +577,7 @@ pub struct Clocks {
     /// How far the machine's date was ahead when it started here, and by how many cycles its time was moved since.
     started_ahead: i64,
     moved: i64,
+    queue: Queue,
 }
 
 // SAFETY: a pthread_t only names a processor's thread, and the time control is dropped before those are joined.
@@ -553,6 +608,7 @@ impl Clocks {
             read_at: (0, Instant::now()),
             started_ahead: ahead(),
             moved: 0,
+            queue: Queue::default(),
         }
     }
 
@@ -581,13 +637,19 @@ impl Clocks {
         self.gate.errands.crowded()
     }
 
+    /// Notes whether the server has a processor to spare.
+    pub fn look_around(&mut self) {
+        let crowded = self.queue.look();
+        self.gate.errands.crowded.store(crowded, Ordering::Relaxed);
+    }
+
     /// Whether virtax wants the machine to run: not while it is paused or saved, nor once it is to stop.
     pub fn may_run(&self) -> bool {
         self.gate.runs() && !self.over.load(Ordering::Relaxed)
     }
 
     /// Has KVM look on for a moment before a sleeping processor's thread sleeps, or as long as it does by itself.
-    pub fn linger(&self, linger: bool) {
+    pub fn linger(&mut self, linger: bool) {
         let by_itself = || {
             std::fs::read_to_string("/sys/module/kvm/parameters/halt_poll_ns")
                 .ok()
@@ -595,7 +657,8 @@ impl Clocks {
                 .unwrap_or(200_000)
         };
         let present = self.gate.present().into_iter().filter(|present| *present);
-        self.gate.errands.crowd(present.count());
+        self.queue.begin(present.count());
+        self.look_around();
         let mut asked = [0u32; 26];
         asked[0] = KVM_CAP_HALT_POLL;
         asked[2] = if linger { LINGER } else { by_itself() };
@@ -800,6 +863,34 @@ mod tests {
                 beside.rests
             })
             .collect()
+    }
+
+    #[test]
+    fn a_server_is_crowded_once_somebody_waits_for_a_processor() {
+        let start = Instant::now();
+        let at = |millis| start + Duration::from_millis(millis);
+        let mut queue = Queue::default();
+        // A few microseconds now and then are nothing.
+        queue.note(0, at(0));
+        queue.note(50_000, at(5));
+        assert!(!queue.crowded(at(5)));
+        // A whole millisecond is something, and counts for a while.
+        queue.note(1_050_000, at(10));
+        queue.note(1_050_000, at(15));
+        assert!(queue.crowded(at(15)) && queue.crowded(at(109)));
+        assert!(!queue.crowded(at(110)));
+        // A machine that needs all processors by itself never leaves one to spare.
+        queue.alone = true;
+        assert!(queue.crowded(at(500)));
+    }
+
+    #[test]
+    fn the_kernel_says_how_long_a_thread_waited() {
+        let mut queue = Queue::default();
+        queue.begin(usize::MAX);
+        assert_eq!(queue.waited().is_some(), queue.waits.is_some());
+        assert!(queue.look(), "nobody has so many processors");
+        assert_eq!(queue.last.is_some(), queue.waits.is_some());
     }
 
     #[test]

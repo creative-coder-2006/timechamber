@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the records rounds.csv, programs.csv, faults.csv and virtax-tests.csv of what the tests in prove/ said at their end. That
+"""Makes the records rounds.csv, programs.csv, truth.csv, faults.csv and virtax-tests.csv of what the tests in prove/ said at their end. That
 is kept word for word in said/: a file for each run on GitHub, and rented.txt for the servers that were rented.
   gather.py            makes the records anew
   gather.py --check    ends with 1 if they are not what said/ says
@@ -9,13 +9,15 @@ import csv, io, json, os, pathlib, re, sys, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 API = 'https://api.github.com/repos/creative-coder-2006/timechamber/'
-ROUNDS = re.compile(r'^live, (?P<machines>\d+) machines?(?: with one time)?, (?P<processors>\d+) processors?(?: each)?(?:, a whole (?P<whole_system>system)(?: each)?)?(?:, the world (?P<far_ms>\d+) ms away)?(?:, a net (?P<slow_net_ms>\d+) ms slower)?: '
+ROUNDS = re.compile(r'^live, (?P<machines>\d+) machines?(?: with one time)?, (?P<processors>\d+) processors?(?: each)?(?:, a whole (?P<whole_system>system)(?: each)?)?(?:, the world (?P<far_ms>\d+) ms away)?(?:, a net (?P<slow_net_ms>\d+) ms slower)?(?P<bad_line>, over a bad line)?: '
                     r'(?P<rounds_right>\d+) of (?P<rounds>\d+) rounds right, (?P<steps>\d+) steps, (?P<questions_answered>\d+) of (?P<questions>\d+) questions answered, '
                     r'(?:(?P<each_other_answered>\d+) of (?P<each_other>\d+) to each other, )?(?:(?P<callers_served>\d+) of (?P<callers>\d+) callers from outside served, )?'
                     r'a clock went back (?P<clock_went_back>\d+) times in (?P<looks_at_the_clock>\d+) looks, (?P<seconds_lived>\d+) s lived in (?P<seconds_taken>\d+) s, '
                     r'naps late by (?P<nap_late_ms_middle>[\d.]+) ms in the middle and (?P<nap_late_ms_most>[\d.]+) ms at most', re.M)
-COLUMNS = ['run', 'machines', 'processors', 'whole_system', 'far_ms', 'slow_net_ms', 'rounds', 'rounds_right', 'steps', 'questions', 'questions_answered', 'each_other', 'each_other_answered',
+COLUMNS = ['run', 'machines', 'processors', 'whole_system', 'far_ms', 'slow_net_ms', 'bad_line', 'rounds', 'rounds_right', 'steps', 'questions', 'questions_answered', 'each_other', 'each_other_answered',
            'callers', 'callers_served', 'looks_at_the_clock', 'clock_went_back', 'seconds_lived', 'seconds_taken', 'nap_late_ms_middle', 'nap_late_ms_most']
+TRUTH = re.compile(r'^over (?P<over>HTTP/2 and older|HTTP/3): (?P<questions>\d+) questions in (?P<conversations>\d+) conversations, (?P<waited_for>\d+) waited for until the answer came; '
+                   r'of (?P<alone>\d+) asked by themselves (?P<alone_in_full>\d+) would have been for 8 s; of (?P<seconds_waited>\d+) s waited (?P<seconds_for_nothing>\d+) for nothing$', re.M)
 FAULT = re.compile(r'^(?P<what>noticed|NOT NOTICED|no harm) +(?P<fault>[\w-]+): (?P<words>.*?): (?P<said>.*) \((?P<seconds>\d+) s\)$', re.M)
 # What is said of each program. Several lines of PostgreSQL's and of the websites' are added up. Of the others the last one
 # counts, and of the years the longest. A line on websites that does not compare with ordinary time is how it was at first.
@@ -37,7 +39,7 @@ def rounds(runs):
     for run, text in runs.items():
         for one in ROUNDS.finditer(text):
             row = one.groupdict(default=0)
-            yield dict(row, run=run, whole_system=int(bool(row['whole_system'])))
+            yield dict(row, run=run, **{what: int(bool(row[what])) for what in ('whole_system', 'bad_line')})
 
 
 def programs(runs):
@@ -80,6 +82,12 @@ def tests(runs):
     return []
 
 
+def truth(runs):
+    for run, text in runs.items():
+        for one in TRUTH.finditer(text):
+            yield dict(run=run, **one.groupdict())
+
+
 def fetch(run):
     """What a run on GitHub said, job by job. Whoever is not signed in may ask GitHub sixty times an hour, which is enough for one."""
     def ask(what):
@@ -100,7 +108,7 @@ def main():
     if set(sys.argv[1:]) - {'--check', *given}:
         sys.exit(__doc__)
     runs, wrong = said(), []
-    for name, rows in (('rounds', rounds(runs)), ('programs', programs(runs)), ('faults', faults(runs)), ('virtax-tests', tests(runs))):
+    for name, rows in (('rounds', rounds(runs)), ('programs', programs(runs)), ('truth', truth(runs)), ('faults', faults(runs)), ('virtax-tests', tests(runs))):
         rows, out = list(rows), io.StringIO()
         if not rows:
             continue

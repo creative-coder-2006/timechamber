@@ -9,7 +9,8 @@ theirs.  outside.py [PORT [CERTIFICATE]]
   GET /clock/WORD                 answers at once with what this machine's stopwatch says
   a datagram SECONDS WORD         is answered with the word after that long, or never if SECONDS is negative
 
-With a CERTIFICATE, a file that has the key in it too, it answers the same over HTTPS, at that one's own port.
+With a CERTIFICATE, a file that has the key in it too, it answers the same over HTTPS, at that one's own port, and notes in
+/tmp/stood whenever it stood still itself.
 
 outside.py --call HOST:PORT...    calls these again and again, as anybody may, and writes a line for each call: what was
                                   wrong with it, and how long it took
@@ -26,6 +27,8 @@ BETWEEN = .25
 # How much it writes at a time: as much as goes out before anybody has to say that some of it came. Whoever is far away gets
 # the next of it only after one more way there and back.
 WRITE = 10 * 1448
+# Where the world outside notes whenever it stood still itself for so many seconds: its server may have other things to do.
+STOOD, AWHILE = '/tmp/stood', .3
 
 
 def long(word, length):
@@ -89,6 +92,17 @@ def datagrams(port):
             pass
 
 
+def beats():
+    last = time.monotonic()
+    while True:
+        time.sleep(.05)
+        now = time.monotonic()
+        if now - last > AWHILE:
+            with open(STOOD, 'a') as f:
+                print(f'{now - last:.3f}', file=f)
+        last = now
+
+
 def call(whom):
     for count, one in enumerate(itertools.cycle(whom)):
         time.sleep(random.uniform(.3, 3))
@@ -143,4 +157,5 @@ elif __name__ == '__main__':
     threading.Thread(target=datagrams, args=(port,), daemon=True).start()
     if len(sys.argv) > 2:
         threading.Thread(target=sealed, args=(sys.argv[2],), daemon=True).start()
+        threading.Thread(target=beats, daemon=True).start()
     Server(('0.0.0.0', port), Outside).serve_forever()

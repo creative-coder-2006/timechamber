@@ -2522,10 +2522,10 @@ index 091604a85..e80158d4b 100644
          let of_day = seconds % 86_400;
 diff --git a/worker/vmm/src/vm/chamber.rs b/worker/vmm/src/vm/chamber.rs
 new file mode 100644
-index 000000000..908509e88
+index 000000000..2a937f5ae
 --- /dev/null
 +++ b/worker/vmm/src/vm/chamber.rs
-@@ -0,0 +1,932 @@
+@@ -0,0 +1,944 @@
 +//! Time control for a machine, or for several that share one time: lets them live an exact span of their own time, taking
 +//! them straight to the next timer whenever all of them only wait, and holds them still in between with their clocks
 +//! stopped. Spoken to over a socket beside the vmm's own. leap.rs says when a machine rests, group.rs when machines that
@@ -2696,6 +2696,8 @@ index 000000000..908509e88
 +    unseen: (Vec<u16>, Instant),
 +    /// When this machine may be stopped again after a stop that came to nothing, and how long that was put off.
 +    again: (Instant, Duration),
++    /// When it was seen last that only somebody outside keeps this machine, if it was so at the last look.
++    kept: Option<Instant>,
 +    /// When it was last looked whether the caller is still there, and whether anything came for the stopped machine. Kept
 +    /// from one leap to the next: each takes much less time than there is between two looks.
 +    asked: Instant,
@@ -2842,13 +2844,17 @@ index 000000000..908509e88
 +
 +    /// Whether this machine, which runs, seems to rest: seen from beside it.
 +    fn seems_to_rest(&mut self, listen: bool, waited: &mut Duration) -> bool {
++        let kept = self.kept.take();
 +        if !self.clocks.rests() || self.device_owes() || Instant::now() < self.again.0 {
 +            return false;
 +        }
 +        if listen && self.wire.waits() {
-+            // Nothing keeps the machine but somebody outside.
++            // Nothing keeps the machine but somebody outside, since it was so at the last look as well.
++            let since = kept.unwrap_or_else(Instant::now);
 +            std::thread::sleep(BREAK / 2);
-+            *waited += BREAK / 2;
++            let now = Instant::now();
++            *waited += now - since;
++            self.kept = Some(now);
 +            return false;
 +        }
 +        true
@@ -3060,6 +3066,7 @@ index 000000000..908509e88
 +            }
 +            if self.asked.elapsed() > LONG_BREAK {
 +                self.asked = Instant::now();
++                self.clocks.look_around();
 +                if called(from) {
 +                    break;
 +                }
@@ -3186,6 +3193,10 @@ index 000000000..908509e88
 +        loop {
 +            if !self.clocks.may_run() {
 +                return Err(taken());
++            }
++            if self.asked.elapsed() > LONG_BREAK {
++                self.asked = Instant::now();
++                self.clocks.look_around();
 +            }
 +            let mut said = None;
 +            while let Some(word) = line.hears()? {
@@ -3380,6 +3391,7 @@ index 000000000..908509e88
 +            wire: Wire::silent(),
 +            unseen: (Vec::new(), Instant::now()),
 +            again: (Instant::now(), Duration::ZERO),
++            kept: None,
 +            asked: Instant::now(),
 +            looked: Instant::now(),
 +            hands: hands.clone(),
@@ -3460,10 +3472,10 @@ index 000000000..908509e88
 +}
 diff --git a/worker/vmm/src/vm/clocks.rs b/worker/vmm/src/vm/clocks.rs
 new file mode 100644
-index 000000000..34230fa33
+index 000000000..e75026a42
 --- /dev/null
 +++ b/worker/vmm/src/vm/clocks.rs
-@@ -0,0 +1,878 @@
+@@ -0,0 +1,969 @@
 +//! A machine's processors and clocks in the hands of the time control: it sees from beside them when all processors
 +//! sleep, holds them, reads how they are, and moves whatever the machine counts its time by, all of it at once.
 +
@@ -3548,15 +3560,10 @@ index 000000000..34230fa33
 +        }
 +    }
 +
-+    /// Whether the threads of so many processors and the time control's have to share the server's. Then whoever waits for
-+    /// another one sleeps instead of looking on: it would only keep that one waiting.
++    /// Whether the server has no processor to spare. Then whoever waits for another one sleeps instead of looking on: it
++    /// would only keep that one waiting.
 +    pub fn crowded(&self) -> bool {
 +        self.crowded.load(Ordering::Relaxed)
-+    }
-+
-+    fn crowd(&self, processors: usize) {
-+        let there = std::thread::available_parallelism().map_or(1, usize::from);
-+        self.crowded.store(processors >= there, Ordering::Relaxed);
 +    }
 +
 +    /// Takes on errand `number` for processor `id`, unless somebody has. Each errand is taken on once for each, and only
@@ -3609,6 +3616,65 @@ index 000000000..34230fa33
 +            }
 +            std::hint::spin_loop();
 +        }
++    }
++}
++
++/// Whether the server has a processor to spare. It has none if this machine alone needs them all, nor if the time
++/// control's own thread had to wait for one lately, because other machines or programs want them too. Whoever looks on
++/// then instead of sleeping keeps somebody from working, maybe the very one that it waits for.
++#[derive(Default)]
++struct Queue {
++    alone: bool,
++    /// Where the kernel says how long this thread has waited so far.
++    waits: Option<File>,
++    /// How long that was at the last look, and when that was.
++    last: Option<(u64, Instant)>,
++    until: Option<Instant>,
++}
++
++impl Queue {
++    /// How often it is looked, what part of the time a wait has to be to count, and for how long it does then.
++    const OFTEN: Duration = Duration::from_millis(5);
++    const PART: u32 = 50;
++    const STAYS: Duration = Duration::from_millis(100);
++
++    /// For the thread that this is called on, and a machine with so many processors.
++    fn begin(&mut self, processors: usize) {
++        let there = std::thread::available_parallelism().map_or(1, usize::from);
++        self.alone = processors >= there;
++        self.waits = File::open("/proc/thread-self/schedstat").ok();
++        self.last = None;
++    }
++
++    /// How long this thread has waited for a processor so far, in nanoseconds.
++    fn waited(&self) -> Option<u64> {
++        let mut text = [0u8; 80];
++        let length = self.waits.as_ref()?.read_at(&mut text, 0).ok()?;
++        let text = std::str::from_utf8(text.get(..length)?).ok()?;
++        text.split_ascii_whitespace().nth(1)?.parse().ok()
++    }
++
++    fn look(&mut self) -> bool {
++        let now = Instant::now();
++        if self.last.is_none_or(|(_, then)| now - then >= Self::OFTEN)
++            && let Some(waited) = self.waited()
++        {
++            self.note(waited, now);
++        }
++        self.crowded(now)
++    }
++
++    fn note(&mut self, waited: u64, now: Instant) {
++        if let Some((before, then)) = self.last.replace((waited, now)) {
++            let wait = Duration::from_nanos(waited.saturating_sub(before));
++            if wait > (now - then) / Self::PART {
++                self.until = Some(now + Self::STAYS);
++            }
++        }
++    }
++
++    fn crowded(&self, now: Instant) -> bool {
++        self.alone || self.until.is_some_and(|until| now < until)
 +    }
 +}
 +
@@ -3989,6 +4055,7 @@ index 000000000..34230fa33
 +    /// How far the machine's date was ahead when it started here, and by how many cycles its time was moved since.
 +    started_ahead: i64,
 +    moved: i64,
++    queue: Queue,
 +}
 +
 +// SAFETY: a pthread_t only names a processor's thread, and the time control is dropped before those are joined.
@@ -4019,6 +4086,7 @@ index 000000000..34230fa33
 +            read_at: (0, Instant::now()),
 +            started_ahead: ahead(),
 +            moved: 0,
++            queue: Queue::default(),
 +        }
 +    }
 +
@@ -4047,13 +4115,19 @@ index 000000000..34230fa33
 +        self.gate.errands.crowded()
 +    }
 +
++    /// Notes whether the server has a processor to spare.
++    pub fn look_around(&mut self) {
++        let crowded = self.queue.look();
++        self.gate.errands.crowded.store(crowded, Ordering::Relaxed);
++    }
++
 +    /// Whether virtax wants the machine to run: not while it is paused or saved, nor once it is to stop.
 +    pub fn may_run(&self) -> bool {
 +        self.gate.runs() && !self.over.load(Ordering::Relaxed)
 +    }
 +
 +    /// Has KVM look on for a moment before a sleeping processor's thread sleeps, or as long as it does by itself.
-+    pub fn linger(&self, linger: bool) {
++    pub fn linger(&mut self, linger: bool) {
 +        let by_itself = || {
 +            std::fs::read_to_string("/sys/module/kvm/parameters/halt_poll_ns")
 +                .ok()
@@ -4061,7 +4135,8 @@ index 000000000..34230fa33
 +                .unwrap_or(200_000)
 +        };
 +        let present = self.gate.present().into_iter().filter(|present| *present);
-+        self.gate.errands.crowd(present.count());
++        self.queue.begin(present.count());
++        self.look_around();
 +        let mut asked = [0u32; 26];
 +        asked[0] = KVM_CAP_HALT_POLL;
 +        asked[2] = if linger { LINGER } else { by_itself() };
@@ -4266,6 +4341,34 @@ index 000000000..34230fa33
 +                beside.rests
 +            })
 +            .collect()
++    }
++
++    #[test]
++    fn a_server_is_crowded_once_somebody_waits_for_a_processor() {
++        let start = Instant::now();
++        let at = |millis| start + Duration::from_millis(millis);
++        let mut queue = Queue::default();
++        // A few microseconds now and then are nothing.
++        queue.note(0, at(0));
++        queue.note(50_000, at(5));
++        assert!(!queue.crowded(at(5)));
++        // A whole millisecond is something, and counts for a while.
++        queue.note(1_050_000, at(10));
++        queue.note(1_050_000, at(15));
++        assert!(queue.crowded(at(15)) && queue.crowded(at(109)));
++        assert!(!queue.crowded(at(110)));
++        // A machine that needs all processors by itself never leaves one to spare.
++        queue.alone = true;
++        assert!(queue.crowded(at(500)));
++    }
++
++    #[test]
++    fn the_kernel_says_how_long_a_thread_waited() {
++        let mut queue = Queue::default();
++        queue.begin(usize::MAX);
++        assert_eq!(queue.waited().is_some(), queue.waits.is_some());
++        assert!(queue.look(), "nobody has so many processors");
++        assert_eq!(queue.last.is_some(), queue.waits.is_some());
 +    }
 +
 +    #[test]
@@ -6061,42 +6164,97 @@ index 577fc5a1f..96a673dba 100644
      }
 diff --git a/worker/vmm/src/vm/sealed.rs b/worker/vmm/src/vm/sealed.rs
 new file mode 100644
-index 000000000..6864e36a7
+index 000000000..1d133330d
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed.rs
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,405 @@
 +//! What of a sealed conversation is a question or an answer, and what is only housekeeping. Nobody outside sees what is
 +//! said over TLS or QUIC, but how long each piece of it is, and that tells most of it. The tickets for the next time that
 +//! a server hands out once a connection stands, the settings of HTTP/2 and the confirmations of QUIC come at once, however
 +//! long the answer takes. Whoever took them for the answer would skip the wait for the real one.
 +//!
-+//! The numbers are measured: over TLS at the front pages of 132 websites, and over QUIC at 8 that Chrome loaded.
++//! The numbers are measured: at the front pages of 132 websites, and in 3300 conversations of Chrome's with 136 websites that
++//! were opened with its own keys, so that it is known what each piece really was. prove/truth.py does that anew.
 +
 +use std::ops::RangeInclusive;
 +use std::time::{Duration, Instant};
 +
-+/// The kinds of TLS records that matter here, and how long a record's head is.
++/// The kinds of TLS records, the version that stands in all of them, how long a record's head is, and the most behind it.
++const CIPHER: u8 = 20;
 +const HANDSHAKE: u8 = 22;
 +const DATA: u8 = 23;
++const KINDS: RangeInclusive<u8> = CIPHER..=DATA;
++const SINCE: [u8; 2] = [3, 3];
 +const HEAD: usize = 5;
++const RECORD: usize = (16 << 10) + 2048;
 +/// No hello is as short as this, and everything that the older TLS 1.2 says after it is, at least at the end.
 +const HELLO: usize = 100;
-+/// How long tickets are: 74 to 581 bytes there, one or two of them, whose lengths differed by 16 bytes at most.
++/// How long tickets are: 74 to 991 bytes there, one or two of them, whose lengths differed by 16 bytes at most. And how soon
++/// after the machine's last word of the handshake they come: all but 12 of 2266 did, and for one of these a question was open.
 +const TICKET: RangeInclusive<usize> = 64..=1500;
 +const ALIKE: usize = 16;
-+/// With what is shorter HTTP/2 is set up: 75 bytes at most there, while the shortest answer began with 112.
++const TICKETS: Duration = Duration::from_millis(500);
++/// With what is shorter HTTP/2 is set up: all but 2 of 2926 records were. What is shorter than any ticket has the settings
++/// in it.
 +const SHORT: usize = 80;
-+/// The same once the first answer has come: only confirmations are left, and none has more than two of them in it.
++const SETTINGS: usize = 74;
++/// The same once the settings or an answer have come: only confirmations are left, and 3 records had more than two of them in
++/// it. The shortest answer that came first had 55 bytes, but for 3 without a word. The older TLS 1.2 adds so much more to each.
 +const SHORTER: usize = 44;
++const OLDER: usize = 7;
 +
-+/// The bits of a QUIC datagram's first byte that say that it is one, and that it belongs to the handshake.
++/// With what is shorter Chrome begins HTTP/2: with 87 bytes there, and older ones with 93, while its first question over the
++/// older HTTP had more than 200. And how long its housekeeping in HTTP/2 is: what confirms the settings, what says "go on" or
++/// "stop", what says how urgent something is, and a ping. It sent 5502 records that were so long, and 11 of them belonged to a
++/// question.
++const BEGINS: usize = 150;
++const HOUSE: [usize; 4] = [26, 30, 31, 34];
++
++/// The bits of a QUIC datagram's first byte that say that it is one, and that it opens the line or is said before it stands;
++/// and those that tell what of that it is: the first words, a question sent early, or the end of the handshake.
 +const QUIC: u8 = 0x40;
 +const LONG: u8 = 0x80;
-+/// What is shorter only confirms: 3974 of Chrome's 3988 confirmations were, and none of its 545 questions.
++const KIND: u8 = 0x30;
++const FIRST: u8 = 0x00;
++const EARLY: u8 = 0x10;
++/// What of the machine's is shorter only confirms: 68839 of Chrome's 80160 confirmations were, and 128 of its 12605 questions,
++/// none of which was shorter than the second number. And what of a server's is, once its housekeeping is over: 12692 of 13113
++/// confirmations were, while 173 of 12743 answers had no longer piece.
 +const CONFIRMS: usize = 56;
-+/// How long after the handshake housekeeping comes, and how much of it: within 45 ms there, and 1981 bytes at most.
-+const HOUSEKEEPING: Duration = Duration::from_millis(50);
++const NO_QUESTION: usize = 47;
++const NO_ANSWER: usize = 49;
++/// But whoever confirms does so at once: of 23750 confirmations between those numbers 4 came so long after the server had said
++/// anything, and 110 of 128 questions did.
++const AT_ONCE: Duration = Duration::from_millis(50);
++/// How soon after its first word beyond the handshake a server's housekeeping comes, and how much of it: all but 26 of 1145
++/// pieces came sooner, as Facebook's second tickets do not, and it was 1981 bytes at most.
++const HOUSEKEEPING: Duration = Duration::from_millis(10);
 +const MOST: usize = 2500;
++/// How long Chrome's first datagrams are, 858 times out of 858 and as nobody else's: by that and by the version of QUIC its
++/// conversations are told from others. As long as it has asked nothing, what is shorter than the last number only sets up the
++/// line: 1157 of 1212 pieces were, and 6 of its 632 first questions.
++const CHROME_FIRST: usize = 1250;
++const VERSION: [u8; 4] = [0, 0, 0, 1];
++const ASKS: usize = 230;
++
++/// What a piece of a conversation counts for.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
++pub enum Counts {
++    /// For nothing: it only keeps house.
++    #[default]
++    Not,
++    /// It is the machine's, and most likely keeps house as well, so that nobody answers it. But a question could happen to
++    /// be as long: so it is waited for a while, as another part of an answer is.
++    Hardly,
++    /// It is a question, or belongs to an answer.
++    Fully,
++}
++
++impl From<bool> for Counts {
++    fn from(fully: bool) -> Self {
++        if fully { Self::Fully } else { Self::Not }
++    }
++}
 +
 +/// What is known of a conversation by what it is sealed with.
 +#[derive(Clone, Copy, Debug, Default)]
@@ -6123,7 +6281,7 @@ index 000000000..6864e36a7
 +impl Sealed {
 +    /// Whether a piece is a question, if the machine says it, or belongs to an answer, if the other side does. `web` is
 +    /// whether the conversation is one with a web server's port, by a connection or by datagrams.
-+    pub fn counts(&mut self, piece: &Piece, connection: bool, web: bool, now: Instant) -> bool {
++    pub fn counts(&mut self, piece: &Piece, connection: bool, web: bool, now: Instant) -> Counts {
 +        match piece.bytes {
 +            [HANDSHAKE, 3, _, _, _, 1, ..] if connection && piece.ours => {
 +                // A second hello, where the server wants another one, begins nothing anew.
@@ -6139,8 +6297,8 @@ index 000000000..6864e36a7
 +            _ => {}
 +        }
 +        match self {
-+            Self::Open => true,
-+            Self::Tls(tls) => tls.counts(piece),
++            Self::Open => Counts::Fully,
++            Self::Tls(tls) => tls.counts(piece, now),
 +            Self::Quic(quic) => quic.counts(piece, now),
 +        }
 +    }
@@ -6164,8 +6322,13 @@ index 000000000..6864e36a7
 +    }
 +
 +    /// Tells the kind and length of each record whose head is complete with these `bytes`, the first of which has the
-+    /// number `from`. Whether they begin in the middle of a record; nothing if something before them is missing.
++    /// number `from`. Whether they begin in the middle of a record; nothing if something before them is missing, until some
++    /// begin with a head again.
 +    fn follow(&mut self, from: u32, bytes: &[u8], mut each: impl FnMut(u8, usize)) -> Option<bool> {
++        let missing = self.next.wrapping_sub(from).cast_signed() < 0;
++        if missing && is_head(bytes) {
++            *self = Self::from(from);
++        }
 +        let mut at = usize::try_from(self.next.wrapping_sub(from).cast_signed()).ok()?;
 +        let middle = at > 0 && self.come == 0;
 +        while let Some(byte) = bytes.get(at) {
@@ -6186,25 +6349,50 @@ index 000000000..6864e36a7
 +    }
 +}
 +
++/// Whether these bytes look like the head of a record. Sealed ones do so once in sixteen million times by chance.
++fn is_head(bytes: &[u8]) -> bool {
++    matches!(bytes, [kind, one, two, high, low, ..] if KINDS.contains(kind)
++        && [*one, *two] == SINCE
++        && usize::from(u16::from_be_bytes([*high, *low])) <= RECORD)
++}
++
++/// Whether the first cipher that a hello offers is none. Chrome does that, and so does all that is built from it, so that
++/// servers get used to what they do not know (RFC 8701). All of its 3018 hellos there did, and none of seven other programs.
++fn is_chrome(hello: &[u8]) -> bool {
++    // Before it stand the heads of the record and of the hello, its version, 32 bytes by chance, a name that has its length
++    // before it, and how many ciphers there are.
++    let name = HEAD + 4 + 2 + 32;
++    let first = hello
++        .get(name)
++        .map(|length| name + 1 + usize::from(*length) + 2);
++    let cipher = first.and_then(|first| hello.get(first..first + 2));
++    cipher.is_some_and(|cipher| cipher[0] == cipher[1] && cipher[0] & 15 == 10)
++}
++
 +/// A connection that is sealed with TLS, from the machine's hello on.
 +#[derive(Clone, Copy, Debug, Default)]
 +pub struct Tls {
 +    web: bool,
 +    we: Records,
 +    they: Records,
-+    /// Whether something was missing in between: whatever is said counts then, as if it were open.
-+    lost: bool,
 +    /// Whether the server has said anything, and how many sealed records the machine has said since. In TLS 1.3 the first
 +    /// one only ends the handshake, and in the `older` one before it, none does.
 +    spoke: bool,
 +    sealed: usize,
 +    older: bool,
++    /// When the machine said its last word of the handshake.
++    stands: Option<Instant>,
 +    /// The first record after the handshake that may be a ticket; whether no more can come; and whether an answer has come.
 +    ticket: Option<usize>,
 +    settled: bool,
 +    answered: bool,
-+    /// Whether the server's last record belongs to an answer.
-+    answers: bool,
++    /// Whether the settings of HTTP/2 have come; whether it is Chrome that asks, and whether that has begun HTTP/2.
++    settings: bool,
++    chrome: bool,
++    two: bool,
++    /// What the machine's last record counts for, and the server's.
++    asks: Counts,
++    answers: Counts,
 +}
 +
 +impl Tls {
@@ -6213,57 +6401,94 @@ index 000000000..6864e36a7
 +            web,
 +            we: Records::from(hello.from),
 +            they: Records::from(hello.heard),
++            chrome: is_chrome(hello.bytes),
 +            ..Self::default()
 +        }
 +    }
 +
-+    fn counts(&mut self, piece: &Piece) -> bool {
-+        if self.lost {
-+            return true;
-+        }
-+        let (mut counts, before) = (piece.ours, self.answers);
++    fn counts(&mut self, piece: &Piece, now: Instant) -> Counts {
 +        let mut side = if piece.ours { self.we } else { self.they };
++        let before = if piece.ours { self.asks } else { self.answers };
++        let mut counts = Counts::Not;
 +        let middle = side.follow(piece.from, piece.bytes, |kind, length| {
-+            if piece.ours {
-+                self.we_say(kind, length);
++            let one = if piece.ours {
++                self.we_say(kind, length, now)
 +            } else {
-+                self.they_say(kind, length);
-+                counts |= self.answers;
-+            }
++                self.they_say(kind, length, now)
++            };
++            counts = counts.max(one);
 +        });
++        // Of a record whose head is not complete yet, nobody knows how long it is.
++        let begun = piece.ours && side.come > 0;
 +        if piece.ours {
 +            self.we = side;
 +        } else {
 +            self.they = side;
 +        }
-+        self.lost = middle.is_none();
++        // Where something is missing, whatever is said counts, as if it were open. And whoever has asked nothing yet has its
++        // answer with whatever is said.
++        if middle.is_none() || begun || (!piece.ours && !self.has_asked()) {
++            return Counts::Fully;
++        }
 +        // The rest of a record is what its beginning was.
-+        counts || self.lost || !self.asks() || (middle == Some(true) && before)
++        if middle == Some(true) {
++            counts = counts.max(before);
++        }
++        counts
 +    }
 +
 +    /// Whether the machine has asked anything beyond the handshake.
-+    fn asks(&self) -> bool {
-+        self.sealed > usize::from(!self.older)
++    fn has_asked(&self) -> bool {
++        self.sealed > self.ends()
 +    }
 +
-+    fn we_say(&mut self, kind: u8, length: usize) {
++    /// How many of the machine's sealed records belong to the handshake.
++    fn ends(&self) -> usize {
++        usize::from(!self.older)
++    }
++
++    fn we_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
 +        self.older |= kind == HANDSHAKE && length < HELLO;
++        let more = if self.older { OLDER } else { 0 };
++        let keeps_house = self.two && HOUSE.iter().any(|house| house + more == length);
 +        // What is sealed before the server has said a word is a question sent early, and no end of the handshake.
-+        self.sealed += usize::from(kind == DATA && self.spoke);
++        if kind == DATA && self.spoke {
++            self.sealed += 1;
++            self.stands.get_or_insert(now);
++            self.two |= self.chrome && self.sealed == self.ends() + 1 && length < BEGINS;
++        }
++        // The end of the handshake asks nothing, and on the web nobody speaks before he is asked.
++        let ends = self.web && !self.older && self.sealed == 1;
++        self.asks = match kind {
++            DATA if keeps_house || ends => Counts::Hardly,
++            CIPHER if self.web && !self.older => Counts::Hardly,
++            _ => Counts::Fully,
++        };
++        self.asks
 +    }
 +
-+    fn they_say(&mut self, kind: u8, length: usize) {
++    fn they_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
 +        self.spoke = true;
-+        self.answers = kind != DATA || self.sealed == 0 || self.is_answer(length);
++        self.answers = (kind != DATA || self.sealed == 0 || self.is_answer(length, now)).into();
++        self.answers
 +    }
 +
 +    /// Whether a sealed record of the server's that comes after the handshake belongs to an answer.
-+    fn is_answer(&mut self, length: usize) -> bool {
-+        if self.web && length < if self.answered { SHORTER } else { SHORT } {
++    fn is_answer(&mut self, length: usize, now: Instant) -> bool {
++        let short = match (self.settings || self.answered, self.older) {
++            (false, _) => SHORT,
++            (true, false) => SHORTER,
++            (true, true) => SHORTER + OLDER,
++        };
++        if self.web && length < short {
 +            // HTTP/2 begins with such ones, and by then all tickets are out.
 +            self.settled = true;
-+            return false;
++            self.settings |= length < SETTINGS;
++            // Whoever has only begun HTTP/2 so far has all it wanted with the settings.
++            return self.settings && self.two && self.sealed == self.ends() + 1;
 +        }
++        let since = |stands: Instant| now.saturating_duration_since(stands);
++        self.settled |= self.stands.is_some_and(|stands| since(stands) >= TICKETS);
 +        if !self.settled && !self.older && TICKET.contains(&length) {
 +            let first = self.ticket.replace(length);
 +            self.settled = first.is_some();
@@ -6280,33 +6505,68 @@ index 000000000..6864e36a7
 +/// A conversation that is sealed with QUIC, as HTTP/3 is: here not even the ends of what is said can be seen.
 +#[derive(Clone, Copy, Debug, Default)]
 +pub struct Quic {
-+    /// Whether its beginning was heard, whether the machine has asked anything beyond the handshake, and since when the
-+    /// server says anything beyond it, and how much.
++    /// Whether it is Chrome that asks, whether the beginning was heard, whether the machine has asked anything beyond the
++    /// handshake, and since when the server says anything beyond it, and how much.
++    chrome: bool,
 +    begun: bool,
 +    asks: bool,
 +    stands: Option<Instant>,
 +    said: usize,
++    /// When the server last said anything at all.
++    heard: Option<Instant>,
 +}
 +
 +impl Quic {
-+    fn counts(&mut self, piece: &Piece, now: Instant) -> bool {
-+        if piece.length < CONFIRMS {
-+            return false;
-+        }
-+        let handshake = piece.bytes.first().is_some_and(|byte| byte & LONG != 0);
++    fn counts(&mut self, piece: &Piece, now: Instant) -> Counts {
++        let first = piece.bytes.first().copied().unwrap_or_default();
++        let handshake = first & LONG != 0;
 +        if piece.ours {
-+            self.asks |= !handshake;
-+            return true;
++            return self.we_say(handshake.then_some(first & KIND), piece, now);
++        }
++        self.heard = Some(now);
++        if !handshake {
++            self.stands.get_or_insert(now);
++        }
++        if piece.length < NO_ANSWER {
++            return Counts::Not;
 +        }
 +        if handshake {
 +            self.begun = true;
-+            return !self.asks;
++            return (!self.asks).into();
 +        }
-+        let stands = *self.stands.get_or_insert(now);
 +        self.said = self.said.saturating_add(piece.length);
-+        let housekeeping =
-+            self.said <= MOST && now.saturating_duration_since(stands) < HOUSEKEEPING;
-+        !self.asks || !self.begun || !housekeeping
++        let since = |stands: Instant| now.saturating_duration_since(stands);
++        let soon = self
++            .stands
++            .is_some_and(|stands| since(stands) < HOUSEKEEPING);
++        let housekeeping = self.said <= MOST && soon;
++        (!self.asks || !self.begun || !housekeeping).into()
++    }
++
++    /// The machine says something, and `kind` tells what it is as long as the line does not stand.
++    fn we_say(&mut self, kind: Option<u8>, piece: &Piece, now: Instant) -> Counts {
++        if piece.length < NO_QUESTION {
++            return Counts::Not;
++        }
++        let since = |heard: Instant| now.saturating_duration_since(heard);
++        let at_once = self.heard.is_none_or(|heard| since(heard) < AT_ONCE);
++        if piece.length < CONFIRMS && at_once {
++            return Counts::Hardly;
++        }
++        let opens = kind == Some(FIRST);
++        self.chrome |= opens
++            && piece.length == CHROME_FIRST
++            && piece
++                .bytes
++                .get(1..5)
++                .is_some_and(|version| version == VERSION);
++        let sets_up = kind.is_some_and(|kind| kind != EARLY) || !self.asks;
++        if self.chrome && (opens || (sets_up && piece.length < ASKS)) {
++            return Counts::Hardly;
++        }
++        // Whoever else ends the handshake may ask something along with that, but nobody can tell.
++        self.asks |= self.chrome || kind.is_none_or(|kind| kind == EARLY);
++        Counts::Fully
 +    }
 +}
 +
@@ -6315,14 +6575,14 @@ index 000000000..6864e36a7
 +mod tests;
 diff --git a/worker/vmm/src/vm/sealed_tests.rs b/worker/vmm/src/vm/sealed_tests.rs
 new file mode 100644
-index 000000000..b4dbd2136
+index 000000000..1855340e8
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed_tests.rs
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,868 @@
++use super::Counts::{Fully, Hardly, Not};
 +use super::*;
 +
 +const ALERT: u8 = 21;
-+const CIPHER: u8 = 20;
 +
 +/// A record. What is in it looks like the head of another one all over.
 +fn record(kind: u8, length: usize) -> Vec<u8> {
@@ -6338,12 +6598,22 @@ index 000000000..b4dbd2136
 +    hello
 +}
 +
++/// Chrome's, which offers a cipher first that is none.
++fn chrome() -> Vec<u8> {
++    let mut hello = hello();
++    hello[43] = 32;
++    (hello[78], hello[79]) = (0x4a, 0x4a);
++    hello
++}
++
 +/// Two that talk over a connection.
++#[derive(Clone, Copy)]
 +struct Line {
 +    sealed: Sealed,
 +    web: bool,
 +    /// How far the machine and the other side have got.
 +    at: [u32; 2],
++    now: Instant,
 +}
 +
 +impl Line {
@@ -6352,11 +6622,16 @@ index 000000000..b4dbd2136
 +            sealed: Sealed::Open,
 +            web,
 +            at: [u32::MAX - 700, 5],
++            now: Instant::now(),
 +        }
 +    }
 +
-+    /// One says `bytes` in one piece: whether they count.
++    /// One says `bytes` in one piece: whether they count in full.
 +    fn says(&mut self, ours: bool, bytes: &[u8]) -> bool {
++        self.counts(ours, bytes) == Fully
++    }
++
++    fn counts(&mut self, ours: bool, bytes: &[u8]) -> Counts {
 +        let piece = Piece {
 +            ours,
 +            bytes,
@@ -6366,44 +6641,240 @@ index 000000000..b4dbd2136
 +        };
 +        let at = &mut self.at[usize::from(!ours)];
 +        *at = at.wrapping_add(bytes.len() as u32);
-+        self.sealed.counts(&piece, true, self.web, Instant::now())
++        self.sealed.counts(&piece, true, self.web, self.now)
 +    }
 +
-+    /// The machine's records of these kinds and lengths, one by one.
-+    fn we(&mut self, records: &[(u8, usize)]) {
-+        for (kind, length) in records {
-+            assert!(self.says(true, &record(*kind, *length)), "it is a question");
-+        }
++    /// The machine's records of these kinds and lengths, one by one: what each counts for.
++    fn we(&mut self, records: &[(u8, usize)]) -> Vec<Counts> {
++        let counts = |(kind, length): &(u8, usize)| self.counts(true, &record(*kind, *length));
++        records.iter().map(counts).collect()
 +    }
 +
 +    fn they(&mut self, kind: u8, length: usize) -> bool {
 +        self.says(false, &record(kind, length))
 +    }
 +
-+    /// A connection as TLS 1.3 begins it, up to the machine's first question.
-+    fn asked(web: bool) -> Self {
++    /// The handshake of TLS 1.3, and its end.
++    fn stands(web: bool) -> Self {
++        Self::stands_after(&hello(), web)
++    }
++
++    fn stands_after(hello: &[u8], web: bool) -> Self {
 +        let mut line = Self::new(web);
-+        assert!(line.says(true, &hello()));
++        assert!(line.says(true, hello));
 +        for (kind, length) in [(HANDSHAKE, 122), (CIPHER, 1), (DATA, 2010), (DATA, 53)] {
 +            assert!(line.they(kind, length), "it answers the hello");
 +        }
-+        line.we(&[(CIPHER, 1), (DATA, 53), (DATA, 200)]);
++        let end = if web { Hardly } else { Fully };
++        assert_eq!(line.we(&[(CIPHER, 1), (DATA, 53)]), [end; 2]);
 +        line
 +    }
 +
-+    /// The same with the older TLS 1.2, which hands out its tickets before.
-+    fn asked_older(web: bool) -> Self {
++    /// The same up to the machine's first question.
++    fn asked(web: bool) -> Self {
++        let mut line = Self::stands(web);
++        assert_eq!(line.we(&[(DATA, 200)]), [Fully]);
++        line
++    }
++
++    /// With the older TLS 1.2, which hands out its tickets before the handshake is over.
++    fn stands_older(web: bool) -> Self {
++        Self::stands_older_after(&hello(), web)
++    }
++
++    fn stands_older_after(hello: &[u8], web: bool) -> Self {
 +        let mut line = Self::new(web);
-+        assert!(line.says(true, &hello()));
++        assert!(line.says(true, hello));
 +        for length in [90, 3000, 300, 4] {
 +            assert!(line.they(HANDSHAKE, length));
 +        }
-+        line.we(&[(HANDSHAKE, 37), (CIPHER, 1), (HANDSHAKE, 40)]);
++        let end = [(HANDSHAKE, 37), (CIPHER, 1), (HANDSHAKE, 40)];
++        assert_eq!(line.we(&end), [Fully; 3]);
 +        for (kind, length) in [(HANDSHAKE, 220), (CIPHER, 1), (HANDSHAKE, 40)] {
 +            assert!(line.they(kind, length));
 +        }
-+        line.we(&[(DATA, 200)]);
 +        line
++    }
++
++    fn asked_older(web: bool) -> Self {
++        let mut line = Self::stands_older(web);
++        assert_eq!(line.we(&[(DATA, 200)]), [Fully]);
++        line
++    }
++
++    /// What records of these lengths would count for if the machine said one of them now.
++    fn would(self, lengths: &[usize]) -> Vec<Counts> {
++        let one = |length: &usize| Line { ..self }.counts(true, &record(DATA, *length));
++        lengths.iter().map(one).collect()
++    }
++}
++
++#[test]
++fn a_browser_is_known_by_its_hello() {
++    assert!(is_chrome(&chrome()) && !is_chrome(&hello()));
++    for (at, new, still) in [
++        (78, 0x5a, false),
++        (79, 0xaa, false),
++        (77, 0x4a, true),
++        (43, 31, false),
++        (43, 33, false),
++    ] {
++        let mut other = chrome();
++        other[at] = new;
++        assert_eq!(is_chrome(&other), still, "{at}");
++    }
++    for (cipher, is_one) in [(0x0a, true), (0xfa, true), (0x13, false), (0x4b, false)] {
++        let mut other = chrome();
++        (other[78], other[79]) = (cipher, cipher);
++        assert_eq!(is_chrome(&other), is_one, "{cipher}");
++    }
++    assert!(is_chrome(&chrome()[..80]));
++    for end in [79, 44, 43, 5, 0] {
++        assert!(!is_chrome(&chrome()[..end]), "{end}");
++    }
++}
++
++#[test]
++fn a_browser_s_housekeeping_is_hardly_a_question() {
++    // The settings confirmed, "go on" or "stop", how urgent something is, and a ping: and what is a byte longer or shorter.
++    let house = [26, 30, 31, 34, 25, 27, 29, 32, 33, 35, 44];
++    let is_house = [&[Hardly; 4][..], &[Fully; 7]].concat();
++    for begins in [87, 93, 149] {
++        let mut line = Line::stands_after(&chrome(), true);
++        assert_eq!(line.would(&house), [Fully; 11], "it has to begin first");
++        assert_eq!(line.we(&[(DATA, begins)]), [Fully]);
++        assert_eq!(line.would(&house), is_house);
++        assert_eq!(line.we(&[(DATA, 455)]), [Fully]);
++        assert!(!line.they(DATA, 57) && line.they(DATA, 1395), "the answer");
++        assert_eq!(line.would(&house), is_house);
++    }
++    // Over the older HTTP it asks at once.
++    let mut line = Line::stands_after(&chrome(), true);
++    assert_eq!(line.we(&[(DATA, 150), (DATA, 87)]), [Fully; 2]);
++    assert_eq!(line.would(&house), [Fully; 11]);
++    // Nobody knows how others keep house: a call by Go has 34 bytes.
++    let mut line = Line::stands(true);
++    assert_eq!(line.we(&[(DATA, 87)]), [Fully]);
++    assert_eq!(line.would(&house), [Fully; 11]);
++    // The older TLS adds more to every record.
++    let mut line = Line::stands_older_after(&chrome(), true);
++    assert_eq!(line.we(&[(DATA, 94)]), [Fully]);
++    assert_eq!(line.would(&[33, 37, 38, 41]), [Hardly; 4]);
++    assert_eq!(line.would(&[26, 30, 31, 34, 32, 40, 7, 51]), [Fully; 8]);
++}
++
++#[test]
++fn a_line_that_only_stands_asks_nothing() {
++    // Chrome opens some before it needs them. The older TLS waits for the server's end of the handshake, and elsewhere
++    // than on the web the server may be the first to speak.
++    let end = [(CIPHER, 1), (DATA, 53)];
++    for (web, older, counts) in [(true, false, Hardly), (false, false, Fully)] {
++        let line = if older {
++            Line::stands_older(web)
++        } else {
++            Line::stands(web)
++        };
++        let mut again = Line::new(web);
++        assert!(again.says(true, &hello()) && again.they(HANDSHAKE, 122));
++        assert_eq!(again.we(&end), [counts; 2]);
++        let both = [record(CIPHER, 1), record(DATA, 53)].concat();
++        let mut again = Line::new(web);
++        assert!(again.says(true, &hello()) && again.they(HANDSHAKE, 122));
++        assert_eq!(again.counts(true, &both), counts);
++        assert_eq!(line.would(&[53]), [Fully], "the next one may ask");
++    }
++}
++
++#[test]
++fn a_browser_that_only_begins_has_all_it_wanted_with_the_settings() {
++    for older in [false, true] {
++        let (begun, others) = if older {
++            let begun = Line::stands_older_after(&chrome(), true);
++            (begun, Line::stands_older(true))
++        } else {
++            (Line::stands_after(&chrome(), true), Line::stands(true))
++        };
++        let begins = if older { 94 } else { 87 };
++        let mut line = begun;
++        assert_eq!(line.we(&[(DATA, begins)]), [Fully]);
++        if !older {
++            assert!(!line.they(DATA, 282) && !line.they(DATA, 282));
++        }
++        assert!(!Line { ..line }.they(DATA, 75), "too long to be sure");
++        assert!(line.they(DATA, 56) && line.they(DATA, 26));
++        // Not so whoever has asked something along with it, or has begun in another way, or is not known.
++        for (mut line, asked) in [
++            (begun, &[(DATA, begins), (DATA, 455)][..]),
++            (begun, &[(DATA, 200)]),
++            (others, &[(DATA, begins)]),
++        ] {
++            line.we(asked);
++            assert!(!line.they(DATA, 56) && !line.they(DATA, 26));
++        }
++        // Nor once it has confirmed the settings and asks.
++        line.we(&[(DATA, 26 + begins - 87), (DATA, 455)]);
++        assert!(!line.they(DATA, 26) && line.they(DATA, 300));
++    }
++}
++
++#[test]
++fn of_several_records_the_one_that_asks_counts() {
++    let mut line = Line::stands_after(&chrome(), true);
++    line.we(&[(DATA, 87), (DATA, 455)]);
++    assert!(!line.they(DATA, 57) && line.they(DATA, 1395));
++    let (house, question) = (record(DATA, 30), record(DATA, 200));
++    for one in [
++        [&house[..], &question].concat(),
++        [&question[..], &house].concat(),
++    ] {
++        assert_eq!(Line { ..line }.counts(true, &one), Fully);
++    }
++    let both = [&house[..], &house].concat();
++    assert_eq!(line.counts(true, &both), Hardly);
++    // Cut in the middle, its rest is what its beginning was; and while its head is not complete, nobody knows.
++    for (whole, counts) in [(&house, Hardly), (&question, Fully)] {
++        assert_eq!(line.counts(true, &whole[..12]), counts);
++        assert_eq!(line.counts(true, &whole[12..]), counts);
++        for head in [1, 4] {
++            assert_eq!(line.counts(true, &whole[..head]), Fully);
++            assert_eq!(line.counts(true, &whole[head..]), counts);
++        }
++    }
++}
++
++#[test]
++fn after_the_settings_only_answers_are_that_long() {
++    // An answer that says no more than that all is well, as those who count visitors get it.
++    for (settings, older, short, long) in [
++        (66, false, 43, 44),
++        (73, false, 43, 44),
++        (74, false, 79, 80),
++        (64, true, 50, 51),
++    ] {
++        let mut line = if older {
++            Line::asked_older(true)
++        } else {
++            Line::asked(true)
++        };
++        assert!(older || !line.they(DATA, 174), "a ticket");
++        assert!(!line.they(DATA, settings));
++        assert!(!Line { ..line }.they(DATA, short), "{settings}");
++        assert!(line.they(DATA, long), "{settings}");
++        assert!(!line.they(DATA, if older { 50 } else { 43 }));
++    }
++}
++
++#[test]
++fn tickets_come_soon_or_not_at_all() {
++    let began = Line::asked(true);
++    for (later, ticket) in [(0, true), (499, true), (500, false), (90_000, false)] {
++        let mut line = Line {
++            now: began.now + Duration::from_millis(later),
++            ..began
++        };
++        assert_eq!(!line.they(DATA, 521), ticket, "{later}");
++        assert_eq!(!line.they(DATA, 521), ticket, "a second one like it");
++        assert!(line.they(DATA, 521), "but there is no third");
 +    }
 +}
 +
@@ -6514,12 +6985,12 @@ index 000000000..b4dbd2136
 +    assert!(line.says(true, &hello()));
 +    assert!(line.they(HANDSHAKE, 88));
 +    assert!(line.they(CIPHER, 1));
-+    line.we(&[(CIPHER, 1)]);
++    assert_eq!(line.we(&[(CIPHER, 1)]), [Hardly]);
 +    assert!(line.says(true, &hello()));
 +    for (kind, length) in [(HANDSHAKE, 155), (DATA, 36), (DATA, 4507), (DATA, 53)] {
 +        assert!(line.they(kind, length));
 +    }
-+    line.we(&[(DATA, 53), (DATA, 200)]);
++    assert_eq!(line.we(&[(DATA, 53), (DATA, 200)]), [Hardly, Fully]);
 +    let said = [174, 57, 26, 16401].map(|length| line.they(DATA, length));
 +    assert_eq!(said, [false, false, false, true]);
 +}
@@ -6530,7 +7001,9 @@ index 000000000..b4dbd2136
 +        let mut line = Line::new(true);
 +        assert!(line.says(true, &hello()));
 +        assert!(line.they(HANDSHAKE, 122));
-+        line.we(&[(HANDSHAKE, length), (DATA, 53), (DATA, 200)]);
++        let end = if older { Fully } else { Hardly };
++        let said = [(HANDSHAKE, length), (DATA, 53), (DATA, 200)];
++        assert_eq!(line.we(&said), [Fully, end, Fully]);
 +        assert_eq!(line.they(DATA, 298), older, "it would be a ticket");
 +    }
 +}
@@ -6539,11 +7012,11 @@ index 000000000..b4dbd2136
 +fn a_question_may_be_asked_with_the_hello() {
 +    let mut line = Line::new(true);
 +    assert!(line.says(true, &hello()));
-+    line.we(&[(CIPHER, 1), (DATA, 300)]);
++    assert_eq!(line.we(&[(CIPHER, 1), (DATA, 300)]), [Hardly, Fully]);
 +    for (kind, length) in [(HANDSHAKE, 128), (CIPHER, 1), (DATA, 40), (DATA, 53)] {
 +        assert!(line.they(kind, length));
 +    }
-+    line.we(&[(DATA, 21), (DATA, 53)]);
++    assert_eq!(line.we(&[(DATA, 21), (DATA, 53)]), [Hardly, Fully]);
 +    let said = [477, 57, 1386].map(|length| line.they(DATA, length));
 +    assert_eq!(said, [false, false, true]);
 +}
@@ -6554,26 +7027,47 @@ index 000000000..b4dbd2136
 +    assert!(line.says(true, &hello()));
 +    assert!(line.they(HANDSHAKE, 122));
 +    assert!(line.they(DATA, 2010));
-+    line.we(&[(CIPHER, 1), (DATA, 53)]);
++    assert_eq!(line.we(&[(CIPHER, 1), (DATA, 53)]), [Hardly; 2]);
 +    assert!(
 +        line.they(DATA, 282),
 +        "that the line stands was all it asked"
 +    );
-+    line.we(&[(DATA, 200)]);
++    assert_eq!(line.we(&[(DATA, 200)]), [Fully]);
 +    let said = [282, 57, 899].map(|length| line.they(DATA, length));
 +    assert_eq!(said, [false, false, true], "the other ticket comes late");
 +}
 +
 +#[test]
-+fn where_something_is_missing_whatever_is_said_counts() {
-+    // A piece of theirs is lost, and comes later.
++fn where_something_is_missing_whatever_is_said_counts_up_to_the_next_head() {
++    // A piece of theirs is lost, and what follows is the middle of a record. The lost piece comes later.
 +    let mut line = Line::asked(true);
 +    let lost = line.at[1];
-+    line.at[1] = lost.wrapping_add(303);
-+    assert!(line.they(DATA, 298));
-+    assert!(line.they(DATA, 57));
++    line.at[1] = lost.wrapping_add(1000);
++    assert!(line.says(false, &[7; 298]), "nobody knows what this is");
++    assert!(!line.they(DATA, 57) && line.they(DATA, 899));
++    let end = line.at[1];
 +    line.at[1] = lost;
-+    assert!(line.they(DATA, 298));
++    assert!(line.says(false, &[7; 1000]), "and it is an answer's");
++    line.at[1] = end;
++    assert!(!line.they(DATA, 26));
++    // Only what is like a head is one.
++    for (head, is_one) in [
++        ([20, 3, 3, 0, 57], true),
++        ([23, 3, 3, 72, 0], true),
++        ([19, 3, 3, 0, 57], false),
++        ([24, 3, 3, 0, 57], false),
++        ([23, 2, 3, 0, 57], false),
++        ([23, 3, 2, 0, 57], false),
++        ([23, 3, 3, 72, 1], false),
++    ] {
++        assert_eq!(is_head(&head), is_one, "{head:?}");
++        assert!(!is_head(&head[..4]));
++    }
++    // Nothing is missing before the rest of one, whatever that looks like.
++    let mut line = Line::asked(true);
++    assert!(!line.says(false, &[DATA, 3, 3]));
++    let rest = [&[DATA, 3, 3, 0, 57][..], &[7; 57]].concat();
++    assert!(line.says(false, &rest), "a record of 5891 bytes");
 +    // One that is said again is what it was.
 +    let mut line = Line::asked(true);
 +    let before = line.at[1];
@@ -6592,13 +7086,15 @@ index 000000000..b4dbd2136
 +        let end = line.at[1].wrapping_add(records * 303);
 +        assert!(!line.says(false, &record(DATA, 298)[..100]));
 +        line.at[1] = end;
-+        assert_eq!(line.they(DATA, 57), !known);
++        let next = [&[DATA, 3, 3, 0, 57][..], &[7; 57]].concat();
++        assert_eq!(line.says(false, &next[usize::from(!known)..]), !known);
 +    }
-+    // The same on the machine's side.
-+    let mut line = Line::asked(true);
++    // The same on the machine's side, where a question is one in any case.
++    let mut line = Line::stands_after(&chrome(), true);
++    assert_eq!(line.we(&[(DATA, 87)]), [Fully]);
 +    line.at[0] = line.at[0].wrapping_add(9);
-+    line.we(&[(DATA, 100)]);
-+    assert!(line.they(DATA, 57));
++    assert_eq!(line.counts(true, &[7; 30]), Fully);
++    assert_eq!(line.we(&[(DATA, 30), (DATA, 100)]), [Hardly, Fully]);
 +}
 +
 +#[test]
@@ -6613,7 +7109,7 @@ index 000000000..b4dbd2136
 +    for first in others {
 +        let mut line = Line::new(true);
 +        assert!(line.says(true, &first));
-+        line.we(&[(DATA, 53), (DATA, 200)]);
++        assert_eq!(line.we(&[(DATA, 53), (DATA, 200)]), [Fully; 2]);
 +        assert!(line.they(DATA, 57), "{:?}", &first[..first.len().min(6)]);
 +    }
 +    // Whoever calls the machine may seal what it says: that is no question of the machine's.
@@ -6629,32 +7125,36 @@ index 000000000..b4dbd2136
 +        heard: 0,
 +    };
 +    let mut sealed = Sealed::Open;
-+    assert!(sealed.counts(&piece, false, false, Instant::now()));
++    let counts = sealed.counts(&piece, false, false, Instant::now());
++    assert_eq!(counts, Fully);
 +    assert!(matches!(sealed, Sealed::Open));
 +}
 +
 +/// Which records are answers, worked out from all that were said after the machine's question.
 +fn book(web: bool, older: bool, records: &[usize]) -> Vec<bool> {
-+    let short = |length: usize| web && length < 80;
-+    let ticket = |length: usize| (64..=1500).contains(&length) && !short(length);
++    let ticket = |length: usize| (64..=1500).contains(&length) && !(web && length < 80);
 +    let tickets = match records {
 +        _ if older => 0,
 +        [one, other, ..] if ticket(*one) && ticket(*other) && one.abs_diff(*other) <= 16 => 2,
 +        [one, ..] if ticket(*one) => 1,
 +        _ => 0,
 +    };
-+    let first = (tickets..records.len()).find(|at| !short(records[*at]));
++    // The settings, or the first answer: whichever comes first is followed by no more housekeeping of any length.
++    let turn = (tickets..records.len()).find(|at| records[*at] < 74 || records[*at] >= 80 || !web);
++    let short = if older { 51 } else { 44 };
 +    (0..records.len())
-+        .map(|at| {
-+            first.is_some_and(|first| at == first || (at > first && !(web && records[at] < 44)))
++        .map(|at| match turn {
++            Some(turn) if at == turn => !(web && records[at] < 74),
++            Some(turn) if at > turn => !(web && records[at] < short),
++            _ => false,
 +        })
 +        .collect()
 +}
 +
 +#[test]
 +fn whatever_is_said_the_answers_are_those_in_the_book() {
-+    const LENGTHS: [usize; 14] = [
-+        26, 43, 44, 63, 64, 79, 80, 174, 190, 191, 298, 1500, 1501, 16401,
++    const LENGTHS: [usize; 18] = [
++        26, 43, 44, 50, 51, 63, 64, 73, 74, 79, 80, 174, 190, 191, 298, 1500, 1501, 16401,
 +    ];
 +    let mut count = 0;
 +    for (web, older) in [(true, false), (false, false), (true, true), (false, true)] {
@@ -6682,7 +7182,7 @@ index 000000000..b4dbd2136
 +                    };
 +                    from = from.wrapping_add(piece.length as u32);
 +                    count += 1;
-+                    sealed.counts(&piece, true, web, Instant::now())
++                    sealed.counts(&piece, true, web, begun.now) == Fully
 +                })
 +                .collect();
 +            assert_eq!(
@@ -6692,11 +7192,18 @@ index 000000000..b4dbd2136
 +            );
 +        }
 +    }
-+    assert!(count > 600_000);
++    assert!(count > 1_600_000);
 +}
 +
-+/// Datagrams between a machine and the web.
++/// Two that talk by datagrams, and when they began.
++#[derive(Clone, Copy)]
 +struct Datagrams(Sealed, Instant);
++
++/// What a datagram begins with: the first words, a question sent early, the end of the handshake, and all that follows.
++const HELLO_THERE: u8 = 0xc3;
++const SENT_EARLY: u8 = 0xd2;
++const SHAKES: u8 = 0xe5;
++const STANDS: u8 = 0x4a;
 +
 +impl Datagrams {
 +    fn new() -> Self {
@@ -6704,10 +7211,14 @@ index 000000000..b4dbd2136
 +    }
 +
 +    /// One of `length` bytes that begins with `first`, `at` so many milliseconds.
-+    fn says(&mut self, ours: bool, first: u8, length: usize, at: u64) -> bool {
++    fn counts(&mut self, ours: bool, first: u8, length: usize, at: u64) -> Counts {
++        self.version(ours, &[first, 0, 0, 0, 1], length, at)
++    }
++
++    fn version(&mut self, ours: bool, bytes: &[u8], length: usize, at: u64) -> Counts {
 +        let piece = Piece {
 +            ours,
-+            bytes: &[first],
++            bytes,
 +            length,
 +            from: 0,
 +            heard: 0,
@@ -6716,71 +7227,183 @@ index 000000000..b4dbd2136
 +        self.0.counts(&piece, false, true, now)
 +    }
 +
-+    /// The handshake, up to the machine's last word of it.
++    fn says(&mut self, ours: bool, first: u8, length: usize, at: u64) -> bool {
++        self.counts(ours, first, length, at) == Fully
++    }
++
++    /// The handshake of a program that nobody knows, up to the machine's last word of it.
 +    fn begun() -> Self {
 +        let mut line = Self::new();
-+        assert!(line.says(true, 0xc3, 1250, 0));
-+        assert!(!line.says(false, 0xc1, 43, 9), "it only confirms");
-+        assert!(line.says(false, 0xe2, 1232, 11));
-+        assert!(line.says(true, 0xe5, 80, 12));
++        assert!(line.says(true, HELLO_THERE, 1200, 0));
++        assert!(!line.says(false, HELLO_THERE, 43, 9), "it only confirms");
++        assert!(line.says(false, SHAKES, 1232, 11));
++        assert!(line.says(true, SHAKES, 80, 12));
++        line
++    }
++
++    /// The same of Chrome's.
++    fn chrome() -> Self {
++        let mut line = Self::new();
++        assert_eq!(line.counts(true, HELLO_THERE, 1250, 0), Hardly);
++        assert_eq!(line.counts(true, HELLO_THERE, 1250, 0), Hardly);
++        assert_eq!(line.counts(false, HELLO_THERE, 40, 1), Not);
++        assert_eq!(line.counts(false, HELLO_THERE, 1250, 2), Fully);
++        assert_eq!(line.counts(true, HELLO_THERE, 1250, 3), Hardly);
++        assert_eq!(line.counts(true, SHAKES, 37, 7), Not);
++        assert_eq!(line.counts(false, SHAKES, 1250, 12), Fully);
++        assert_eq!(line.counts(true, SHAKES, 83, 20), Hardly);
 +        line
 +    }
 +}
 +
 +#[test]
 +fn over_quic_what_is_short_only_confirms() {
-+    let mut line = Datagrams::begun();
-+    for (ours, length, counts) in [
-+        (true, 33, false),
-+        (true, 55, false),
-+        (true, 56, true),
-+        (false, 55, false),
-+        (false, 23, false),
++    // The server spoke at 11 ms. What comes long after that confirms nothing.
++    for (ours, length, at, counts) in [
++        (true, 33, 12, Not),
++        (true, 46, 12, Not),
++        (true, 47, 12, Hardly),
++        (true, 55, 60, Hardly),
++        (true, 56, 12, Fully),
++        (true, 46, 61, Not),
++        (true, 47, 61, Fully),
++        (false, 48, 900, Not),
++        (false, 23, 900, Not),
 +    ] {
-+        assert_eq!(line.says(ours, 0x4f, length, 900), counts, "{length}");
++        let mut line = Datagrams::begun();
++        let said = line.counts(ours, STANDS, length, at);
++        assert_eq!(said, counts, "{length} at {at}");
 +    }
++    let mut line = Datagrams::begun();
++    assert_eq!(line.counts(false, STANDS, 25, 900), Not);
++    assert_eq!(line.counts(true, STANDS, 50, 949), Hardly);
++    assert_eq!(line.counts(true, STANDS, 50, 950), Fully);
 +}
 +
 +#[test]
 +fn over_quic_a_server_s_first_words_are_no_answer() {
-+    // As www.facebook.com said it, and then its answer.
++    // As www.facebook.com said it, and then its answer. Its second tickets come late, and count as one.
 +    let mut line = Datagrams::begun();
-+    assert!(line.says(true, 0x41, 330, 13));
-+    assert!(!line.says(false, 0x55, 112, 20));
++    assert!(line.says(true, STANDS, 330, 13));
++    assert!(!line.says(false, STANDS, 80, 20));
 +    assert!(
-+        !line.says(false, 0xe2, 1232, 21),
++        !line.says(false, SHAKES, 1232, 21),
 +        "some of the handshake again"
 +    );
-+    assert!(!line.says(false, 0x55, 272, 47));
-+    assert!(!line.says(false, 0x55, 1232, 69));
-+    assert!(line.says(false, 0x55, 80, 70));
-+    assert!(line.says(false, 0x55, 1232, 300));
-+    assert!(!line.says(false, 0x55, 41, 300));
++    assert!(!line.says(false, STANDS, 144, 22));
++    assert!(!line.says(false, STANDS, 272, 29));
++    assert!(line.says(false, STANDS, 49, 30), "nothing found");
++    assert!(line.says(false, STANDS, 1232, 300));
++    assert!(!line.says(false, STANDS, 48, 300));
++    // The line stands from the first word on, even if that only confirms.
++    let mut line = Datagrams::begun();
++    assert!(line.says(true, STANDS, 330, 13));
++    assert!(!line.says(false, STANDS, 25, 14));
++    assert!(line.says(false, STANDS, 442, 24));
 +    // As much as that is no housekeeping any more, however soon it comes.
 +    let mut line = Datagrams::begun();
-+    assert!(line.says(true, 0x41, 330, 13));
-+    assert!(!line.says(false, 0x55, 55, 14), "and this is not even that");
-+    assert!(!line.says(false, 0x55, 1250, 14));
-+    assert!(!line.says(false, 0x55, 1250, 14));
-+    assert!(line.says(false, 0x55, 56, 14));
++    assert!(line.says(true, STANDS, 330, 13));
++    assert!(
++        !line.says(false, STANDS, 48, 14),
++        "and this is not even that"
++    );
++    assert!(!line.says(false, STANDS, 1250, 14));
++    assert!(!line.says(false, STANDS, 1250, 14));
++    assert!(line.says(false, STANDS, 49, 14));
 +}
 +
 +#[test]
 +fn over_quic_whoever_asked_nothing_yet_has_its_answer() {
 +    let mut line = Datagrams::begun();
-+    assert!(line.says(false, 0x55, 112, 20), "that the line stands");
-+    assert!(line.says(true, 0x41, 330, 30));
-+    assert!(!line.says(false, 0x55, 272, 31));
-+    assert!(line.says(true, 0x41, 330, 5000));
-+    assert!(line.says(false, 0x55, 272, 5001));
++    assert!(line.says(false, STANDS, 112, 20), "that the line stands");
++    assert!(line.says(true, STANDS, 330, 21));
++    assert!(!line.says(false, STANDS, 272, 22));
++    assert!(line.says(true, STANDS, 330, 5000));
++    assert!(line.says(false, STANDS, 272, 5001));
 +}
 +
 +#[test]
 +fn over_quic_nothing_is_held_against_a_line_whose_beginning_nobody_heard() {
 +    let mut line = Datagrams::new();
-+    assert!(line.says(true, 0x41, 330, 0));
-+    assert!(line.says(false, 0x55, 1232, 5));
-+    assert!(!line.says(false, 0x55, 30, 6));
++    assert!(line.says(true, STANDS, 330, 0));
++    assert!(line.says(false, STANDS, 1232, 5));
++    assert!(!line.says(false, STANDS, 30, 6));
++    assert!(line.says(true, STANDS, 72, 7), "nor is it Chrome's");
++}
++
++#[test]
++fn over_quic_a_browser_sets_up_the_line_before_it_asks() {
++    // It opens some before it needs them.
++    let mut line = Datagrams::chrome();
++    assert_eq!(line.counts(true, STANDS, 72, 20), Hardly);
++    assert_eq!(line.counts(true, STANDS, 229, 20), Hardly);
++    assert_eq!(line.counts(false, STANDS, 940, 21), Fully, "all it wanted");
++    // Its first question is longer than that, and later ones need not be.
++    let asked = [
++        (STANDS, 230),
++        (STANDS, 424),
++        (SHAKES, 521),
++        (SENT_EARLY, 271),
++    ];
++    for (first, length) in asked {
++        let mut line = Datagrams::chrome();
++        assert_eq!(line.counts(true, first, length, 20), Fully);
++        assert_eq!(line.counts(true, STANDS, 72, 20), Fully);
++        assert_eq!(line.counts(true, SENT_EARLY, 72, 20), Fully);
++        assert_eq!(line.counts(true, SHAKES, 78, 20), Hardly, "still not said");
++        assert_eq!(line.counts(true, HELLO_THERE, 1250, 20), Hardly);
++        assert_eq!(line.counts(false, SHAKES, 1250, 21), Not);
++        let said = [948, 139, 485, 1246].map(|length| line.counts(false, STANDS, length, 21));
++        assert_eq!(said, [Not, Not, Not, Fully], "{first} {length}");
++    }
++}
++
++#[test]
++fn over_quic_a_question_may_be_sent_before_the_line_stands() {
++    let mut line = Datagrams::new();
++    let said = [
++        (HELLO_THERE, 1250),
++        (SENT_EARLY, 77),
++        (SENT_EARLY, 692),
++        (HELLO_THERE, 1250),
++    ];
++    let said = said.map(|(first, length)| line.counts(true, first, length, 0));
++    assert_eq!(said, [Hardly, Hardly, Fully, Hardly]);
++    for (first, length) in [(HELLO_THERE, 1250), (SHAKES, 598), (STANDS, 652)] {
++        assert_eq!(line.counts(false, first, length, 9), Not, "{length}");
++    }
++    assert_eq!(line.counts(false, STANDS, 373, 19), Fully);
++    // Nobody knows what others set up, so theirs is a question, whatever its length.
++    let mut line = Datagrams::new();
++    assert_eq!(line.counts(true, HELLO_THERE, 1200, 0), Fully);
++    assert_eq!(line.counts(true, SENT_EARLY, 77, 0), Fully);
++    assert_eq!(line.counts(false, SHAKES, 598, 9), Not);
++}
++
++#[test]
++fn over_quic_whoever_begins_otherwise_is_no_browser_that_is_known() {
++    let hello = [HELLO_THERE, 0, 0, 0, 1];
++    for (bytes, length) in [
++        (&hello[..], 1249),
++        (&hello, 1251),
++        (&hello[..4], 1250),
++        (&[HELLO_THERE, 0, 0, 0, 2], 1250),
++        (&[SHAKES, 0, 0, 0, 1], 1250),
++        (&[STANDS, 0, 0, 0, 1], 1250),
++    ] {
++        let mut line = Datagrams::new();
++        assert_eq!(line.version(true, bytes, length, 0), Fully);
++        assert_eq!(line.counts(true, SHAKES, 83, 20), Fully, "{bytes:?}");
++        assert_eq!(line.counts(true, STANDS, 72, 20), Fully);
++        assert_eq!(line.counts(true, HELLO_THERE, 1200, 20), Fully);
++        // One that only ends the handshake has asked nothing else.
++        if bytes[0] != STANDS {
++            let mut line = Datagrams::new();
++            assert_eq!(line.version(true, bytes, length, 0), Fully);
++            assert_eq!(line.counts(true, SHAKES, 300, 20), Fully);
++            assert_eq!(line.counts(false, SHAKES, 1200, 21), Fully);
++        }
++    }
 +}
 +
 +#[test]
@@ -6800,27 +7423,36 @@ index 000000000..b4dbd2136
 +        heard: 0,
 +    };
 +    let mut sealed = Sealed::Open;
-+    assert!(sealed.counts(&piece, false, false, Instant::now()));
-+    assert!(
-+        sealed.counts(&piece, true, true, Instant::now()),
-+        "nor one on a connection"
-+    );
++    let counts = sealed.counts(&piece, false, false, Instant::now());
++    assert_eq!(counts, Fully);
++    let counts = sealed.counts(&piece, true, true, Instant::now());
++    assert_eq!(counts, Fully, "nor one on a connection");
 +}
 +
 +#[test]
 +fn the_numbers_are_those_that_were_chosen() {
-+    assert_eq!((HANDSHAKE, DATA, HEAD), (22, 23, 5), "TLS's own");
-+    assert_eq!((QUIC, LONG), (64, 128), "QUIC's own");
++    assert_eq!(
++        (CIPHER, HANDSHAKE, DATA, HEAD),
++        (20, 22, 23, 5),
++        "TLS's own"
++    );
++    assert_eq!((QUIC, LONG, KIND, FIRST, EARLY), (64, 128, 48, 0, 16));
 +    assert_eq!((HELLO, TICKET, ALIKE), (100, 64..=1500, 16));
-+    assert_eq!((SHORT, SHORTER, CONFIRMS), (80, 44, 56));
-+    assert_eq!((HOUSEKEEPING, MOST), (Duration::from_millis(50), 2500));
++    assert_eq!((SHORT, SETTINGS, SHORTER, OLDER), (80, 74, 44, 7));
++    assert_eq!((BEGINS, HOUSE), (150, [26, 30, 31, 34]));
++    assert_eq!((KINDS, SINCE, RECORD), (20..=23, [3, 3], 18432));
++    assert_eq!((CONFIRMS, NO_QUESTION, NO_ANSWER), (56, 47, 49));
++    assert_eq!((CHROME_FIRST, VERSION, ASKS), (1250, [0, 0, 0, 1], 230));
++    let ms = Duration::from_millis;
++    assert_eq!((TICKETS, HOUSEKEEPING, MOST), (ms(500), ms(10), 2500));
++    assert_eq!(AT_ONCE, ms(50));
 +}
 diff --git a/worker/vmm/src/vm/talk.rs b/worker/vmm/src/vm/talk.rs
 new file mode 100644
-index 000000000..dffa2a595
+index 000000000..1f0de4639
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk.rs
-@@ -0,0 +1,486 @@
+@@ -0,0 +1,511 @@
 +//! What a machine waits for on its nets. Somebody outside answers in real time, whatever the machine's clocks say, so
 +//! while the machine has asked something and no answer has come, its time may not be skipped. Knows nothing of sockets,
 +//! so that it can be tested by itself; wire.rs listens for it.
@@ -6835,7 +7467,7 @@ index 000000000..dffa2a595
 +
 +#[path = "sealed.rs"]
 +mod sealed;
-+use sealed::{Piece, Sealed};
++use sealed::{Counts, Piece, Sealed};
 +
 +/// How long an answer is waited for before the question counts as one that gets none, such as a connection that is kept
 +/// open for news.
@@ -7152,11 +7784,14 @@ index 000000000..dffa2a595
 +            heard: said.heard,
 +        };
 +        let (connection, web) = (said.with.protocol == TCP, said.with.far_port == WEB);
-+        let words = said.words && self.sealed.counts(&piece, connection, web, now);
++        let mut counts = Counts::Not;
++        if said.words {
++            counts = self.sealed.counts(&piece, connection, web, now);
++        }
 +        if said.ours {
-+            self.we_say(said, words, now);
++            self.we_say(said, counts, now);
 +        } else {
-+            self.they_say(said, words, now);
++            self.they_say(said, counts == Counts::Fully, now);
 +        }
 +        // Whoever hangs up after a question may still wait for the answer, which ends when the other side hangs up too and
 +        // all of it has come.
@@ -7164,8 +7799,8 @@ index 000000000..dffa2a595
 +        self.over = self.we.ended && self.asked.is_none() && (hangs_up || !self.they.under_way());
 +    }
 +
-+    /// The machine says something: `words` is whether that is a question.
-+    fn we_say(&mut self, said: &Said, words: bool, now: Instant) {
++    /// The machine says something, which `counts` as a question or does not.
++    fn we_say(&mut self, said: &Said, counts: Counts, now: Instant) {
 +        if said.with.protocol == TCP {
 +            let before = self.we.to;
 +            self.we.says(said);
@@ -7175,18 +7810,28 @@ index 000000000..dffa2a595
 +            if self.we.under_way() && self.we.to != before {
 +                self.sent = Some(now);
 +            }
-+        } else if words {
++        } else if counts != Counts::Not {
 +            self.sent = Some(now);
 +        }
-+        if (words || said.opens()) && !self.they.ended {
++        // One more try to open the connection is the same question once more.
++        if self.they.ended || (said.opens() && self.asked.is_some()) {
++            return;
++        }
++        if counts == Counts::Fully || said.opens() {
 +            self.asked = Some(now);
 +            self.names += u32::from(said.with.names());
++        } else if counts == Counts::Hardly {
++            self.part = Some(now);
 +        }
 +    }
 +
 +    /// The other side says something: `words` is whether that belongs to an answer.
 +    fn they_say(&mut self, said: &Said, words: bool, now: Instant) {
-+        let answers = words || said.flags & SYN != 0;
++        // What it only says once more is no answer to what was asked since, unless something was missing.
++        let new = said.with.protocol != TCP
++            || self.they.under_way()
++            || self.they.to.is_none_or(|to| after(said.to, to));
++        let answers = new && (words || said.flags & SYN != 0);
 +        let mut confirms = answers;
 +        if said.with.protocol == TCP {
 +            // It has come, since it is here: unless something before it is missing. Then the machine says when all has.
@@ -7230,7 +7875,18 @@ index 000000000..dffa2a595
 +            || self.part.is_some_and(|came| within(came, part));
 +        let line = protocol == TCP
 +            && (self.we.under_way() || self.they.under_way() || self.full || (self.own && whole));
-+        !self.over && ((self.own && answer) || (line && within(self.last, patience)))
++        // Who has not said a word may not be there. Whoever is confirms a try to open the connection at once.
++        let word = if self.they.to.is_none() {
++            FAR
++        } else {
++            patience
++        };
++        !self.over && ((self.own && answer) || (line && within(self.last, word)))
++    }
++
++    /// Whether this only tries once more to open the connection, since nobody has answered.
++    fn tries_again(&self, said: &Said) -> bool {
++        said.ours && said.opens() && self.they.to.is_none() && self.we.to == Some(said.to)
 +    }
 +}
 +
@@ -7246,7 +7902,8 @@ index 000000000..dffa2a595
 +            .entry(said.with)
 +            .or_insert_with(|| Talk::new(said.with.began(said.ours), now));
 +        let begins = said.flags & SYN != 0;
-+        if said.opens() || (talk.over && (begins || (said.ours && said.words))) {
++        let opens = said.opens() && !talk.tries_again(&said);
++        if opens || (talk.over && (begins || (said.ours && said.words))) {
 +            *talk = Talk::new(said.with.began(said.ours), now);
 +        }
 +        if begins {
@@ -7309,10 +7966,10 @@ index 000000000..dffa2a595
 +mod tests;
 diff --git a/worker/vmm/src/vm/talk_tests.rs b/worker/vmm/src/vm/talk_tests.rs
 new file mode 100644
-index 000000000..e51081fa1
+index 000000000..39ff741f0
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk_tests.rs
-@@ -0,0 +1,1340 @@
+@@ -0,0 +1,1442 @@
 +use super::*;
 +
 +const HERE: [u8; 4] = [10, 64, 0, 3];
@@ -7456,6 +8113,60 @@ index 000000000..e51081fa1
 +}
 +
 +#[test]
++fn whoever_does_not_answer_at_all_is_waited_for_no_longer_at_every_try() {
++    let mut line = Line::new();
++    let first = line.now;
++    let tries = |line: &mut Line, at: u64| {
++        line.now = first + ms(at);
++        line.at[0] = 7;
++        line.tcp(true, 40000, 443, SYN, 0);
++    };
++    // As Linux does it: every second, and then half as often each time.
++    for at in [0, 1020, 2050, 3070, 4100, 5120] {
++        tries(&mut line, at);
++        assert!(line.after(ms(1019)), "{at}");
++    }
++    line.now = first;
++    assert!(line.after(PATIENCE - ms(1)));
++    assert!(!line.after(ms(1)), "eight seconds after the first");
++    for at in [7140, 11300, 19300, 35400] {
++        tries(&mut line, at);
++        assert!(line.after(FAR - ms(1)), "there and back, {at}");
++        assert!(!line.after(ms(1)), "{at}");
++    }
++    // One that gets through after all is like any other.
++    tries(&mut line, 67000);
++    line.now += ms(90);
++    line.tcp(false, 40000, 443, SYN | ACK, 0);
++    line.tcp(true, 40000, 443, ACK, 300);
++    assert!(line.after(PATIENCE - ms(1)));
++    assert!(!line.after(ms(1)));
++    // And a new connection from the same port is a new question.
++    line.at[0] = 5000;
++    line.tcp(true, 40000, 443, SYN, 0);
++    assert!(line.after(PATIENCE - ms(1)));
++    assert!(!line.after(ms(1)));
++}
++
++#[test]
++fn what_is_said_once_more_is_no_answer() {
++    // A server that has not heard yet that the end of its handshake came sends it again, while the question is on its way.
++    let mut line = Line::new();
++    line.tcp(true, 40000, 443, SYN, 0);
++    line.tcp(false, 40000, 443, SYN | ACK, 0);
++    line.tcp(true, 40000, 443, ACK | PSH, 500);
++    line.tcp(false, 40000, 443, ACK | PSH, 162);
++    line.tcp(true, 40000, 443, ACK | PSH, 2208);
++    line.now += ms(200);
++    line.at[1] -= 162;
++    line.tcp(false, 40000, 443, ACK | PSH, 162);
++    assert!(line.after(PATIENCE - ms(201)));
++    line.tcp(false, 40000, 443, ACK | PSH, 371);
++    assert!(line.after(MORE - ms(1)));
++    assert!(!line.after(ms(1)));
++}
++
++#[test]
 +fn whoever_is_far_away_needs_longer_for_the_next_part() {
 +    for (way, longest) in [(0, 0), (1, 2), (150, 300), (700, 1400), (3000, 2000)] {
 +        let mut line = Line::new();
@@ -7525,6 +8236,32 @@ index 000000000..e51081fa1
 +        assert_eq!(!line.after(Duration::from_secs(2)), answers);
 +        line.carries(TCP, false, far_port, &records(23, &[250]));
 +        assert!(line.after(MORE - ms(1)), "the answer");
++        assert!(!line.after(ms(1)));
++    }
++}
++
++#[test]
++fn a_browser_s_housekeeping_after_the_answer_is_not_waited_for_like_a_question() {
++    // Chrome says "go on" once the answer has come: 30 bytes. Nobody answers that, but a question of 51 is one.
++    for (length, asks) in [(30, false), (34, false), (51, true)] {
++        let mut line = Line::new();
++        // Its hello offers a cipher first that is none.
++        let mut hello = records(22, &[200]);
++        (hello[47], hello[48]) = (0x0a, 0x0a);
++        line.carries(TCP, true, 443, &hello);
++        line.carries(TCP, false, 443, &records(22, &[122]));
++        line.carries(TCP, true, 443, &records(23, &[53, 87, 200]));
++        line.carries(TCP, false, 443, &records(23, &[250, 57, 26, 250]));
++        assert!(line.after(ms(5)));
++        line.carries(TCP, true, 443, &records(23, &[length]));
++        let sent = line.now;
++        assert!(line.after(ms(3)), "whether it came is not known yet");
++        line.tcp(false, 40000, 443, ACK, 0);
++        assert!(line.after(MORE - ms(4)), "for a while in any case");
++        // The way there and back was nothing at first, and is not known better since.
++        assert_eq!(line.after(ms(1)), asks, "{length}");
++        line.now = sent;
++        assert_eq!(line.after(PATIENCE - ms(1)), asks);
 +        assert!(!line.after(ms(1)));
 +    }
 +}
@@ -7940,9 +8677,10 @@ index 000000000..e51081fa1
 +    ours: bool,
 +    flags: u8,
 +    words: bool,
-+    /// Whether it only asks if anybody is still there; whether something is missing before it; whether its sender has heard
-+    /// all that was said to it; and whether it takes no more.
++    /// Whether it only asks if anybody is still there; whether it says its last words once more; whether something is missing
++    /// before it; whether its sender has heard all that was said to it; and whether it takes no more.
 +    probe: bool,
++    again: bool,
 +    gap: bool,
 +    all: bool,
 +    full: bool,
@@ -7983,7 +8721,8 @@ index 000000000..e51081fa1
 +            .rfind(furthest)
 +            .is_some_and(|n| self.told[n].0.more);
 +        let hung_up = self.end(true).is_some_and(|end| end < at);
-+        (!told.ours && (told.words || told.flags & SYN != 0)).then_some(!more && !hung_up)
++        let new = self.with.protocol != TCP || self.is_new(at) || self.under_way(false, at);
++        (new && !told.ours && (told.words || told.flags & SYN != 0)).then_some(!more && !hung_up)
 +    }
 +
 +    fn names(&self) -> bool {
@@ -7993,7 +8732,9 @@ index 000000000..e51081fa1
 +    /// The question that is still open, or the last part of an answer that is not all of it. Of several names that were
 +    /// asked for the last one, as long as there are fewer answers.
 +    fn open(&self) -> Option<usize> {
-+        let asks = |one: &Told| one.ours && (one.words || one.flags & (SYN | ACK) == SYN);
++        // Of the tries to open a connection only the first one asks: `latest` leaves none but the same one behind it.
++        let opens = |one: &Told| one.flags & (SYN | ACK) == SYN && one.at == self.told[0].0.at;
++        let asks = |one: &Told| one.ours && (one.words || opens(one));
 +        if self.names() {
 +            let count = |open: usize, one: &(Told, Said)| match one.0.ours {
 +                true => open + usize::from(one.0.words),
@@ -8128,10 +8869,14 @@ index 000000000..e51081fa1
 +                || (whole && self.own())
 +                || self.under_way(true, n)
 +                || self.under_way(false, n));
++        let word = match self.spoken(false, n) {
++            None => ms(1000),
++            Some(_) => patience,
++        };
 +        (self.own()
 +            && (within(self.open(), asks)
 +                || within(parts, ms(2000).min(patience / 4) + self.way() * 2)))
-+            || (line && within(Some(n - 1), patience))
++            || (line && within(Some(n - 1), word))
 +    }
 +}
 +
@@ -8141,7 +8886,10 @@ index 000000000..e51081fa1
 +    let mut over = false;
 +    for (at, (one, _)) in told.iter().enumerate() {
 +        let silent = at > 0 && one.at - told[at - 1].0.at >= FORGOTTEN.max(patience);
-+        let opens = one.flags & (SYN | ACK) == SYN;
++        // The same try to open it once more is no new one, as long as there was no other word between them.
++        let same = |other: &(Told, Said)| other.0.ours && other.0.flags == SYN;
++        let again = !over && one.ours && one.probe && told[from..at].iter().all(same);
++        let opens = one.flags & (SYN | ACK) == SYN && !(at > from && again);
 +        if silent || opens || (over && (one.flags & SYN != 0 || (one.ours && one.words))) {
 +            (from, over) = (at, false);
 +        }
@@ -8166,6 +8914,7 @@ index 000000000..e51081fa1
 +        flags: 0,
 +        words: false,
 +        probe: false,
++        again: false,
 +        gap: false,
 +        all: true,
 +        full: false,
@@ -8185,11 +8934,11 @@ index 000000000..e51081fa1
 +            }
 +            continue;
 +        }
-+        for (flags, words) in [(SYN, false), (RST, false)] {
++        for (flags, probe) in [(SYN, false), (SYN, true), (RST, false)] {
 +            every.push(Told {
 +                ours,
 +                flags,
-+                words,
++                probe,
 +                ..one
 +            });
 +        }
@@ -8222,6 +8971,13 @@ index 000000000..e51081fa1
 +            ours: false,
 +            flags: ACK,
 +            full: true,
++            ..one
++        });
++        every.push(Told {
++            ours: false,
++            flags: ACK,
++            words: true,
++            again: true,
 +            ..one
 +        });
 +        for (gap, more) in [(true, false), (false, true), (true, true)] {
@@ -8269,7 +9025,8 @@ index 000000000..e51081fa1
 +            let more = u32::from(one.words) * 10
 +                + u32::from(one.flags & SYN != 0)
 +                + u32::from(one.flags & FIN != 0);
-+            let from = next[speaks] - u32::from(one.probe) + u32::from(one.gap) * 5;
++            let before = u32::from(one.probe) + u32::from(one.again) * 10;
++            let from = next[speaks] - before + u32::from(one.gap) * 5;
 +            let said = Said {
 +                with,
 +                ours: one.ours,
@@ -8327,6 +9084,8 @@ index 000000000..e51081fa1
 +                }
 +                for later in [
 +                    Duration::ZERO,
++                    FAR - short,
++                    FAR,
 +                    part - short,
 +                    part,
 +                    NEAR - short,

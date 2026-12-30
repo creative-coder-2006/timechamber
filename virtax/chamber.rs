@@ -168,6 +168,8 @@ struct Control {
     unseen: (Vec<u16>, Instant),
     /// When this machine may be stopped again after a stop that came to nothing, and how long that was put off.
     again: (Instant, Duration),
+    /// When it was seen last that only somebody outside keeps this machine, if it was so at the last look.
+    kept: Option<Instant>,
     /// When it was last looked whether the caller is still there, and whether anything came for the stopped machine. Kept
     /// from one leap to the next: each takes much less time than there is between two looks.
     asked: Instant,
@@ -314,13 +316,17 @@ impl Control {
 
     /// Whether this machine, which runs, seems to rest: seen from beside it.
     fn seems_to_rest(&mut self, listen: bool, waited: &mut Duration) -> bool {
+        let kept = self.kept.take();
         if !self.clocks.rests() || self.device_owes() || Instant::now() < self.again.0 {
             return false;
         }
         if listen && self.wire.waits() {
-            // Nothing keeps the machine but somebody outside.
+            // Nothing keeps the machine but somebody outside, since it was so at the last look as well.
+            let since = kept.unwrap_or_else(Instant::now);
             std::thread::sleep(BREAK / 2);
-            *waited += BREAK / 2;
+            let now = Instant::now();
+            *waited += now - since;
+            self.kept = Some(now);
             return false;
         }
         true
@@ -532,6 +538,7 @@ impl Control {
             }
             if self.asked.elapsed() > LONG_BREAK {
                 self.asked = Instant::now();
+                self.clocks.look_around();
                 if called(from) {
                     break;
                 }
@@ -658,6 +665,10 @@ impl Control {
         loop {
             if !self.clocks.may_run() {
                 return Err(taken());
+            }
+            if self.asked.elapsed() > LONG_BREAK {
+                self.asked = Instant::now();
+                self.clocks.look_around();
             }
             let mut said = None;
             while let Some(word) = line.hears()? {
@@ -852,6 +863,7 @@ impl Chamber {
             wire: Wire::silent(),
             unseen: (Vec::new(), Instant::now()),
             again: (Instant::now(), Duration::ZERO),
+            kept: None,
             asked: Instant::now(),
             looked: Instant::now(),
             hands: hands.clone(),
