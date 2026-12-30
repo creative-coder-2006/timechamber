@@ -8,6 +8,7 @@ notice.
 | [Random rounds](#random-rounds) | machines live random stretches of a computer's life | a monitor with one fault in it at a time: [`faults.py`](faults.py) |
 | [What virtax does meanwhile](#what-virtax-does-meanwhile) | pause, hibernate, capture, resize, plug, killed monitors, a server with too much to do | the same |
 | [virtax's own clients](#virtaxs-own-clients) | skipping from a program, in Python, TypeScript and Rust | |
+| [virtax's own checks](#virtaxs-own-checks) | its tests, and what it asks of whoever changes it, on ARM, macOS and Windows as well | |
 | [What it guesses](#what-it-guesses-against-the-truth) | a real Chrome opens real websites, and its own keys show what was really said | the rule of version 1.0 let go of 41 questions there |
 | [Real programs](#real-programs) | PostgreSQL, etcd, cron, Redis, and a machine that lives for a year | |
 | [The rules by themselves](#the-rules-by-themselves) | every state that a small group of machines can get into | every rule changed in every small way there is: [`alter.py`](alter.py) |
@@ -83,6 +84,12 @@ cluster's control server once did not answer for five seconds, and virtax held t
 as long as a command runs in one of them, and one that virtax pauses in the middle. The clocks inside have to agree with what the client
 says. [`clients.sh`](clients.sh) runs virtax's own tests of its Python and TypeScript clients with the change in, and those of the Rust client
 run along with the rest of virtax's.
+
+## virtax's own checks
+
+virtax's tests of all programs that are changed run with the change in. What fails then is run by itself, and once more without the change.
+[`check.sh`](check.sh) takes the steps of virtax's own `./check` that look at what is changed: the format, the lints with every warning an
+error, on x86-64 and for ARM, macOS and Windows, the clients' types, and whether what is under Apache 2.0 needs nothing of the rest.
 
 ## What it guesses, against the truth
 
@@ -170,6 +177,7 @@ lives, too.
 | What a machine waited for the world outside was counted four times too low | the same | only a number that `vx` says |
 | Whoever skips is told every second how far the machines are, and the monitor waited until that was heard | a caller that never listened, on purpose, such as `vx` stopped with ctrl-z and left alone | one of two machines with one time stood still until the caller was gone. Now it only misses the news |
 | A packet that came between two looks was counted wrongly, and every one after it then cost a tenth of a second | machines that tell each other ten times a second that they are still there | the same |
+| virtax's monitor did not build for ARM any more, and three files were not formatted as virtax asks | [virtax's own checks](check.sh) | nothing on x86-64. On ARM there would have been no monitor |
 
 ## What this does not show
 
