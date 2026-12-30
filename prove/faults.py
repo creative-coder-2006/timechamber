@@ -30,7 +30,7 @@ class Fault:
     amd: bool = False   # on Intel's processors KVM does by itself what is left out here: nothing goes wrong there
 
 
-ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 900', 'safe'
+ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 1200', 'safe'
 TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 50'
 BAD = '--machines 1 --processors 2 --bad 3 --twice 40'
 # Between a disk's answer and the interrupt that tells of it lie a few microseconds. Here it is half a millisecond.
