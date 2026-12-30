@@ -30,7 +30,9 @@ class Fault:
     amd: bool = False   # on Intel's processors KVM does by itself what is left out here: nothing goes wrong there
 
 
-ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 1200', 'safe'
+ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 900', 'safe'
+# From so far away the next part of an answer comes after 0.9 s, and prove.py's patience allows it a second. Here it is less.
+SOONER = ('talk.rs', 'const PARTS: u32 = 4;', 'const PARTS: u32 = 6;')
 TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 50'
 BAD = '--machines 1 --processors 2 --bad 3 --twice 40'
 # Between a disk's answer and the interrupt that tells of it lie a few microseconds. Here it is half a millisecond.
@@ -96,7 +98,8 @@ FAULTS = [
     Fault('pings-ignored', 'a ping is no question', 'talk.rs',
           'ICMP => (kind == IPV4', 'ICMP => (kind == IPV6', FAR),
     Fault('distance-ignored', 'the next part of an answer is expected as soon from far away as from near by', 'talk.rs',
-          'let part = MORE.min(patience / PARTS) + 2 * self.way.unwrap_or_default();', 'let part = MORE.min(patience / PARTS);', FARTHER),
+          'let part = MORE.min(patience / PARTS) + 2 * self.way.unwrap_or_default();', 'let part = MORE.min(patience / PARTS);', FARTHER, also=SOONER),
+    Fault('parts-expected-sooner', 'the next part of an answer is expected a third sooner', *SOONER, FARTHER, noticed=False),
     Fault('hanging-up-ends-it', 'whoever hangs up its own end is taken to wait for nothing', 'talk.rs',
           'self.over = self.we.ended && self.asked.is_none() && (hangs_up || !self.they.under_way());', 'self.over = self.we.ended || (hangs_up && self.asked.is_none());', FAR),
     Fault('callers-forgotten', 'what the machine sends to a caller is not followed until it has come', 'talk.rs',
