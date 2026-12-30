@@ -118,7 +118,7 @@ because the machine has as many as the server, whoever waits sleeps instead of w
 
 ## Limits
 
-- **For virtax 0.1.26 on x86-64.** Another release needs its hooks looked at. Tried on servers that are virtual machines themselves,
+- **For virtax 0.1.27 on x86-64.** Another release needs its hooks looked at. Tried on servers that are virtual machines themselves,
   rented ones and GitHub's, not on bare metal.
 - **The machine's date runs ahead of the world's.** Whatever compares the two will notice, such as a certificate that has run out by
   then. A program that sets the clock by the internet has to be off, or it sets the date back.

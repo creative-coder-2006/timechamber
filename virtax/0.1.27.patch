@@ -1,5 +1,5 @@
 diff --git a/cli/src/machine.rs b/cli/src/machine.rs
-index 20379c6..dcfcf65 100644
+index 016edb453..2ca1b4bd2 100644
 --- a/cli/src/machine.rs
 +++ b/cli/src/machine.rs
 @@ -72,6 +72,10 @@ pub enum Machine {
@@ -22,7 +22,7 @@ index 20379c6..dcfcf65 100644
              Self::Exec(command) => command.run(cx).await,
              Self::Logs(command) => command.run(cx).await,
 diff --git a/cli/src/main.rs b/cli/src/main.rs
-index 2ba7768..f558be4 100644
+index 2ba776832..f558be4dc 100644
 --- a/cli/src/main.rs
 +++ b/cli/src/main.rs
 @@ -23,6 +23,7 @@ mod registries;
@@ -34,7 +34,7 @@ index 2ba7768..f558be4 100644
  mod system;
  mod version;
 diff --git a/cli/src/out.rs b/cli/src/out.rs
-index cfd1092..5511753 100644
+index cfd109209..551175305 100644
 --- a/cli/src/out.rs
 +++ b/cli/src/out.rs
 @@ -439,6 +439,18 @@ impl Progress {
@@ -58,7 +58,7 @@ index cfd1092..5511753 100644
  
 diff --git a/cli/src/skip.rs b/cli/src/skip.rs
 new file mode 100644
-index 0000000..9f67a9d
+index 000000000..9f67a9d37
 --- /dev/null
 +++ b/cli/src/skip.rs
 @@ -0,0 +1,231 @@
@@ -294,7 +294,7 @@ index 0000000..9f67a9d
 +    }
 +}
 diff --git a/control/api/proto/virtax/control/machine.proto b/control/api/proto/virtax/control/machine.proto
-index c4bcde0..c80b1f4 100644
+index c4bcde05d..c80b1f46b 100644
 --- a/control/api/proto/virtax/control/machine.proto
 +++ b/control/api/proto/virtax/control/machine.proto
 @@ -5,6 +5,7 @@ package virtax.control.machine;
@@ -314,7 +314,7 @@ index c4bcde0..c80b1f4 100644
  
  message Chunk {
 diff --git a/control/bin/build.rs b/control/bin/build.rs
-index 96cdbe5..89c1082 100644
+index 96cdbe592..89c108243 100644
 --- a/control/bin/build.rs
 +++ b/control/bin/build.rs
 @@ -1,6 +1,12 @@
@@ -333,7 +333,7 @@ index 96cdbe5..89c1082 100644
      Ok(())
  }
 diff --git a/control/bin/src/channels_tests.rs b/control/bin/src/channels_tests.rs
-index 7931933..66325a6 100644
+index 7931933d1..66325a61c 100644
 --- a/control/bin/src/channels_tests.rs
 +++ b/control/bin/src/channels_tests.rs
 @@ -64,6 +64,14 @@ mod gone {
@@ -352,7 +352,7 @@ index 7931933..66325a6 100644
          async fn console(
              &self,
 diff --git a/control/bin/src/given.rs b/control/bin/src/given.rs
-index 3ff72de..fda5cbc 100644
+index 3ff72de78..fda5cbcc2 100644
 --- a/control/bin/src/given.rs
 +++ b/control/bin/src/given.rs
 @@ -409,6 +409,24 @@ pub fn console_start(machine: Option<&String>) -> Result<(), Status> {
@@ -381,10 +381,10 @@ index 3ff72de..fda5cbc 100644
  pub fn more<T>(request: Option<T>) -> Result<T, Status> {
      given(request, &of("request"))
 diff --git a/control/bin/src/machine.rs b/control/bin/src/machine.rs
-index df4cead..1715d47 100644
+index f9c97af05..a2e183419 100644
 --- a/control/bin/src/machine.rs
 +++ b/control/bin/src/machine.rs
-@@ -914,8 +914,27 @@ impl Service for Api {
+@@ -945,8 +945,27 @@ impl Service for Api {
              ),
          ))))
      }
@@ -413,7 +413,7 @@ index df4cead..1715d47 100644
  /// a span of more than nothing, or none when not asked for.
  pub fn held_still(span: Option<i64>) -> Result<Option<u64>, Status> {
 diff --git a/control/bin/src/machine/back_tests.rs b/control/bin/src/machine/back_tests.rs
-index 37326f9..2bf7936 100644
+index 37326f908..2bf7936cf 100644
 --- a/control/bin/src/machine/back_tests.rs
 +++ b/control/bin/src/machine/back_tests.rs
 @@ -92,6 +92,14 @@ impl Reach for Recording {
@@ -432,7 +432,7 @@ index 37326f9..2bf7936 100644
      async fn console(
          &self,
 diff --git a/control/bin/src/reach.rs b/control/bin/src/reach.rs
-index e3ee6cb..0d5866d 100644
+index e3ee6cbd9..0d5866d13 100644
 --- a/control/bin/src/reach.rs
 +++ b/control/bin/src/reach.rs
 @@ -121,6 +121,7 @@ use proto::{
@@ -508,7 +508,7 @@ index e3ee6cb..0d5866d 100644
          let (mut reach, at) = self.reach(machine, false)?;
          let (send, receive) = mpsc::channel(16);
 diff --git a/control/bin/tests/inside_ends.rs b/control/bin/tests/inside_ends.rs
-index 4069318..f4219bb 100644
+index 40693189e..f4219bbf5 100644
 --- a/control/bin/tests/inside_ends.rs
 +++ b/control/bin/tests/inside_ends.rs
 @@ -70,6 +70,15 @@ impl Reach for FarEnd {
@@ -528,7 +528,7 @@ index 4069318..f4219bb 100644
      async fn runs(
          &self,
 diff --git a/control/bin/tests/reach.rs b/control/bin/tests/reach.rs
-index 3dc2aac..8eba73b 100644
+index 3dc2aac1a..8eba73b51 100644
 --- a/control/bin/tests/reach.rs
 +++ b/control/bin/tests/reach.rs
 @@ -23,7 +23,10 @@ use virtax_control_api::inside::inside_client::InsideClient;
@@ -631,7 +631,7 @@ index 3dc2aac..8eba73b 100644
              .moving(machine::MovingRequest {
                  machine: placed.id.clone(),
 diff --git a/ingress/bin/build.rs b/ingress/bin/build.rs
-index eab7c48..f89989c 100644
+index eab7c48c4..f89989ce5 100644
 --- a/ingress/bin/build.rs
 +++ b/ingress/bin/build.rs
 @@ -1,8 +1,13 @@
@@ -650,7 +650,7 @@ index eab7c48..f89989c 100644
      Ok(())
  }
 diff --git a/machine/build.rs b/machine/build.rs
-index cb854f1..d6452a7 100644
+index cb854f1b4..d6452a7af 100644
 --- a/machine/build.rs
 +++ b/machine/build.rs
 @@ -4,6 +4,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -663,7 +663,7 @@ index cb854f1..d6452a7 100644
          ["proto"],
 diff --git a/machine/proto/virtax/machine/skip.proto b/machine/proto/virtax/machine/skip.proto
 new file mode 100644
-index 0000000..b03c5b9
+index 000000000..b03c5b961
 --- /dev/null
 +++ b/machine/proto/virtax/machine/skip.proto
 @@ -0,0 +1,58 @@
@@ -726,7 +726,7 @@ index 0000000..b03c5b9
 +  bool done = 5;
 +}
 diff --git a/program/src/telemetry/grpc.rs b/program/src/telemetry/grpc.rs
-index 79fa095..766b41e 100644
+index 79fa09504..766b41ea7 100644
 --- a/program/src/telemetry/grpc.rs
 +++ b/program/src/telemetry/grpc.rs
 @@ -175,7 +175,7 @@ impl Rpc {
@@ -739,7 +739,7 @@ index 79fa095..766b41e 100644
              RpcTraceMode::MetricsOnly
          }
 diff --git a/worker/bin/proto/virtax/worker/reach.proto b/worker/bin/proto/virtax/worker/reach.proto
-index 3cd8c21..656b926 100644
+index 3cd8c21ae..656b926bb 100644
 --- a/worker/bin/proto/virtax/worker/reach.proto
 +++ b/worker/bin/proto/virtax/worker/reach.proto
 @@ -2,6 +2,8 @@ syntax = "proto3";
@@ -760,10 +760,10 @@ index 3cd8c21..656b926 100644
  
  message Chunk {
 diff --git a/worker/bin/src/main.rs b/worker/bin/src/main.rs
-index b17aa8b..3c1df65 100644
+index cd8f3535e..cc8007cf4 100644
 --- a/worker/bin/src/main.rs
 +++ b/worker/bin/src/main.rs
-@@ -28,6 +28,7 @@ mod resolved;
+@@ -29,6 +29,7 @@ mod resolved;
  mod room;
  mod seen_kept;
  mod services;
@@ -772,7 +772,7 @@ index b17aa8b..3c1df65 100644
  mod state;
  mod taps;
 diff --git a/worker/bin/src/reach.rs b/worker/bin/src/reach.rs
-index 28446e5..210f387 100644
+index dc8d8423f..e2a32e223 100644
 --- a/worker/bin/src/reach.rs
 +++ b/worker/bin/src/reach.rs
 @@ -3,6 +3,7 @@ use std::path::PathBuf;
@@ -814,7 +814,7 @@ index 28446e5..210f387 100644
          request: Request<Streaming<CallRequest>>,
 diff --git a/worker/bin/src/skip.rs b/worker/bin/src/skip.rs
 new file mode 100644
-index 0000000..f5e1ce2
+index 000000000..f5e1ce200
 --- /dev/null
 +++ b/worker/bin/src/skip.rs
 @@ -0,0 +1,169 @@
@@ -989,7 +989,7 @@ index 0000000..f5e1ce2
 +mod tests;
 diff --git a/worker/bin/src/skip_tests.rs b/worker/bin/src/skip_tests.rs
 new file mode 100644
-index 0000000..42bce7a
+index 000000000..42bce7ad4
 --- /dev/null
 +++ b/worker/bin/src/skip_tests.rs
 @@ -0,0 +1,146 @@
@@ -1140,7 +1140,7 @@ index 0000000..42bce7a
 +    );
 +}
 diff --git a/worker/vmm/src/main.rs b/worker/vmm/src/main.rs
-index 02d5178..636724e 100644
+index 02d5178e1..636724ef6 100644
 --- a/worker/vmm/src/main.rs
 +++ b/worker/vmm/src/main.rs
 @@ -76,6 +76,7 @@ async fn run(
@@ -1152,7 +1152,7 @@ index 02d5178..636724e 100644
          Ok(stop) => stop,
          Err(error) => return (Err(error.into()), Closing::Closed),
 diff --git a/worker/vmm/src/vm/arch/x86_64/legacy.rs b/worker/vmm/src/vm/arch/x86_64/legacy.rs
-index 091604a..e80158d 100644
+index 091604a85..e80158d4b 100644
 --- a/worker/vmm/src/vm/arch/x86_64/legacy.rs
 +++ b/worker/vmm/src/vm/arch/x86_64/legacy.rs
 @@ -4,6 +4,7 @@ use tokio::sync::mpsc::UnboundedSender;
@@ -1233,7 +1233,7 @@ index 091604a..e80158d 100644
          let of_day = seconds % 86_400;
 diff --git a/worker/vmm/src/vm/chamber.rs b/worker/vmm/src/vm/chamber.rs
 new file mode 100644
-index 0000000..908509e
+index 000000000..908509e88
 --- /dev/null
 +++ b/worker/vmm/src/vm/chamber.rs
 @@ -0,0 +1,932 @@
@@ -2171,7 +2171,7 @@ index 0000000..908509e
 +}
 diff --git a/worker/vmm/src/vm/clocks.rs b/worker/vmm/src/vm/clocks.rs
 new file mode 100644
-index 0000000..34230fa
+index 000000000..34230fa33
 --- /dev/null
 +++ b/worker/vmm/src/vm/clocks.rs
 @@ -0,0 +1,878 @@
@@ -3054,10 +3054,10 @@ index 0000000..34230fa
 +    }
 +}
 diff --git a/worker/vmm/src/vm/comeback.rs b/worker/vmm/src/vm/comeback.rs
-index 8465e71..c3cc302 100644
+index 4aad9979c..89ffc7221 100644
 --- a/worker/vmm/src/vm/comeback.rs
 +++ b/worker/vmm/src/vm/comeback.rs
-@@ -67,7 +67,8 @@ fn now() -> anyhow::Result<u64> {
+@@ -72,7 +72,8 @@ fn now() -> anyhow::Result<u64> {
      let since = SystemTime::now()
          .duration_since(UNIX_EPOCH)
          .context("the host's clock is before 1970")?;
@@ -3069,7 +3069,7 @@ index 8465e71..c3cc302 100644
  pub fn read(memory: &GuestMemoryMmap) -> anyhow::Result<Option<Page>> {
 diff --git a/worker/vmm/src/vm/group.rs b/worker/vmm/src/vm/group.rs
 new file mode 100644
-index 0000000..f53ed5b
+index 000000000..f53ed5b9e
 --- /dev/null
 +++ b/worker/vmm/src/vm/group.rs
 @@ -0,0 +1,306 @@
@@ -3381,7 +3381,7 @@ index 0000000..f53ed5b
 +mod tests;
 diff --git a/worker/vmm/src/vm/group_tests.rs b/worker/vmm/src/vm/group_tests.rs
 new file mode 100644
-index 0000000..05b0072
+index 000000000..05b00728d
 --- /dev/null
 +++ b/worker/vmm/src/vm/group_tests.rs
 @@ -0,0 +1,1121 @@
@@ -4508,7 +4508,7 @@ index 0000000..05b0072
 +}
 diff --git a/worker/vmm/src/vm/leap.rs b/worker/vmm/src/vm/leap.rs
 new file mode 100644
-index 0000000..fe7ed67
+index 000000000..fe7ed675c
 --- /dev/null
 +++ b/worker/vmm/src/vm/leap.rs
 @@ -0,0 +1,50 @@
@@ -4564,7 +4564,7 @@ index 0000000..fe7ed67
 +mod tests;
 diff --git a/worker/vmm/src/vm/leap_tests.rs b/worker/vmm/src/vm/leap_tests.rs
 new file mode 100644
-index 0000000..72c0b36
+index 000000000..72c0b36c4
 --- /dev/null
 +++ b/worker/vmm/src/vm/leap_tests.rs
 @@ -0,0 +1,82 @@
@@ -4651,7 +4651,7 @@ index 0000000..72c0b36
 +    assert_eq!(cycles(5_000_000, 1), 5);
 +}
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index a26b5f5..42a10e4 100644
+index da5ff8b7b..0af3d9fe2 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -1,15 +1,21 @@
@@ -4685,7 +4685,7 @@ index a26b5f5..42a10e4 100644
      processors: Processors,
      root: Arc<Mutex<pci::Root>>,
      serial: Arc<Mutex<serial::Port>>,
-@@ -1571,8 +1579,19 @@ impl Built {
+@@ -1571,6 +1579,11 @@ impl Built {
              ),
              false => refill::Refill::idle(helper),
          });
@@ -4694,6 +4694,11 @@ index a26b5f5..42a10e4 100644
 +        let helper = refill
 +            .as_ref()
 +            .map(|refill| std::os::fd::AsRawFd::as_raw_fd(&*refill.helper()));
+         // A machine carried on is told before any of its processors runs, and
+         // one whose guest module takes the new randomness itself runs its
+         // first processor alone until it has: no other draws a number of the
+@@ -1585,6 +1598,12 @@ impl Built {
+         }
          let processors = Processors::start(gate, vcpus, buses.clone(), endings)?;
          steps.mark("started");
 +        let names = machine
@@ -4702,10 +4707,10 @@ index a26b5f5..42a10e4 100644
 +            .map(|block| block.volume.to_string())
 +            .collect();
 +        let chamber = chamber::Chamber::open(&processors, helper, &vm, &root, khz, names);
-         if how == How::Carried {
-             arch::tell(&vm, &hotplug, &fittings.boot, comeback::known(&guest)?)
-                 .context("cannot tell the machine it was carried on")?;
-@@ -1646,6 +1665,7 @@ impl Built {
+         if how != How::Booted {
+             let mut changed: Vec<usize> = lock(&root)
+                 .stale()
+@@ -1654,6 +1673,7 @@ impl Built {
          steps.mark("told");
          steps.log(how.said());
          Ok(Vm {
@@ -4713,7 +4718,7 @@ index a26b5f5..42a10e4 100644
              paused_us: std::sync::atomic::AtomicU64::new(0),
              still: Mutex::new(still),
              paused,
-@@ -1798,6 +1818,12 @@ impl Vm {
+@@ -1812,6 +1832,12 @@ impl Vm {
                          Box::new(virtio::stand_in::StandIn::of(device)?),
                      )?;
                  }
@@ -4726,7 +4731,7 @@ index a26b5f5..42a10e4 100644
                  comeback::carried(&built.guest)?;
                  built.set(state)?;
                  built.finish(wanted, How::Carried)
-@@ -1989,6 +2015,10 @@ impl Vm {
+@@ -2003,6 +2029,10 @@ impl Vm {
          }
          self.maker.joins.hold();
          let paused = self.processors.pause();
@@ -4738,7 +4743,7 @@ index a26b5f5..42a10e4 100644
              let mut still = lock(&self.still);
              if still.is_none() {
 diff --git a/worker/vmm/src/vm/pci.rs b/worker/vmm/src/vm/pci.rs
-index 577fc5a..96a673d 100644
+index 577fc5a1f..96a673dba 100644
 --- a/worker/vmm/src/vm/pci.rs
 +++ b/worker/vmm/src/vm/pci.rs
 @@ -43,6 +43,12 @@ pub trait Function: Send {
@@ -4772,7 +4777,7 @@ index 577fc5a..96a673d 100644
      }
 diff --git a/worker/vmm/src/vm/sealed.rs b/worker/vmm/src/vm/sealed.rs
 new file mode 100644
-index 0000000..6864e36
+index 000000000..6864e36a7
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed.rs
 @@ -0,0 +1,248 @@
@@ -5026,7 +5031,7 @@ index 0000000..6864e36
 +mod tests;
 diff --git a/worker/vmm/src/vm/sealed_tests.rs b/worker/vmm/src/vm/sealed_tests.rs
 new file mode 100644
-index 0000000..b4dbd21
+index 000000000..b4dbd2136
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed_tests.rs
 @@ -0,0 +1,496 @@
@@ -5528,7 +5533,7 @@ index 0000000..b4dbd21
 +}
 diff --git a/worker/vmm/src/vm/talk.rs b/worker/vmm/src/vm/talk.rs
 new file mode 100644
-index 0000000..dffa2a5
+index 000000000..dffa2a595
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk.rs
 @@ -0,0 +1,486 @@
@@ -6020,7 +6025,7 @@ index 0000000..dffa2a5
 +mod tests;
 diff --git a/worker/vmm/src/vm/talk_tests.rs b/worker/vmm/src/vm/talk_tests.rs
 new file mode 100644
-index 0000000..e51081f
+index 000000000..e51081fa1
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk_tests.rs
 @@ -0,0 +1,1340 @@
@@ -7365,32 +7370,28 @@ index 0000000..e51081f
 +    }
 +}
 diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
-index 2e8a2b2..ac770dd 100644
+index 9796c6e5f..11957033e 100644
 --- a/worker/vmm/src/vm/vcpu.rs
 +++ b/worker/vmm/src/vm/vcpu.rs
-@@ -1,9 +1,10 @@
+@@ -1,6 +1,7 @@
  use std::cell::Cell;
  use std::os::unix::thread::JoinHandleExt;
  use std::ptr::null_mut;
 +use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
  use std::sync::{Arc, Condvar, Mutex, Once};
  use std::thread::JoinHandle;
--use std::time::Duration;
-+use std::time::{Duration, Instant};
- 
- use kvm_bindings::kvm_run;
- use kvm_ioctls::{VcpuExit, VcpuFd};
-@@ -26,6 +27,9 @@ struct GateState {
-     /// Whether the processors are held back for a while by a throttle, as a
-     /// pause holds them, without the machine being wanted paused.
-     throttled: bool,
+ use std::time::{Duration, Instant};
+@@ -30,6 +31,9 @@ struct GateState {
+     /// has taken its new randomness, and since when the machine is wanted
+     /// running: [`ALONE`] after that, they run all the same.
+     alone: Alone,
 +    /// Whether the time control holds the processors, the machine's clocks
 +    /// stopped with them (chamber.rs).
 +    held: bool,
      /// How often a parked processor was woken.
      #[cfg(test)]
      woken: usize,
-@@ -34,20 +38,30 @@ struct GateState {
+@@ -75,21 +79,31 @@ impl GateState {
  pub struct Gate {
      state: Mutex<GateState>,
      changed: Condvar,
@@ -7411,6 +7412,7 @@ index 2e8a2b2..ac770dd 100644
                  parked: 0,
                  present,
                  throttled: false,
+                 alone: Alone::No,
 +                held: false,
                  #[cfg(test)]
                  woken: 0,
@@ -7421,7 +7423,7 @@ index 2e8a2b2..ac770dd 100644
          }
      }
  
-@@ -77,6 +91,36 @@ impl Gate {
+@@ -152,6 +166,36 @@ impl Gate {
          }
      }
  
@@ -7458,20 +7460,15 @@ index 2e8a2b2..ac770dd 100644
      fn wanted(&self) -> Wanted {
          lock(&self.state).wanted
      }
-@@ -84,7 +128,11 @@ impl Gate {
-     fn wanted_by(&self, id: usize) -> Wanted {
-         let state = lock(&self.state);
-         match state.wanted {
--            Wanted::Run if state.throttled || !state.present.get(id).copied().unwrap_or(false) => {
-+            Wanted::Run
-+                if state.throttled
+@@ -162,6 +206,7 @@ impl Gate {
+         match wanted {
+             Wanted::Run
+                 if state.throttled
 +                    || state.held
-+                    || !state.present.get(id).copied().unwrap_or(false) =>
-+            {
-                 Wanted::Pause
-             }
-             wanted => wanted,
-@@ -94,10 +142,18 @@ impl Gate {
+                     || !state.present.get(id).copied().unwrap_or(false)
+                     || state.held_alone(id) =>
+             {
+@@ -174,10 +219,17 @@ impl Gate {
      fn park(&self, id: usize) -> Wanted {
          let mut state = lock(&self.state);
          state.parked += 1;
@@ -7484,14 +7481,12 @@ index 2e8a2b2..ac770dd 100644
 +        }
          while state.wanted == Wanted::Pause
              || (state.wanted == Wanted::Run
--                && (state.throttled || !state.present.get(id).copied().unwrap_or(false)))
-+                && (state.throttled
+                 && (state.throttled
 +                    || state.held
-+                    || !state.present.get(id).copied().unwrap_or(false)))
+                     || !state.present.get(id).copied().unwrap_or(false)
+                     || state.held_alone(id)))
          {
-             state = self
-                 .changed
-@@ -109,6 +165,7 @@ impl Gate {
+@@ -199,6 +251,7 @@ impl Gate {
              }
          }
          state.parked -= 1;
@@ -7499,7 +7494,7 @@ index 2e8a2b2..ac770dd 100644
          self.changed.notify_all();
          state.wanted
      }
-@@ -300,6 +357,17 @@ impl Processors {
+@@ -390,6 +443,17 @@ impl Processors {
          }
      }
  
@@ -7518,7 +7513,7 @@ index 2e8a2b2..ac770dd 100644
          &self.vcpus
      }
 diff --git a/worker/vmm/src/vm/virtio/mod.rs b/worker/vmm/src/vm/virtio/mod.rs
-index 197a592..9e9499f 100644
+index 197a59220..9e9499fd7 100644
 --- a/worker/vmm/src/vm/virtio/mod.rs
 +++ b/worker/vmm/src/vm/virtio/mod.rs
 @@ -215,6 +215,11 @@ pub trait Backend: Send {
@@ -7569,7 +7564,7 @@ index 197a592..9e9499f 100644
          Self::quiesce(self)
      }
 diff --git a/worker/vmm/src/vm/virtio/net.rs b/worker/vmm/src/vm/virtio/net.rs
-index b68f348..71d117c 100644
+index b68f34846..71d117cc0 100644
 --- a/worker/vmm/src/vm/virtio/net.rs
 +++ b/worker/vmm/src/vm/virtio/net.rs
 @@ -200,6 +200,7 @@ impl Net {
@@ -7581,7 +7576,7 @@ index b68f348..71d117c 100644
              mac,
              largest,
 diff --git a/worker/vmm/src/vm/virtio/vsock/connections.rs b/worker/vmm/src/vm/virtio/vsock/connections.rs
-index 85d0b7e..cc18350 100644
+index 85d0b7e1f..cc18350f0 100644
 --- a/worker/vmm/src/vm/virtio/vsock/connections.rs
 +++ b/worker/vmm/src/vm/virtio/vsock/connections.rs
 @@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
@@ -7723,7 +7718,7 @@ index 85d0b7e..cc18350 100644
      fn the_host_tells_the_machine_of_room_once_it_has_read() {
          let mut connections = Connections::default();
 diff --git a/worker/vmm/src/vm/virtio/vsock/mod.rs b/worker/vmm/src/vm/virtio/vsock/mod.rs
-index 6260f83..c8c5607 100644
+index 6260f83a1..c8c5607ce 100644
 --- a/worker/vmm/src/vm/virtio/vsock/mod.rs
 +++ b/worker/vmm/src/vm/virtio/vsock/mod.rs
 @@ -1,5 +1,6 @@
@@ -7746,7 +7741,7 @@ index 6260f83..c8c5607 100644
      }
 diff --git a/worker/vmm/src/vm/virtio/vsock/pings.rs b/worker/vmm/src/vm/virtio/vsock/pings.rs
 new file mode 100644
-index 0000000..5a83166
+index 000000000..5a8316664
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/vsock/pings.rs
 @@ -0,0 +1,193 @@
@@ -7945,7 +7940,7 @@ index 0000000..5a83166
 +}
 diff --git a/worker/vmm/src/vm/wire.rs b/worker/vmm/src/vm/wire.rs
 new file mode 100644
-index 0000000..a43a830
+index 000000000..a43a8301a
 --- /dev/null
 +++ b/worker/vmm/src/vm/wire.rs
 @@ -0,0 +1,352 @@

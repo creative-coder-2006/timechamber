@@ -8,7 +8,7 @@
 <p align="center">
 <a href="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml"><img src="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml/badge.svg" alt="The tests"></a>
 <a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-300_of_300-257de0" alt="300 of 300 random rounds right"></a>
-<a href="#try-it"><img src="https://img.shields.io/badge/virtax-0.1.26-59636e" alt="For virtax 0.1.26"></a>
+<a href="#try-it"><img src="https://img.shields.io/badge/virtax-0.1.27-59636e" alt="For virtax 0.1.27"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/our_code-Apache_2.0-59636e" alt="Our code is under Apache 2.0"></a>
 </p>
 
@@ -167,7 +167,7 @@ maker's simulator in place of the motors.
 | An idle hour | 3.1 s, about 1,150 times as fast |
 | A two-day wait, by the machine's own clock | 172,800.001 s |
 | A question to a real website, and a minute's sleep after it that is skipped | 0.12 s longer than the question alone, in the middle of 128 websites |
-| The change to virtax | 3,903 lines in 11 new files, 519 lines in 28 of virtax's own, and 3,185 lines of tests |
+| The change to virtax | 3,903 lines in 11 new files, 512 lines in 28 of virtax's own, and 3,185 lines of tests |
 | Changes to the machine's programs, its kernel or KVM | none |
 | Tests of the rules by themselves | 69. All 543 small changes to the rules make one of them fail |
 | Tasks that took longer | 25 of 358 and 7 of 99. In 28 of these 32 the AI took more steps that time |
@@ -291,7 +291,7 @@ Linux 6.17 or newer.
 curl -fsSL https://github.com/creative-coder-2006/timechamber/releases/latest/download/try.sh | bash
 ```
 
-That installs virtax 0.1.26 if it is not there, puts four of its programs in place with Timechamber in them, starts a machine and has it
+That installs virtax 0.1.27 if it is not there, puts four of its programs in place with Timechamber in them, starts a machine and has it
 sleep for an hour. On an empty server all of it took 73 seconds, the hour included. Then:
 
 ```sh
@@ -331,7 +331,7 @@ it apart:
 
 ## Limits
 
-- For virtax **0.1.26**, on x86-64.
+- For virtax **0.1.27**, on x86-64.
 - The machine's date runs ahead of the world's.
 - Machines that share one time have to be on one server.
 - What never rests gains nothing.

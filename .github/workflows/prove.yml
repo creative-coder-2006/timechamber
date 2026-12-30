@@ -1,7 +1,7 @@
 name: prove
 on:
   push:
-    branches: [main]
+    branches: [main, "virtax-*"]
   workflow_dispatch:
     inputs:
       rounds:

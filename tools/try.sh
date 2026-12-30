@@ -10,7 +10,7 @@ set -euo pipefail
 # place: the rest of this would be gone. So all of it is one function, which is read to its end before anything is done.
 main() {
     from=${TIMECHAMBER_FROM:-https://github.com/creative-coder-2006/timechamber/releases/latest/download}
-    version=0.1.26
+    version=0.1.27
     name=timechamber-for-virtax-$version-x86_64
 
     [ "$(uname -m)" = x86_64 ] || { echo "Timechamber is for x86-64 only" >&2; exit 1; }
