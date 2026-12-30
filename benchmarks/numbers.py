@@ -74,12 +74,20 @@ def film():
     yield f'**{a:.0f} s at normal speed, {b:.0f} s with Timechamber.**'
 
 
+def at_github(said):
+    """A link to the run that said what is in this file, by the number that it has there."""
+    number = re.match(r'# Run (\d+) ', said.read_text(encoding='utf-8'))[1]
+    return f'[#{number}](https://github.com/creative-coder-2006/timechamber/actions/runs/{said.stem})'
+
+
 def link(run):
-    """Where a run can be looked up: on GitHub, by the number that it has there, or in said/."""
-    if run == 'rented':
-        return '[rented](benchmarks/said/rented.txt)'
-    number = re.match(r'# Run (\d+) ', (HERE / 'said' / f'{run}.txt').read_text(encoding='utf-8'))[1]
-    return f'[#{number}](https://github.com/creative-coder-2006/timechamber/actions/runs/{run})'
+    """Where a run can be looked up: at GitHub, or in said/."""
+    return '[rented](benchmarks/said/rented.txt)' if run == 'rented' else at_github(HERE / 'said' / f'{run}.txt')
+
+
+def newest():
+    """The last run on a newer release of virtax than the one that all of this was measured on."""
+    return at_github(max((HERE / 'said').glob('virtax-*/*.txt'), key=lambda file: int(file.stem)))
 
 
 def links(runs):
@@ -200,6 +208,8 @@ if __name__ == '__main__':
     badge = f'random_rounds_right-{total(rounds, "rounds_right"):.0f}_of_{total(rounds, "rounds"):.0f}-'
     if '--check' in sys.argv and badge not in readme:
         wrong.append(badge)
+    if '--check' in sys.argv and newest() not in readme:
+        wrong.append(newest())
     if wrong:
         sys.exit('README.md does not say what the records say:\n' + '\n\n'.join(wrong))
     if '--check' in sys.argv:

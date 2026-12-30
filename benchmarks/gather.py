@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Makes the records rounds.csv, programs.csv, truth.csv, rules.csv, faults.csv and virtax-tests.csv of what the tests in prove/ said at their end. That
-is kept word for word in said/: a file for each run on GitHub, and rented.txt for the servers that were rented. What they said of an older version is in
-a folder that is called like it, and does not count.
+"""Makes the records rounds.csv, programs.csv, truth.csv, rules.csv, faults.csv and virtax-tests.csv of what the tests in
+prove/ said at their end. That is kept word for word in said/: a file for each run on GitHub, and rented.txt for the servers
+that were rented. In its folders is what they said of an older version, or on another release of virtax. It does not count.
   gather.py            makes the records anew
   gather.py --check    ends with 1 if they are not what said/ says
   gather.py RUN...     fetches what runs on GitHub said into said/ first. They say it on their pages, for everybody to see
@@ -98,7 +98,8 @@ def rules(runs):
 
 
 def fetch(run):
-    """What a run on GitHub said, job by job. Whoever is not signed in may ask GitHub sixty times an hour, which is enough for one."""
+    """What a run on GitHub said, job by job, and the folder for it. Whoever is not signed in may ask GitHub sixty times an
+    hour, which is enough for one."""
     def ask(what):
         key = {'Authorization': f'Bearer {os.environ["GITHUB_TOKEN"]}'} if 'GITHUB_TOKEN' in os.environ else {}
         with urllib.request.urlopen(urllib.request.Request(API + what, headers={'Accept': 'application/vnd.github+json', **key}), timeout=30) as answer:
@@ -108,12 +109,15 @@ def fetch(run):
     for job in sorted(jobs, key=lambda job: job['name']):
         notes = [note['message'] for note in ask(f'check-runs/{job["id"]}/annotations') if note['title'] == 'said']
         text += f'## {job["name"]}\n' * bool(notes) + ''.join(note + '\n' for note in notes)
-    return f'# Run {about["run_number"]} of {about["run_started_at"][:10]}, commit {about["head_sha"][:7]}\n{text}'
+    other = re.search(r'on (virtax) ([\d.]+)$', about['display_title'])
+    return '-'.join(other.groups()) if other else '', f'# Run {about["run_number"]} of {about["run_started_at"][:10]}, commit {about["head_sha"][:7]}\n{text}'
 
 
 def main():
     for run in (given := [one for one in sys.argv[1:] if one.isdigit()]):
-        (HERE / 'said' / f'{run}.txt').write_text(fetch(run), encoding='utf-8', newline='\n')
+        folder, text = fetch(run)
+        (HERE / 'said' / folder).mkdir(exist_ok=True)
+        (HERE / 'said' / folder / f'{run}.txt').write_text(text, encoding='utf-8', newline='\n')
     if set(sys.argv[1:]) - {'--check', *given}:
         sys.exit(__doc__)
     runs, wrong = said(), []
