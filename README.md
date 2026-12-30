@@ -221,7 +221,7 @@ between them. A machine with nothing to do stays asleep through the others' leap
   0.15 s took 46 s by the machine's own clock ([`Control::stop`](virtax/chamber.rs#L254-L296), [`rests_until`](virtax/leap.rs#L23-L35)).
 - **The internet answers in real time.** Skip a second while a question is out, and the machine gives up before the answer can come. So
   every conversation is followed by the ports, flags, numbers and lengths of its packets, never by what they say: answers in parts,
-  from far away, over lines that were hung up halfway ([`Talk`](virtax/talk.rs#L272-L291)).
+  from far away, over lines that were hung up halfway ([`Talk`](virtax/talk.rs#L281-L302)).
 - **Over HTTPS a server talks before it answers.** It hands out tickets for the next time and settles how to speak HTTP/2, all of it
   sealed. As long as that was taken for the answer, 27 of 309 questions to real websites ran into their time limit. The lengths of
   what it says give it away. Now as many answers come in time as without skipping ([`is_answer`](virtax/sealed.rs#L194-L210)).
@@ -255,7 +255,7 @@ random and all at once, with every wait skipped. Then everything is checked by t
 | All of these for a night | **2,376 of 2,376** | 70,224 of 70,224 | 33,700 of 33,700 | 0 times in 15,412,548 looks | [rented](benchmarks/said/rented.txt) |
 
 **Every number leads to its run.** What each run said at its end is in [`benchmarks/said/`](benchmarks/said), word for word, and the tables are
-made from that. From run 32 on, the runs say it on their own pages too, for everybody to compare.
+made from that. From run 33 on, the runs say it on their own pages too, for everybody to compare.
 
 **The crosses matter as much as the squares.** Each stands for a fault that we built into the monitor on purpose, one at a time, such as
 "one processor's counter is not moved with the others". Real machines lived with it, and the tests had to notice. **30 of 30 faults were noticed** ([#19](https://github.com/creative-coder-2006/timechamber/actions/runs/52635882741)).
