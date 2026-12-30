@@ -10,5 +10,14 @@ That installs virtax 0.1.26 if it is not there, puts four of its programs in pla
 sleep for an hour. On a server that runs virtax 0.1.26 already, unpack the archive and run `sudo tools/install.sh .` in it;
 `sudo tools/install.sh undo` puts virtax's own programs back.
 
-This download was built by GitHub from this tag, and tried on an empty server before it appeared here. The four programs are boxd's
-virtax with changes, under virtax's own licences, which are in the archive.
+From Python: `virtax-0.1.26+timechamber-py3-none-any.whl` is virtax's own client with two calls more, for `pip install`.
+
+```python
+with virtax.Client() as client:
+    client.machine.skip(machine, length=timedelta(days=1))     # a day of its life
+    with client.machine.skipping(web, database, cache):        # for as long as the block lasts
+        run_the_tests()
+```
+
+All of this was built by GitHub from this tag, and tried on an empty server before it appeared here. The four programs are boxd's virtax
+with changes, under virtax's own licences, which are in the archive. The Python client is under Apache 2.0, as virtax's own is.
