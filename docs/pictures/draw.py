@@ -289,10 +289,7 @@ def rounds(theme):
     fault that was built in on purpose and noticed."""
     rows, faults = [r for r in read('rounds.csv') if r['run'] != 'rented'], planted()
     of = lambda column, some=rows: sum(int(r[column]) for r in some)
-    left, wide, right, top = 262, 800, 1112, 104
-    # The plain ones first, then a harder world, then several machines.
-    order = lambda r: (r['machines'], r['slow_net_ms'] != '0', r['whole_system'], r['bad_line'], r['far_ms'] != '0', int(r['processors']))
-    kinds = list(dict.fromkeys(map(kind, sorted(rows, key=order))))
+    left, wide, right, top, kinds = 262, 800, 1112, 104, list(dict.fromkeys(kind(r) for r in rows))
     step = min(15, math.sqrt(wide * 250 / of('rounds')))
     across = int(wide / step)
     blocks = [(what, [r for r in rows if kind(r) == what]) for what in kinds]

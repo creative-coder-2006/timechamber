@@ -22,8 +22,6 @@
 <a href="#try-it">Try it</a>
 </p>
 
-### We made time itself jump inside a running computer, while a live AI was using it over the internet. Nothing inside noticed.
-
 **Computers spend much of their time waiting: for a timer, for a pause to end, for the next try.** Timechamber gives
 [virtax](https://github.com/boxd-sh/virtax) one more command, `vx machine skip`. It lets machines skip that waiting and nothing else, even
 while a live AI uses them over the internet. Their programs need no change, and they still see every second go by.
@@ -169,7 +167,7 @@ maker's simulator in place of the motors.
 | An idle hour | 3.1 s, about 1,150 times as fast |
 | A two-day wait, by the machine's own clock | 172,800.001 s |
 | A question to a real website, and a minute's sleep after it that is skipped | 0.08 s longer than the question alone, in the middle of 128 websites |
-| The change to virtax | 4,433 lines in 12 new files, 913 lines in 47 of virtax's own, and 4,063 lines of tests |
+| The change to virtax | 4,427 lines in 12 new files, 913 lines in 47 of virtax's own, and 4,066 lines of tests |
 | Changes to the machine's programs, its kernel or KVM | none |
 | Tests of the rules by themselves | 85. All 664 small changes to the rules make one of them fail |
 | Tasks that took longer | 25 of 358 and 7 of 99. In 28 of these 32 the AI took more steps that time |
@@ -226,7 +224,7 @@ between them. A machine with nothing to do stays asleep through the others' leap
   from far away, over lines that were hung up halfway ([`Talk`](virtax/talk.rs#L281-L302)).
 - **Over HTTPS nobody can read what is a question and what is an answer.** Servers and browsers say a lot that is neither: tickets for the
   next time, settings, "go on". As long as that was taken for the answer, 27 of 309 questions to real websites ran into their time limit.
-  How long each piece is and when it comes gives it away ([`is_answer`](virtax/sealed.rs#L313-L338)).
+  How long each piece is and when it comes gives it away ([`is_answer`](virtax/sealed.rs#L309-L332)).
 - **Several machines cannot be stopped at the same instant.** While one is looked at, another may just be sending it something. So each
   says what it ever sent and got, and only if the sums agree is nothing under way. Every order in which this can happen was walked
   through ([`Leader`](virtax/group.rs#L107-L113)).
