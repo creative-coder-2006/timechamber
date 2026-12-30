@@ -211,23 +211,26 @@ class Round:
             return
         # In small pieces first; what takes long in spite of that is a nap of hours.
         span = self.dice.uniform(1, 9) * max(1, min(1.3 ** (turn - 20), 200))
+        began = time.monotonic()
         lived, took, leaps, waited = self.lives(span)
         for name, more in (('lived_here', lived), ('took_here', took), ('leaps', leaps), ('waited', waited)):
             self.noted[name] = self.noted.get(name, 0) + more
         self.noted.setdefault('over', []).append(lived - span)
+        # Their time stands still from the end of the span until they are let go on, and now and then for longer.
         does = self.dice.random()
         if does < .2:
-            # Their time stands still for a while. An answer from outside does not wait for that.
-            pause = self.dice.uniform(.01, .8)
-            time.sleep(pause)
-            self.noted['held'] = self.noted.get('held', 0) + pause
-        elif does < .4:
-            # Whoever has their time in hand is gone in the middle of it, as if killed.
+            time.sleep(self.dice.uniform(.01, .8))
+        if .2 <= does < .4:
             self.chamber.say(f'live {10 ** 12}')
+        else:
+            self.chamber.free()
+        self.noted['held'] = self.noted.get('held', 0) + time.monotonic() - began - took
+        if .2 <= does < .4:
+            # Whoever has their time in hand is gone in the middle of it, as if killed.
             time.sleep(self.dice.uniform(0, .05))
             self.close()
             self.take()
-        self.chamber.free()
+            self.chamber.free()
 
     def trips(self, seed, outside, fellows, long):
         """One trip for each machine, all at once."""

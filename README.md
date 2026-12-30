@@ -7,7 +7,7 @@
 
 <p align="center">
 <a href="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml"><img src="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml/badge.svg" alt="The tests"></a>
-<a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-275_of_275-257de0" alt="275 of 275 random rounds right"></a>
+<a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-300_of_300-257de0" alt="300 of 300 random rounds right"></a>
 <a href="#try-it"><img src="https://img.shields.io/badge/virtax-0.1.26-59636e" alt="For virtax 0.1.26"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/our_code-Apache_2.0-59636e" alt="Our code is under Apache 2.0"></a>
 </p>
@@ -28,7 +28,7 @@ while a live AI uses them over the internet. Their programs need no change, and 
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/tiles-dark.svg">
-<img src="docs/pictures/tiles-light.svg" width="100%" alt="1.7x office tasks, a live AI, same score. 2.5x website tasks, a live AI, same score. 44x to 65x a lab robot, from an hour to four days. 275 random rounds, all right, 30 of 30 planted faults noticed.">
+<img src="docs/pictures/tiles-light.svg" width="100%" alt="1.7x office tasks, a live AI, same score. 2.5x website tasks, a live AI, same score. 44x to 65x a lab robot, from an hour to four days. 300 random rounds, all right, 30 of 30 planted faults noticed.">
 </picture>
 
 ## See it run
@@ -239,7 +239,7 @@ between them. A machine with nothing to do stays asleep through the others' leap
 ## Does it skip anything it must not?
 
 <p align="center">
-<a href="prove/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/rounds-dark.svg"><img src="docs/pictures/rounds-light.svg" width="100%" alt="275 of 275 random rounds were right with every wait skipped, and 30 of 30 faults built in on purpose were noticed."></picture></a>
+<a href="prove/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/rounds-dark.svg"><img src="docs/pictures/rounds-light.svg" width="100%" alt="300 of 300 random rounds were right with every wait skipped, and 30 of 30 faults built in on purpose were noticed."></picture></a>
 </p>
 
 [`prove/`](prove) tries to catch it. In every round, machines nap, ask servers outside and each other, write files and do sums, all at
@@ -247,10 +247,10 @@ random and all at once, with every wait skipped. Then everything is checked by t
 
 | What lived | Rounds right | Questions answered | Callers served | A clock went back |
 |---|---|---|---|---|
-| One machine, with 1, 2 or 4 processors, on GitHub's servers | **125 of 125** | 2,124 of 2,124 | 1,476 of 1,476 | 0 times in 1,874,612 looks |
-| One machine, and the world is 150 ms away | **50 of 50** | 830 of 830 | 506 of 506 | 0 times in 633,680 looks |
-| Three machines with one time | **50 of 50** | 3,520 of 3,520 | 865 of 865 | 0 times in 90,631 looks |
-| Two machines with one time, on a slow net | **50 of 50** | 2,325 of 2,325 | 1,075 of 1,075 | 0 times in 117,496 looks |
+| One machine, with 1, 2 or 4 processors, on GitHub's servers | **150 of 150** | 2,562 of 2,562 | 1,734 of 1,734 | 0 times in 2,388,792 looks |
+| One machine, and the world is 150 ms away | **50 of 50** | 830 of 830 | 523 of 523 | 0 times in 633,600 looks |
+| Three machines with one time | **50 of 50** | 3,520 of 3,520 | 1,128 of 1,128 | 0 times in 90,415 looks |
+| Two machines with one time, on a slow net | **50 of 50** | 2,325 of 2,325 | 801 of 801 | 0 times in 117,980 looks |
 
 **The crosses matter as much as the squares.** Each stands for a fault that we built into the monitor on purpose, one at a time, such as
 "one processor's counter is not moved with the others". Real machines lived with it, and the tests had to notice. **30 of 30 faults were noticed.**
@@ -259,9 +259,9 @@ random and all at once, with every wait skipped. Then everything is checked by t
 
 | Program | What it went through | How it went |
 |---|---|---|
-| **PostgreSQL**, and a shop on another machine | its machine was cut off 300 times at a random moment | of 3,210 confirmed orders **none is missing** |
-| **etcd**, three machines | 60 minutes in 234 s | 0 elections: **the leader stayed the leader** |
-| **cron**, and **Redis** on another machine | 1,440 minutes in 1,352 s | **1,440 runs, each on its minute**; of 300 keys 0 went early and 0 late |
+| **PostgreSQL**, and a shop on another machine | its machine was cut off 300 times at a random moment | of 2,735 confirmed orders **none is missing** |
+| **etcd**, three machines | 60 minutes in 207 s | 0 elections: **the leader stayed the leader** |
+| **cron**, and **Redis** on another machine | 1,440 minutes in 2,014 s | **1,440 runs, each on its minute**; of 300 keys 0 went early and 0 late |
 | **curl**, and 132 well-known websites | 934 questions over HTTP/1.1, 2 and 3 from 3 servers, each with a limit of 10 s by the machine's own clock | **931 came in time**. Of the same questions in ordinary time, 932 did |
 | **A web server with a database**, and a diary | 30 days in 0.6 hours | **720 hours in the diary**; 4,320 questions over one connection, 0 answered wrong; the date is right to 1.1 s |
 
@@ -272,7 +272,7 @@ which processors, network cards, packets and the monitors' own words can take tu
 was time skipped that somebody needed. Twenty rules broken on purpose were noticed there too, and so was each of 543 small changes to
 the code that decides.
 
-virtax has tests of its own, too. Of those for the four programs that are changed, 2,108 pass on GitHub's servers with the change in; 2 fail there with it and without it, and 197 need more than such a server has.
+virtax has tests of its own, too. Of those for the four programs that are changed, 2,109 pass on GitHub's servers with the change in. 1 fails there with it and without it, 1 failed among the others but not by itself, and 197 need more than such a server has.
 
 [How all of this is tested, and what it does not show](prove/README.md)
 

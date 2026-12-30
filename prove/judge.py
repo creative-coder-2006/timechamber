@@ -1,6 +1,8 @@
 """What must hold of a trip, whatever time was skipped in it. The limits are the same with Timechamber and without."""
 
 EARLY = .001     # a nap or an answer may come this much too early, for rounding
+SOON = .01       # and an answer from outside this much: whenever machines are taken in hand their time stands still for a moment,
+                 # and in `held` seconds of a trip it stood still for longer
 LATE = .25       # a nap may end this much too late: the machine shares its server with others
 ANSWER = 1.5     # an answer may take this much longer than the server waited
 WAYS = 12        # and so many times the way there and back, where that is far
@@ -34,7 +36,7 @@ def faults(trip):
             found.append(f'nap: {took:.4f} s instead of {asked:.4f} s, too short')
         elif kind == 'nap' and took > asked + LATE:
             found.append(f'nap: {took:.3f} s instead of {asked:.3f} s, too long')
-        elif kind in ANSWERED and not asked - EARLY - (held if kind in OUTSIDE else 0) <= took <= asked + longest:
+        elif kind in ANSWERED and not asked - (SOON + held if kind in OUTSIDE else EARLY) <= took <= asked + longest:
             found.append(f'{kind}: an answer due after {asked:.3f} s came after {took:.3f} s')
         elif kind == 'sums' and took > step.get('worked', took) * SHARE + LATE:
             found.append(f'sums: {took:.3f} s for {step["worked"]:.3f} s of work')

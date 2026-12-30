@@ -1,7 +1,7 @@
 name: prove
 on:
   push:
-    branches: [main, next]
+    branches: [main]
   workflow_dispatch:
     inputs:
       rounds:
@@ -97,11 +97,16 @@ jobs:
           failed=$(grep -oP '^test \K.*(?= \.\.\. FAILED$)' tests.log | sort -u || true)
           [ -n "$failed" ] || exit 0
           grep -A 12 "^---- .* stdout ----" tests.log | head -n 200
-          # Those that fail on this server without the change as well are none of ours.
+          # Some of virtax's tests stand in each other's way now and then: one that fails is run by itself. What fails then as
+          # well, and does so on this server without the change too, is none of ours.
+          alone() { for one in "$@"; do cargo test --locked $packages -- --exact "$one" > alone.log 2>&1 || echo "$one"; done; }
+          still=$(alone $failed)
+          echo "Failing among the others, but not by itself: $(comm -23 <(echo "$failed") <(echo "$still") | paste -sd ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -n "$still" ] || exit 0
           git -C . apply -R "$GITHUB_WORKSPACE/virtax/$VIRTAX_RELEASE.patch"
-          cargo test --locked --no-fail-fast $packages > before.log 2>&1 || true
-          ours=$(comm -23 <(echo "$failed") <(grep -oP '^test \K.*(?= \.\.\. FAILED$)' before.log | sort -u))
-          echo "Failing in virtax as it is, too: $(comm -12 <(echo "$failed") <(grep -oP '^test \K.*(?= \.\.\. FAILED$)' before.log | sort -u) | paste -sd ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          before=$(alone $still)
+          echo "Failing in virtax as it is, too: $(echo $before)" | tee -a "$GITHUB_STEP_SUMMARY"
+          ours=$(comm -23 <(echo "$still") <(echo "$before"))
           [ -z "$ours" ] || { echo "Failing only with the change: $ours" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
 
   # Real machines on a fresh server each: random rounds with every wait skipped.

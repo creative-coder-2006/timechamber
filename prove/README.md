@@ -76,6 +76,8 @@ A test that never fails proves nothing. So [`faults.py`](faults.py) builds monit
 counter is not moved with the others" or "a ping is no question", and has real machines live with them. The tests have to notice each
 one ([what came of each](../benchmarks/faults.csv)). The monitor that people get has none of this in it.
 
+One of them can only be noticed on AMD's processors: on Intel's, KVM sets a machine's timers again by itself.
+
 Some faults need a rare moment to show. Between a disk's answer and the interrupt that tells of it, for example, lie a few microseconds.
 There the moment is made longer, and a second monitor with only the longer moment in it has to pass every test.
 

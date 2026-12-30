@@ -1,11 +1,11 @@
 program,figure,value
 PostgreSQL,cuts,300
-PostgreSQL,confirmed,3210
+PostgreSQL,confirmed,2735
 PostgreSQL,missing,0
 etcd,minutes,60
-etcd,took,234
+etcd,took,207
 etcd,elections,0
-cron and Redis,took,1352
+cron and Redis,took,2014
 cron and Redis,runs,1440
 cron and Redis,minutes,1440
 cron and Redis,keys,300

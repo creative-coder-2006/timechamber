@@ -277,13 +277,15 @@ def year(given, network, keep):
         month, noted, first, what = month + 1, json.loads(inside(at, 'cat /noted')), first or size(), next(does)
         print(f'{lived / 86400:.0f} days in {(time.monotonic() - began) / 60:.0f} minutes: {inside(at, "date")}; {noted}; init has {size()} KB; next: {what.__name__}', flush=True)
         # While its waits are skipped its date and its stopwatch go on by the same. Only while it stands still the date goes on
-        # by itself.
-        off, since = off + now.since(last)[2], time.monotonic()
+        # by itself: virtax sets it then. A machine knows its clock's speed to a thousand cycles a second, so that both have
+        # parted by less than a millionth until then.
+        alone, parted, since = now.since(last)[0], now.since(last)[2], time.monotonic()
         what()
         runs(at)
-        last, most = Clocks(at), time.monotonic() - since
-        if not -.1 < (stood := last.since(now)[2]) < (0 if what is resize else most) + .1:
-            jumps.append(f'; {what.__name__} took {most:.1f} s, and the date {stood:.1f} s on')
+        last, most, exact = Clocks(at), time.monotonic() - since, .1 + alone / 1e6
+        off, stood = off + parted, last.since(now)[2]
+        if not -exact < stood < (0 if what is resize else most) + exact:
+            jumps.append(f'; {what.__name__} took {most:.3f} s, and its date went on by {stood:.3f} s')
     off += Clocks(at).since(last)[2]
     noted, diary = json.loads(inside(at, 'cat /noted')), [int(word) for word in inside(at, 'cat /diary').split()]
     hours = sum(abs(b - a - 3600) <= 1 for a, b in zip(diary, diary[1:]))
