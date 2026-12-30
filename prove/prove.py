@@ -279,7 +279,7 @@ class Round:
         if self.mode == 'normal':
             return
         self.chamber = timechamber.find(self.machines[0])
-        self.chamber.patience(5 if self.bad else 3)
+        self.chamber.patience(5 if self.bad else 4)
         self.chamber.share(self.machines[1:])
 
     def close(self):
@@ -356,6 +356,11 @@ class Round:
     def stood(self):
         """For how long the world outside stood still itself at the most since somebody last asked, in seconds."""
         return max(map(float, inside(self.world['id'], 'cat /tmp/stood 2> /dev/null; : > /tmp/stood').split()), default=0.) if self.world else 0.
+
+    def answered(self):
+        """After how many seconds the world outside answered each question of this round, by its word."""
+        said = inside(self.world['id'], 'cat /tmp/answered 2> /dev/null; : > /tmp/answered') if self.world else ''
+        return dict(line.split() for line in said.splitlines())
 
     def alone(self, span, world):
         """What a machine does that has nothing to do. By how much its stopwatch goes on more than it is let live, for `span`
@@ -465,8 +470,9 @@ def main():
         for seed in range(given.seed, given.seed + given.rounds):
             for once_more in (True, False):
                 lived = hands.trips(seed, outside, fellows if given.machines > 1 else [], given.long)
+                answered = hands.answered()
                 for trip in lived:
-                    trip.update(far=given.far / 1e3, slow=given.slow_net / 1e3, bad=given.bad, together=int(given.machines > 1), round=seed)
+                    trip.update(answered=answered, far=given.far / 1e3, slow=given.slow_net / 1e3, bad=given.bad, together=int(given.machines > 1), round=seed)
                 # Whoever answers late because its server had other things to do says nothing about whoever asked.
                 still = hands.stood()
                 if still < judge.ANSWER / 2 or not once_more or not any(map(judge.faults, lived)):

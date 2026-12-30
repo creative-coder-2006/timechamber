@@ -14,7 +14,7 @@ recorded, opened with these keys, and played through the rule once more. So it i
 Needs a Chrome, tcpdump with sudo, tshark and rustc. --again judges what is in FOLDER from before. What Chrome is recorded is
 only what it says to websites here: nobody is signed in anywhere.
 """
-import argparse, collections, json, pathlib, random, re, shlex, shutil, struct, subprocess, sys, time, urllib.request
+import argparse, collections, json, os, pathlib, random, re, shlex, shutil, struct, subprocess, sys, time, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 PORT = 9333
@@ -56,7 +56,8 @@ def record(folder, sites, rounds, chrome):
         browser.wait()
         subprocess.run(['sudo', 'kill', '-INT', str(listens.pid)])
         listens.wait()
-        subprocess.run(['sudo', 'chmod', 'a+r', str(folder / 'all.pcap'), str(folder / 'keys.txt')])
+        # Newer systems let tshark read only what belongs to whoever starts it.
+        subprocess.run(['sudo', 'chown', str(os.getuid()), str(folder / 'all.pcap'), str(folder / 'keys.txt')])
 
 
 def opened(folder):
@@ -65,7 +66,10 @@ def opened(folder):
     order = ['tshark', '-r', str(folder / 'all.pcap'), '-o', f'tls.keylog_file:{folder}/keys.txt', '-o', 'tcp.reassemble_out_of_order:TRUE', '-o', 'http.desegment_body:FALSE',
              '-Y', 'tcp || quic', '-T', 'fields', '-E', 'separator=|', *(part for field in FIELDS for part in ('-e', field))]
     known, calls, times = collections.defaultdict(dict), collections.Counter(), {}
-    for line in subprocess.run(order, capture_output=True, text=True).stdout.splitlines():
+    ran = subprocess.run(order, capture_output=True, text=True)
+    if ran.returncode or not ran.stdout:
+        sys.exit(f'tshark ended with {ran.returncode} and said: {ran.stderr[-1000:]}')
+    for line in ran.stdout.splitlines():
         at, source, target, *ports, shakes, kinds, streams, asks, answers, early, frames, pieces, number, parts = line.split('|')
         times[number] = at
         ours = '443' in (ports[1], ports[3])
@@ -146,7 +150,7 @@ def main():
                 print(*with_, *(float(time) * 1e3 for time in times), file=out)
     count = packets(given.folder)
     said, counts = judge(given.folder, given.rule)
-    print(said, end='')
+    print(said, end='', file=sys.stderr)
     wrong = False
     for kind, name in dict(tls='HTTP/2 and older', quic='HTTP/3').items():
         conversations, questions, gone, alone, full, held, nothing = counts[kind]

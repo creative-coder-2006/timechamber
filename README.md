@@ -167,9 +167,9 @@ maker's simulator in place of the motors.
 | An idle hour | 3.1 s, about 1,150 times as fast |
 | A two-day wait, by the machine's own clock | 172,800.001 s |
 | A question to a real website, and a minute's sleep after it that is skipped | 0.12 s longer than the question alone, in the middle of 128 websites |
-| The change to virtax | 4,418 lines in 12 new files, 884 lines in 45 of virtax's own, and 4,015 lines of tests |
+| The change to virtax | 4,428 lines in 12 new files, 884 lines in 45 of virtax's own, and 4,051 lines of tests |
 | Changes to the machine's programs, its kernel or KVM | none |
-| Tests of the rules by themselves | 84. All 543 small changes to the rules make one of them fail |
+| Tests of the rules by themselves | 85. All 543 small changes to the rules make one of them fail |
 | Tasks that took longer | 25 of 358 and 7 of 99. In 28 of these 32 the AI took more steps that time |
 
 ## How it works
@@ -222,9 +222,9 @@ between them. A machine with nothing to do stays asleep through the others' leap
 - **The internet answers in real time.** Skip a second while a question is out, and the machine gives up before the answer can come. So
   every conversation is followed by the ports, flags, numbers and lengths of its packets, never by what they say: answers in parts,
   from far away, over lines that were hung up halfway ([`Talk`](virtax/talk.rs#L281-L302)).
-- **Over HTTPS a server talks before it answers.** It hands out tickets for the next time and settles how to speak HTTP/2, all of it
-  sealed. As long as that was taken for the answer, 27 of 309 questions to real websites ran into their time limit. The lengths of
-  what it says give it away. Now as many answers come in time as without skipping ([`is_answer`](virtax/sealed.rs#L307-L332)).
+- **Over HTTPS nobody can read what is a question and what is an answer.** Servers and browsers say a lot that is neither: tickets for the
+  next time, settings, "go on". As long as that was taken for the answer, 27 of 309 questions to real websites ran into their time limit.
+  How long each piece is and when it comes gives it away ([`is_answer`](virtax/sealed.rs#L313-L338)).
 - **Several machines cannot be stopped at the same instant.** While one is looked at, another may just be sending it something. So each
   says what it ever sent and got, and only if the sums agree is nothing under way. Every order in which this can happen was walked
   through ([`Leader`](virtax/group.rs#L107-L113)).
@@ -260,6 +260,12 @@ made from that. From run 33 on, the runs say it on their own pages too, for ever
 **The crosses matter as much as the squares.** Each stands for a fault that we built into the monitor on purpose, one at a time, such as
 "one processor's counter is not moved with the others". Real machines lived with it, and the tests had to notice. **30 of 30 faults were noticed** ([#19](https://github.com/creative-coder-2006/timechamber/actions/runs/52635882741)).
 
+### The internet, checked against the truth
+
+To see whether it guesses right, a real Chrome opened 136 websites and wrote down its own keys. With these every conversation could be read
+afterwards and compared. **All 41,788 questions were waited for until their answer came.** The comparison also showed three mistakes that no
+other test had found, and all are mended ([how it works](prove/README.md#what-it-guesses-against-the-truth)).
+
 ### Real programs, unchanged
 
 | Program | What it went through | How it went | Runs |
@@ -277,7 +283,7 @@ which processors, network cards, packets and the monitors' own words can take tu
 was time skipped that somebody needed. Twenty rules broken on purpose were noticed there too, and so was each of 543 small changes to
 the code that decides.
 
-virtax has tests of its own, too. Of those for all that is changed, its clients included, 2,079 pass on GitHub's servers with the change in ([#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794)). 1 fails there with it and without it, and 197 need more than such a server has.
+virtax has tests of its own, too. Of those for all that is changed, its clients included, 2,078 pass on GitHub's servers with the change in ([#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794)). 1 fails there with it and without it, and 197 need more than such a server has.
 
 [How all of this is tested, and what it does not show](prove/README.md)
 
@@ -361,7 +367,7 @@ it apart:
 - The machine's date runs ahead of the world's.
 - Machines that share one time have to be on one server.
 - What never rests gains nothing.
-- While a machine's waits are skipped, about two of the server's processors are busy with it.
+- While a machine's waits are skipped, up to two of the server's processors are busy with it, and fewer once others need them.
 
 [All limits](docs/how-it-works.md#limits)
 

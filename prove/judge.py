@@ -32,7 +32,9 @@ def faults(trip):
     for step in trip['steps']:
         kind, asked, took = step['kind'], step['asked'], step['took']
         if step['error'] or not step['ok']:
-            found.append(f'{kind}: failed after {took:.3f} s: {step["error"] or "not what it should be"}')
+            there = trip.get('answered', {})
+            when = f' (asked for after {asked:.3f} s, the world gave it after {there[str(step["word"])]})' if str(step.get('word')) in there else ''
+            found.append(f'{kind}: failed after {took:.3f} s: {step["error"] or "not what it should be"}{when}')
         elif kind == 'nap' and took < asked - EARLY:
             found.append(f'nap: {took:.4f} s instead of {asked:.4f} s, too short')
         elif kind == 'nap' and took > asked + LATE:

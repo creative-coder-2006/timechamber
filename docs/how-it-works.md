@@ -57,16 +57,22 @@ flags, numbers and lengths ([`talk.rs`](../virtax/talk.rs), [`wire.rs`](../virta
   last of what a sender has to say: as long as that mark is missing, more is on its way. After the mark, a next part is still
   expected for 2 s, plus twice the way there and back, since many websites send the top of a page before they have made the rest. At
   the front pages of 132 of them, asked from four servers, none of 70,650 later parts came more than 0.88 s after the one before.
-- **Over HTTPS a server has a few things to say before it answers:** tickets for the next time, and how it wants to speak HTTP/2. They
-  come at once, however long the answer takes. Nobody else can read them, but how long they are can be seen, and at those 132
-  websites that told all of them from the answer ([`sealed.rs`](../virtax/sealed.rs)). Over HTTP/3 the packets that only confirm are
-  told by their length too.
+- **Over HTTPS much of what is said is no question and no answer.** A server hands out tickets for the next time and settles how to
+  speak HTTP/2 before it answers, however long that takes. A browser says "go on", and opens lines before it needs them. Nobody else can
+  read any of it, but how long each piece is can be seen, and when it comes. That tells nearly all of it from questions and answers
+  ([`sealed.rs`](../virtax/sealed.rs)). Only Chrome's housekeeping is known that well, and Chrome is known by its first words. What
+  any other program says counts as a question.
+- **These guesses are checked against the truth.** A real Chrome opened 136 websites and wrote down its keys, so that all of it could be
+  read afterwards. The rule waited for each of its 41,788 questions until the answer came
+  ([how that is tested](../prove/README.md#what-it-guesses-against-the-truth)).
+- **What is only said once more is no answer.** A packet that seems lost is sent again, and may arrive while the next question is open.
 - **Whoever hangs up its own end after a question still waits.** The answer ends when the other side hangs up too.
 - **Whoever calls the machine waits for it, not it for them.** But what it sends them has to be confirmed, or it takes the line for
   dead. So that is waited for, and so is a caller that takes no more for now.
 - **Names are counted.** Each is asked for by one packet and answered by one, so nothing more is expected once every one has its answer.
 - **Nothing is waited for longer than 8 s**, such as a connection that is kept open for news. `--patience` sets another limit. With a
-  shorter one the next part of an answer is expected for a quarter of it.
+  shorter one the next part of an answer is expected for a quarter of it. A server that is not there at all is tried again and again:
+  after the first 8 s each new try is waited for 1 s.
 - **`--whole-calls` counts a connection as one question** until somebody hangs up. That is for a program that calls an AI, which may
   begin its answer at once and go on with it seconds later.
 
@@ -113,8 +119,10 @@ Measured on a rented server with an AMD EPYC processor, from one timer to the ne
 | three machines with one time | not possible | **156 to 187 µs** |
 
 A machine that does nothing still wakes about twelve times a second, for its kernel's housekeeping. That makes an idle day about 80 s.
-While time is skipped, a machine with one processor keeps about two of the server's processors busy. If the server has none to spare,
-because the machine has as many as the server, whoever waits sleeps instead of watching, and a leap costs about 300 µs.
+While time is skipped, a machine with one processor keeps about two of the server's processors busy, because whoever watches it does not
+sleep in between. It does as soon as the server has none to spare: the kernel tells if its threads had to wait for a processor. Then a
+leap costs about 300 µs, and all machines together get more done. Five Ubuntu desktops at once on a server with eight processors each lived a
+minute in 1.7 s, against 2.7 to 3.5 s when whoever watched them never slept.
 
 ## Limits
 
@@ -132,6 +140,10 @@ because the machine has as many as the server, whoever waits sleeps instead of w
 - **A connection that is kept busy keeps the machine at normal speed**, as it should. Chromium does this to fetch its own updates, so
   for SentinelBench it was kept from calling outside.
 - **An answer that a server writes in pieces more than 2 s apart** counts as complete too early. `--whole-calls` is for that.
+- **What is sealed can only be guessed.** Of 5,096 questions that a browser asked by themselves, 5 would have been waited for no longer than
+  about 2 s, because their server had something else to say late.
+- **Of several questions at once on one line** the first answer ends the wait for all, but for 2 s after each part of an answer. A browser
+  asks like that, and 7 of 51,203 questions to websites were let go too early for that reason. `--whole-calls` is for that, too.
 - **Other ways to ask are not known**, such as tunnels that are neither TCP nor UDP.
 - **On a server that is overloaded beyond measure** a packet may lie on a machine's net for more than a tenth of a second. Then the
   machine's time may go on before it gets that packet.

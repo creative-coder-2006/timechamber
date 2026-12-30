@@ -8,6 +8,7 @@ notice.
 | [Random rounds](#random-rounds) | machines live random stretches of a computer's life | a monitor with one fault in it at a time: [`faults.py`](faults.py) |
 | [What virtax does meanwhile](#what-virtax-does-meanwhile) | pause, hibernate, capture, resize, plug, killed monitors, a server with too much to do | the same |
 | [virtax's own clients](#virtaxs-own-clients) | skipping from a program, in Python, TypeScript and Rust | |
+| [What it guesses](#what-it-guesses-against-the-truth) | a real Chrome opens real websites, and its own keys show what was really said | the rule of version 1.0 let go of 41 questions there |
 | [Real programs](#real-programs) | PostgreSQL, etcd, cron, Redis, and a machine that lives for a year | |
 | [The rules by themselves](#the-rules-by-themselves) | every state that a small group of machines can get into | every rule changed in every small way there is: [`alter.py`](alter.py) |
 
@@ -41,6 +42,7 @@ the first comparison to the last.
 prove/prove.py --rounds 20 --processors 2
 prove/prove.py --rounds 20 --machines 3               # with one time for all three
 prove/prove.py --rounds 20 --far 150                  # the world outside is 150 ms away
+prove/prove.py --rounds 20 --bad 1                    # of 100 packets one is lost, one comes twice, some out of order
 prove/prove.py --rounds 20 --machines 2 --slow-net 5  # what they say to each other takes 5 ms longer
 prove/prove.py --rounds 20 --system                   # a machine that boots a whole Debian through firmware
 prove/prove.py --rounds 2 --normal                    # without Timechamber, to see that the test itself is fair
@@ -50,6 +52,9 @@ virtax has two kinds of machines. One runs a command from the files of an image,
 system is on its disk through firmware, as an AI's desktop computer does, and nothing of virtax's runs in it. `--system` tries that kind:
 a Debian as Debian itself hands it out, with all of its own timers. It counts its time by the ACPI timer in some rounds, which the other
 kind never does.
+
+The world outside may stand still itself for a moment, because its server has other things to do. It notes that, and a round that went
+wrong while it did is lived once more. How often that was is said at the end, too.
 
 One round was called wrong at first and was not: a file took 0.387 s in it instead of 0.018 s, on one of GitHub's servers.
 [`files.py`](files.py) then timed 40,000 files on five such servers with nothing skipped, and 40,000 with every wait skipped. The disks of
@@ -78,6 +83,28 @@ cluster's control server once did not answer for five seconds, and virtax held t
 as long as a command runs in one of them, and one that virtax pauses in the middle. The clocks inside have to agree with what the client
 says. [`clients.sh`](clients.sh) runs virtax's own tests of its Python and TypeScript clients with the change in, and those of the Rust client
 run along with the rest of virtax's.
+
+## What it guesses, against the truth
+
+Nobody outside sees what is asked and answered over HTTPS. So [`sealed.rs`](../virtax/sealed.rs) tells questions and answers from
+housekeeping by how long each piece is, and when it comes. [`truth.py`](truth.py) checks these guesses: a real Chrome opens real websites,
+three times each, and writes down its keys. All that goes by is recorded, opened with these keys, and played through the rule itself once
+more ([`truth.rs`](truth.rs)). So it is known for every question whether the rule waited until its answer came, and whether it would have
+gone on for its full 8 s if the answer had taken that long.
+
+| | Version 1.0 | Now |
+|---|---|---|
+| 41,788 questions to 136 websites: waited for until the answer came | 41,747 | **41,788** |
+| 5,096 of these were asked by themselves: would have been waited for in full | 4,973 | **5,091** |
+| Of the time that the rule waited, for nothing | 43% | **15%** |
+
+37 of these websites served to find the numbers in the rule. The other 99 then showed two things more that it lacked: that a packet may only
+be said once more, and how to go on after one that got lost. And from GitHub's servers in America, where some websites are farther away, two
+more showed: that a server's last set-up only comes once it has heard the end of the machine's, and that a browser may ask before the
+handshake of the older TLS is over. Every push asks 60 websites anew from there.
+
+What is left is known: several questions at once on one line. Nobody outside can see to which of them an answer belongs, so the first one
+ends the wait for all, but for 2 s after each part of an answer. That matters if one of them takes longer, and `--whole-calls` is for that.
 
 ## Real programs
 
@@ -116,7 +143,7 @@ What decides whether time may be skipped knows nothing of KVM or sockets ([`leap
   each state it is checked that no time was skipped that somebody needed. Twenty rules are broken on purpose, one at a time, and the
   walk has to notice each.
 - **The network rule is written down twice**, once as the monitor carries it along and once worked out anew from all that was ever said.
-  Both have to agree in 44 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)). What 25 real websites said before their first
+  Both have to agree in 79 million cases ([`talk_tests.rs`](../virtax/talk_tests.rs)). What 25 real websites said before their first
   answer is a test of its own ([`sealed_tests.rs`](../virtax/sealed_tests.rs)).
 - **Every rule is changed in every small way** by [`alter.py`](alter.py): each comparison turned round, each number one more, each line
   left out. Each change has to make a test fail.
@@ -136,6 +163,11 @@ lives, too.
 | The next part of an answer was expected for half a second only | the same websites, asked from three other servers | Facebook pauses for up to 0.9 s in the middle of its page, and curl gave up on it |
 | A server with too much to do seemed gone to the machine, because the answer to its own question came too late | a monitor starved on purpose | one of two commands inside machines broke off |
 | Machines that talk without a break began to count at different moments, and never agreed | the etcd cluster | no time was skipped at all: safe, but slow |
+| A packet that a server only sent once more was taken for its answer | [the truth](truth.py). And most likely the one question of 11,922 that ran into its time limit in a night of rounds | a question that is let go too early |
+| The very short questions that a browser asks again and again over HTTP/3 were taken for confirmations | [the truth](truth.py) | 41 of 12,726 questions were not waited for |
+| A browser's "go on", and lines that it opens before it needs them, were taken for questions, short answers for housekeeping, and each new try to reach a server that is not there for a new question | a desktop with a browser, and then [the truth](truth.py) | no harm, but 8 s each time |
+| Whoever watched a machine come to rest did not sleep, even if others needed the processor | five desktops at once on one server | each took three to four times as long as by itself |
+| What a machine waited for the world outside was counted four times too low | the same | only a number that `vx` says |
 | Whoever skips is told every second how far the machines are, and the monitor waited until that was heard | a caller that never listened, on purpose, such as `vx` stopped with ctrl-z and left alone | one of two machines with one time stood still until the caller was gone. Now it only misses the news |
 | A packet that came between two looks was counted wrongly, and every one after it then cost a tenth of a second | machines that tell each other ten times a second that they are still there | the same |
 

@@ -399,6 +399,28 @@ fn the_older_tls_has_no_tickets_left_to_hand_out() {
 }
 
 #[test]
+fn with_the_older_tls_a_question_may_be_asked_before_the_handshake_is_over() {
+    // The server's end of it, with a ticket for the next time, is no answer. An alert is.
+    let mut line = Line::new(true);
+    assert!(line.says(true, &chrome()));
+    for length in [90, 3000, 300, 4] {
+        assert!(line.they(HANDSHAKE, length));
+    }
+    let said = [(HANDSHAKE, 70), (CIPHER, 1), (HANDSHAKE, 40)];
+    assert_eq!(line.we(&said), [Fully; 3]);
+    for asks in [false, true] {
+        let mut line = line;
+        if asks {
+            assert_eq!(line.we(&[(DATA, 94), (DATA, 577)]), [Fully; 2]);
+        }
+        for (kind, length) in [(HANDSHAKE, 202), (CIPHER, 1), (HANDSHAKE, 40)] {
+            assert_eq!(line.they(kind, length), !asks, "{kind}");
+        }
+        assert!(line.they(ALERT, 26));
+    }
+}
+
+#[test]
 fn a_server_may_want_another_hello() {
     let mut line = Line::new(true);
     assert!(line.says(true, &hello()));
@@ -701,24 +723,19 @@ fn over_quic_what_is_short_only_confirms() {
 
 #[test]
 fn over_quic_a_server_s_first_words_are_no_answer() {
-    // As www.facebook.com said it, and then its answer. Its second tickets come late, and count as one.
+    // It was heard after 9 ms, and the machine ended the handshake at 12: so by 31 it has said all that belongs to it.
     let mut line = Datagrams::begun();
     assert!(line.says(true, STANDS, 330, 13));
-    assert!(!line.says(false, STANDS, 80, 20));
+    assert!(!line.says(false, STANDS, 80, 13), "said before that");
     assert!(
         !line.says(false, SHAKES, 1232, 21),
         "some of the handshake again"
     );
     assert!(!line.says(false, STANDS, 144, 22));
-    assert!(!line.says(false, STANDS, 272, 29));
-    assert!(line.says(false, STANDS, 49, 30), "nothing found");
+    assert!(!line.says(false, STANDS, 272, 30));
+    assert!(line.says(false, STANDS, 49, 31), "nothing found");
     assert!(line.says(false, STANDS, 1232, 300));
     assert!(!line.says(false, STANDS, 48, 300));
-    // The line stands from the first word on, even if that only confirms.
-    let mut line = Datagrams::begun();
-    assert!(line.says(true, STANDS, 330, 13));
-    assert!(!line.says(false, STANDS, 25, 14));
-    assert!(line.says(false, STANDS, 442, 24));
     // As much as that is no housekeeping any more, however soon it comes.
     let mut line = Datagrams::begun();
     assert!(line.says(true, STANDS, 330, 13));
@@ -729,6 +746,20 @@ fn over_quic_a_server_s_first_words_are_no_answer() {
     assert!(!line.says(false, STANDS, 1250, 14));
     assert!(!line.says(false, STANDS, 1250, 14));
     assert!(line.says(false, STANDS, 49, 14));
+    // If the machine ends the handshake once more, the server may do so too. What only confirms ends nothing.
+    for (first, length, until) in [
+        (SHAKES, 56, 59),
+        (SHAKES, 55, 31),
+        (HELLO_THERE, 1200, 31),
+        (SENT_EARLY, 200, 31),
+    ] {
+        let mut line = Datagrams::begun();
+        assert!(line.says(true, STANDS, 330, 13));
+        line.counts(true, first, length, 40);
+        let said = line.says(false, STANDS, 120, 58);
+        assert_eq!(said, until < 58, "{first} {length}");
+        assert!(line.says(false, STANDS, 120, 59));
+    }
 }
 
 #[test]
@@ -791,7 +822,11 @@ fn over_quic_a_question_may_be_sent_before_the_line_stands() {
     for (first, length) in [(HELLO_THERE, 1250), (SHAKES, 598), (STANDS, 652)] {
         assert_eq!(line.counts(false, first, length, 9), Not, "{length}");
     }
-    assert_eq!(line.counts(false, STANDS, 373, 19), Fully);
+    // It took 9 ms there and back. Until that long after the machine has ended the handshake this may be anything.
+    assert_eq!(line.counts(false, STANDS, 373, 40), Not);
+    assert_eq!(line.counts(true, SHAKES, 78, 41), Hardly);
+    assert_eq!(line.counts(false, STANDS, 120, 59), Not);
+    assert_eq!(line.counts(false, STANDS, 120, 60), Fully);
     // Nobody knows what others set up, so theirs is a question, whatever its length.
     let mut line = Datagrams::new();
     assert_eq!(line.counts(true, HELLO_THERE, 1200, 0), Fully);
@@ -855,7 +890,8 @@ fn the_numbers_are_those_that_were_chosen() {
         (20, 22, 23, 5),
         "TLS's own"
     );
-    assert_eq!((QUIC, LONG, KIND, FIRST, EARLY), (64, 128, 48, 0, 16));
+    assert_eq!((QUIC, LONG, KIND), (64, 128, 48), "QUIC's own");
+    assert_eq!((FIRST, EARLY, ENDS), (0, 16, 32));
     assert_eq!((HELLO, TICKET, ALIKE), (100, 64..=1500, 16));
     assert_eq!((SHORT, SETTINGS, SHORTER, OLDER), (80, 74, 44, 7));
     assert_eq!((BEGINS, HOUSE), (150, [26, 30, 31, 34]));

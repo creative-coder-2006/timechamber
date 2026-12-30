@@ -47,6 +47,7 @@ const LONG: u8 = 0x80;
 const KIND: u8 = 0x30;
 const FIRST: u8 = 0x00;
 const EARLY: u8 = 0x10;
+const ENDS: u8 = 0x20;
 /// What of the machine's is shorter only confirms: 68839 of Chrome's 80160 confirmations were, and 128 of its 12605 questions,
 /// none of which was shorter than the second number. And what of a server's is, once its housekeeping is over: 12692 of 13113
 /// confirmations were, while 173 of 12743 answers had no longer piece.
@@ -56,8 +57,8 @@ const NO_ANSWER: usize = 49;
 /// But whoever confirms does so at once: of 23750 confirmations between those numbers 4 came so long after the server had said
 /// anything, and 110 of 128 questions did.
 const AT_ONCE: Duration = Duration::from_millis(50);
-/// How soon after its first word beyond the handshake a server's housekeeping comes, and how much of it: all but 26 of 1145
-/// pieces came sooner, as Facebook's second tickets do not, and it was 1981 bytes at most.
+/// How soon a server's housekeeping comes, and how much of it. Its last part answers the machine's end of the handshake: so it
+/// has come once the way there and back is over, and this much more. It was 1981 bytes at most.
 const HOUSEKEEPING: Duration = Duration::from_millis(10);
 const MOST: usize = 2500;
 /// How long Chrome's first datagrams are, 858 times out of 858 and as nobody else's: by that and by the version of QUIC its
@@ -299,7 +300,12 @@ impl Tls {
 
     fn they_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
         self.spoke = true;
-        self.answers = (kind != DATA || self.sealed == 0 || self.is_answer(length, now)).into();
+        self.answers = match kind {
+            // With the older TLS a browser asks before the server has ended the handshake.
+            CIPHER | HANDSHAKE => Counts::Not,
+            DATA if self.sealed > 0 => self.is_answer(length, now).into(),
+            _ => Counts::Fully,
+        };
         self.answers
     }
 
@@ -335,14 +341,17 @@ impl Tls {
 /// A conversation that is sealed with QUIC, as HTTP/3 is: here not even the ends of what is said can be seen.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Quic {
-    /// Whether it is Chrome that asks, whether the beginning was heard, whether the machine has asked anything beyond the
-    /// handshake, and since when the server says anything beyond it, and how much.
+    /// Whether it is Chrome that asks, whether the server's handshake was heard, and whether the machine has asked anything
+    /// beyond it.
     chrome: bool,
     begun: bool,
     asks: bool,
-    stands: Option<Instant>,
+    /// When the machine said its first word, and when it ended the handshake; and the way there and back.
+    opened: Option<Instant>,
+    shook: Option<Instant>,
+    way: Option<Duration>,
+    /// How much the server has said beyond the handshake, and when it last said anything at all.
     said: usize,
-    /// When the server last said anything at all.
     heard: Option<Instant>,
 }
 
@@ -353,10 +362,9 @@ impl Quic {
         if piece.ours {
             return self.we_say(handshake.then_some(first & KIND), piece, now);
         }
+        let since = |then: Instant| now.saturating_duration_since(then);
         self.heard = Some(now);
-        if !handshake {
-            self.stands.get_or_insert(now);
-        }
+        self.way = self.way.or(self.opened.map(since));
         if piece.length < NO_ANSWER {
             return Counts::Not;
         }
@@ -365,16 +373,18 @@ impl Quic {
             return (!self.asks).into();
         }
         self.said = self.said.saturating_add(piece.length);
-        let since = |stands: Instant| now.saturating_duration_since(stands);
-        let soon = self
-            .stands
-            .is_some_and(|stands| since(stands) < HOUSEKEEPING);
+        let until = self.way.unwrap_or_default() + HOUSEKEEPING;
+        let soon = self.shook.is_none_or(|shook| since(shook) < until);
         let housekeeping = self.said <= MOST && soon;
         (!self.asks || !self.begun || !housekeeping).into()
     }
 
     /// The machine says something, and `kind` tells what it is as long as the line does not stand.
     fn we_say(&mut self, kind: Option<u8>, piece: &Piece, now: Instant) -> Counts {
+        self.opened.get_or_insert(now);
+        if kind == Some(ENDS) && piece.length >= CONFIRMS {
+            self.shook = Some(now);
+        }
         if piece.length < NO_QUESTION {
             return Counts::Not;
         }

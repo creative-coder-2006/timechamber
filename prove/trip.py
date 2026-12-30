@@ -21,7 +21,7 @@ clocks = dict(looks=0, back=0, apart=0)
 compared = []
 
 
-def step(kind, asked, do):
+def step(kind, asked, do, word=None):
     went, error = False, None
     a, c, e = time.monotonic(), time.time(), time.thread_time()
     try:
@@ -30,7 +30,7 @@ def step(kind, asked, do):
         error = repr(problem)[:160]
     b, d, f = time.monotonic(), time.time(), time.thread_time()
     with lock:
-        steps.append(dict(kind=kind, asked=asked, took=b - a, date=d - c, worked=f - e, at=a - began, ok=went, error=error))
+        steps.append(dict(kind=kind, asked=asked, took=b - a, date=d - c, worked=f - e, at=a - began, ok=went, error=error, word=word))
 
 
 def nap(seconds):
@@ -135,17 +135,17 @@ def life(number):
             seconds = dice.choice([dice.uniform(.001, .05), dice.uniform(.1, 3), dice.uniform(4, 40)])
             step(kind, seconds, lambda: nap(seconds))
         elif kind == 'ask':
-            step(kind, soon, lambda: ask(OUTSIDE, soon, word))
+            step(kind, soon, lambda: ask(OUTSIDE, soon, word), word)
         elif kind == 'sealed':
-            step(kind, soon, lambda: sealed(soon, word))
+            step(kind, soon, lambda: sealed(soon, word), word)
         elif kind == 'parts':
-            step(kind, soon, lambda: ask(OUTSIDE, soon, word, 5))
+            step(kind, soon, lambda: ask(OUTSIDE, soon, word, 5), word)
         elif kind == 'word':
             step(kind, soon, lambda: send(soon, word, soon + 2))
         elif kind == 'load':
-            step(kind, soon, lambda: load(soon, word))
+            step(kind, soon, lambda: load(soon, word), word)
         elif kind == 'shut':
-            step(kind, soon, lambda: shut(soon, word))
+            step(kind, soon, lambda: shut(soon, word), word)
         elif kind == 'ping':
             step(kind, 0, lambda: ping(word & 0xffff))
         elif kind == 'silence':

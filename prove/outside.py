@@ -9,8 +9,8 @@ theirs.  outside.py [PORT [CERTIFICATE]]
   GET /clock/WORD                 answers at once with what this machine's stopwatch says
   a datagram SECONDS WORD         is answered with the word after that long, or never if SECONDS is negative
 
-With a CERTIFICATE, a file that has the key in it too, it answers the same over HTTPS, at that one's own port, and notes in
-/tmp/stood whenever it stood still itself.
+With a CERTIFICATE, a file that has the key in it too, it answers the same over HTTPS, at that one's own port. Then it also
+notes in /tmp/stood whenever it stood still itself, and in /tmp/answered after how long it answered each question.
 
 outside.py --call HOST:PORT...    calls these again and again, as anybody may, and writes a line for each call: what was
                                   wrong with it, and how long it took
@@ -22,23 +22,28 @@ import itertools, random, socket, ssl, struct, sys, threading, time, urllib.requ
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # How long after a part of an answer the next one comes, in seconds. Timechamber expects it within a quarter of its patience,
-# which is 3 s for the machines of prove.py.
+# which is 4 s for the machines of prove.py.
 BETWEEN = .25
 # How much it writes at a time: as much as goes out before anybody has to say that some of it came. Whoever is far away gets
 # the next of it only after one more way there and back.
 WRITE = 10 * 1448
 # Where the world outside notes whenever it stood still itself for so many seconds: its server may have other things to do.
-STOOD, AWHILE = '/tmp/stood', .3
+STOOD, AWHILE, ANSWERED = '/tmp/stood', .3, '/tmp/answered'
 
 
 def long(word, length):
     return (word * (length // len(word) + 1))[:length]
 
 
+notes = len(sys.argv) > 2 and sys.argv[1].isdigit()
+
+
 class Outside(BaseHTTPRequestHandler):
     def do_GET(self):
+        came = time.monotonic()
         try:
             _, seconds, word, *parts = self.path.split('/')
+            asked = word
             if seconds == 'clock':
                 word = repr(time.monotonic())
             else:
@@ -46,6 +51,9 @@ class Outside(BaseHTTPRequestHandler):
             count = int(parts[0]) if parts else 1
             if parts[1:]:
                 word = long(word, int(parts[1]))
+            if notes:
+                with open(ANSWERED, 'a') as f:
+                    print(asked, f'{time.monotonic() - came:.3f}', file=f)
             self.send_response(200)
             self.send_header('Content-Length', str(len(word)))
             self.end_headers()

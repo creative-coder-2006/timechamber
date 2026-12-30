@@ -66,6 +66,21 @@ fn alone(questions: &[Question], n: usize) -> bool {
     })
 }
 
+/// The last things that were said, with how long before or after the question that was, and how many bytes they were. Over
+/// QUIC an L stands behind those that belong to the handshake.
+fn before(packets: &[Packet], asked: f64) -> String {
+    let said = packets.iter().filter(|packet| packet.said.words || packet.said.flags & (SYN | FIN | RST) != 0);
+    let words: Vec<String> = said
+        .map(|packet| {
+            let who = if packet.said.ours { "we" } else { "they" };
+            let long = packet.said.with.protocol == UDP && packet.carried.first().is_some_and(|byte| byte & 0x80 != 0);
+            let more = if packet.said.more { "+" } else { "" };
+            format!("{:+.0} {who} {}{}{more}", packet.at - asked, packet.said.carries, if long { "L" } else { "" })
+        })
+        .collect();
+    words[words.len().saturating_sub(24)..].join(", ")
+}
+
 fn main() {
     let folder = std::env::args().nth(1).unwrap();
     let told = questions(&std::fs::read_to_string(format!("{folder}/questions.txt")).unwrap());
@@ -105,7 +120,7 @@ fn main() {
                         counts[kind][3] += 1;
                         counts[kind][4] += u32::from(full);
                         if !full {
-                            said.push(format!("not in full: {name}, asked at {:.1} s", (one.asked - start) / 1e3));
+                            said.push(format!("not in full: {name}, answered after {:.0} ms: {}", one.first.unwrap() - one.asked, before(&packets[..next], one.asked)));
                         }
                     }
                 }
@@ -121,7 +136,7 @@ fn main() {
                 if open && first < one.asked + LONGEST && !waits && !gone[n] {
                     gone[n] = true;
                     counts[kind][2] += 1;
-                    said.push(format!("let go: {name}, asked at {:.1} s, answered after {:.0} ms, let go after {:.0} ms", (one.asked - start) / 1e3, first - one.asked, at - one.asked));
+                    said.push(format!("let go: {name}, answered after {:.0} ms, let go after {:.0} ms: {}", first - one.asked, at - one.asked, before(&packets[..next], one.asked)));
                 }
             }
             let step = packets.get(next).map_or(10., |packet| (packet.at - at).clamp(0.01, 10.));

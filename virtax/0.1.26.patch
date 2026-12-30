@@ -6164,10 +6164,10 @@ index 577fc5a1f..96a673dba 100644
      }
 diff --git a/worker/vmm/src/vm/sealed.rs b/worker/vmm/src/vm/sealed.rs
 new file mode 100644
-index 000000000..1d133330d
+index 000000000..90f6066c4
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed.rs
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,415 @@
 +//! What of a sealed conversation is a question or an answer, and what is only housekeeping. Nobody outside sees what is
 +//! said over TLS or QUIC, but how long each piece of it is, and that tells most of it. The tickets for the next time that
 +//! a server hands out once a connection stands, the settings of HTTP/2 and the confirmations of QUIC come at once, however
@@ -6217,6 +6217,7 @@ index 000000000..1d133330d
 +const KIND: u8 = 0x30;
 +const FIRST: u8 = 0x00;
 +const EARLY: u8 = 0x10;
++const ENDS: u8 = 0x20;
 +/// What of the machine's is shorter only confirms: 68839 of Chrome's 80160 confirmations were, and 128 of its 12605 questions,
 +/// none of which was shorter than the second number. And what of a server's is, once its housekeeping is over: 12692 of 13113
 +/// confirmations were, while 173 of 12743 answers had no longer piece.
@@ -6226,8 +6227,8 @@ index 000000000..1d133330d
 +/// But whoever confirms does so at once: of 23750 confirmations between those numbers 4 came so long after the server had said
 +/// anything, and 110 of 128 questions did.
 +const AT_ONCE: Duration = Duration::from_millis(50);
-+/// How soon after its first word beyond the handshake a server's housekeeping comes, and how much of it: all but 26 of 1145
-+/// pieces came sooner, as Facebook's second tickets do not, and it was 1981 bytes at most.
++/// How soon a server's housekeeping comes, and how much of it. Its last part answers the machine's end of the handshake: so it
++/// has come once the way there and back is over, and this much more. It was 1981 bytes at most.
 +const HOUSEKEEPING: Duration = Duration::from_millis(10);
 +const MOST: usize = 2500;
 +/// How long Chrome's first datagrams are, 858 times out of 858 and as nobody else's: by that and by the version of QUIC its
@@ -6469,7 +6470,12 @@ index 000000000..1d133330d
 +
 +    fn they_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
 +        self.spoke = true;
-+        self.answers = (kind != DATA || self.sealed == 0 || self.is_answer(length, now)).into();
++        self.answers = match kind {
++            // With the older TLS a browser asks before the server has ended the handshake.
++            CIPHER | HANDSHAKE => Counts::Not,
++            DATA if self.sealed > 0 => self.is_answer(length, now).into(),
++            _ => Counts::Fully,
++        };
 +        self.answers
 +    }
 +
@@ -6505,14 +6511,17 @@ index 000000000..1d133330d
 +/// A conversation that is sealed with QUIC, as HTTP/3 is: here not even the ends of what is said can be seen.
 +#[derive(Clone, Copy, Debug, Default)]
 +pub struct Quic {
-+    /// Whether it is Chrome that asks, whether the beginning was heard, whether the machine has asked anything beyond the
-+    /// handshake, and since when the server says anything beyond it, and how much.
++    /// Whether it is Chrome that asks, whether the server's handshake was heard, and whether the machine has asked anything
++    /// beyond it.
 +    chrome: bool,
 +    begun: bool,
 +    asks: bool,
-+    stands: Option<Instant>,
++    /// When the machine said its first word, and when it ended the handshake; and the way there and back.
++    opened: Option<Instant>,
++    shook: Option<Instant>,
++    way: Option<Duration>,
++    /// How much the server has said beyond the handshake, and when it last said anything at all.
 +    said: usize,
-+    /// When the server last said anything at all.
 +    heard: Option<Instant>,
 +}
 +
@@ -6523,10 +6532,9 @@ index 000000000..1d133330d
 +        if piece.ours {
 +            return self.we_say(handshake.then_some(first & KIND), piece, now);
 +        }
++        let since = |then: Instant| now.saturating_duration_since(then);
 +        self.heard = Some(now);
-+        if !handshake {
-+            self.stands.get_or_insert(now);
-+        }
++        self.way = self.way.or(self.opened.map(since));
 +        if piece.length < NO_ANSWER {
 +            return Counts::Not;
 +        }
@@ -6535,16 +6543,18 @@ index 000000000..1d133330d
 +            return (!self.asks).into();
 +        }
 +        self.said = self.said.saturating_add(piece.length);
-+        let since = |stands: Instant| now.saturating_duration_since(stands);
-+        let soon = self
-+            .stands
-+            .is_some_and(|stands| since(stands) < HOUSEKEEPING);
++        let until = self.way.unwrap_or_default() + HOUSEKEEPING;
++        let soon = self.shook.is_none_or(|shook| since(shook) < until);
 +        let housekeeping = self.said <= MOST && soon;
 +        (!self.asks || !self.begun || !housekeeping).into()
 +    }
 +
 +    /// The machine says something, and `kind` tells what it is as long as the line does not stand.
 +    fn we_say(&mut self, kind: Option<u8>, piece: &Piece, now: Instant) -> Counts {
++        self.opened.get_or_insert(now);
++        if kind == Some(ENDS) && piece.length >= CONFIRMS {
++            self.shook = Some(now);
++        }
 +        if piece.length < NO_QUESTION {
 +            return Counts::Not;
 +        }
@@ -6575,10 +6585,10 @@ index 000000000..1d133330d
 +mod tests;
 diff --git a/worker/vmm/src/vm/sealed_tests.rs b/worker/vmm/src/vm/sealed_tests.rs
 new file mode 100644
-index 000000000..1855340e8
+index 000000000..768683af5
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed_tests.rs
-@@ -0,0 +1,868 @@
+@@ -0,0 +1,904 @@
 +use super::Counts::{Fully, Hardly, Not};
 +use super::*;
 +
@@ -6980,6 +6990,28 @@ index 000000000..1855340e8
 +}
 +
 +#[test]
++fn with_the_older_tls_a_question_may_be_asked_before_the_handshake_is_over() {
++    // The server's end of it, with a ticket for the next time, is no answer. An alert is.
++    let mut line = Line::new(true);
++    assert!(line.says(true, &chrome()));
++    for length in [90, 3000, 300, 4] {
++        assert!(line.they(HANDSHAKE, length));
++    }
++    let said = [(HANDSHAKE, 70), (CIPHER, 1), (HANDSHAKE, 40)];
++    assert_eq!(line.we(&said), [Fully; 3]);
++    for asks in [false, true] {
++        let mut line = line;
++        if asks {
++            assert_eq!(line.we(&[(DATA, 94), (DATA, 577)]), [Fully; 2]);
++        }
++        for (kind, length) in [(HANDSHAKE, 202), (CIPHER, 1), (HANDSHAKE, 40)] {
++            assert_eq!(line.they(kind, length), !asks, "{kind}");
++        }
++        assert!(line.they(ALERT, 26));
++    }
++}
++
++#[test]
 +fn a_server_may_want_another_hello() {
 +    let mut line = Line::new(true);
 +    assert!(line.says(true, &hello()));
@@ -7282,24 +7314,19 @@ index 000000000..1855340e8
 +
 +#[test]
 +fn over_quic_a_server_s_first_words_are_no_answer() {
-+    // As www.facebook.com said it, and then its answer. Its second tickets come late, and count as one.
++    // It was heard after 9 ms, and the machine ended the handshake at 12: so by 31 it has said all that belongs to it.
 +    let mut line = Datagrams::begun();
 +    assert!(line.says(true, STANDS, 330, 13));
-+    assert!(!line.says(false, STANDS, 80, 20));
++    assert!(!line.says(false, STANDS, 80, 13), "said before that");
 +    assert!(
 +        !line.says(false, SHAKES, 1232, 21),
 +        "some of the handshake again"
 +    );
 +    assert!(!line.says(false, STANDS, 144, 22));
-+    assert!(!line.says(false, STANDS, 272, 29));
-+    assert!(line.says(false, STANDS, 49, 30), "nothing found");
++    assert!(!line.says(false, STANDS, 272, 30));
++    assert!(line.says(false, STANDS, 49, 31), "nothing found");
 +    assert!(line.says(false, STANDS, 1232, 300));
 +    assert!(!line.says(false, STANDS, 48, 300));
-+    // The line stands from the first word on, even if that only confirms.
-+    let mut line = Datagrams::begun();
-+    assert!(line.says(true, STANDS, 330, 13));
-+    assert!(!line.says(false, STANDS, 25, 14));
-+    assert!(line.says(false, STANDS, 442, 24));
 +    // As much as that is no housekeeping any more, however soon it comes.
 +    let mut line = Datagrams::begun();
 +    assert!(line.says(true, STANDS, 330, 13));
@@ -7310,6 +7337,20 @@ index 000000000..1855340e8
 +    assert!(!line.says(false, STANDS, 1250, 14));
 +    assert!(!line.says(false, STANDS, 1250, 14));
 +    assert!(line.says(false, STANDS, 49, 14));
++    // If the machine ends the handshake once more, the server may do so too. What only confirms ends nothing.
++    for (first, length, until) in [
++        (SHAKES, 56, 59),
++        (SHAKES, 55, 31),
++        (HELLO_THERE, 1200, 31),
++        (SENT_EARLY, 200, 31),
++    ] {
++        let mut line = Datagrams::begun();
++        assert!(line.says(true, STANDS, 330, 13));
++        line.counts(true, first, length, 40);
++        let said = line.says(false, STANDS, 120, 58);
++        assert_eq!(said, until < 58, "{first} {length}");
++        assert!(line.says(false, STANDS, 120, 59));
++    }
 +}
 +
 +#[test]
@@ -7372,7 +7413,11 @@ index 000000000..1855340e8
 +    for (first, length) in [(HELLO_THERE, 1250), (SHAKES, 598), (STANDS, 652)] {
 +        assert_eq!(line.counts(false, first, length, 9), Not, "{length}");
 +    }
-+    assert_eq!(line.counts(false, STANDS, 373, 19), Fully);
++    // It took 9 ms there and back. Until that long after the machine has ended the handshake this may be anything.
++    assert_eq!(line.counts(false, STANDS, 373, 40), Not);
++    assert_eq!(line.counts(true, SHAKES, 78, 41), Hardly);
++    assert_eq!(line.counts(false, STANDS, 120, 59), Not);
++    assert_eq!(line.counts(false, STANDS, 120, 60), Fully);
 +    // Nobody knows what others set up, so theirs is a question, whatever its length.
 +    let mut line = Datagrams::new();
 +    assert_eq!(line.counts(true, HELLO_THERE, 1200, 0), Fully);
@@ -7436,7 +7481,8 @@ index 000000000..1855340e8
 +        (20, 22, 23, 5),
 +        "TLS's own"
 +    );
-+    assert_eq!((QUIC, LONG, KIND, FIRST, EARLY), (64, 128, 48, 0, 16));
++    assert_eq!((QUIC, LONG, KIND), (64, 128, 48), "QUIC's own");
++    assert_eq!((FIRST, EARLY, ENDS), (0, 16, 32));
 +    assert_eq!((HELLO, TICKET, ALIKE), (100, 64..=1500, 16));
 +    assert_eq!((SHORT, SETTINGS, SHORTER, OLDER), (80, 74, 44, 7));
 +    assert_eq!((BEGINS, HOUSE), (150, [26, 30, 31, 34]));
