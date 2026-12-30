@@ -19,11 +19,10 @@ const HEAD: usize = 5;
 const RECORD: usize = (16 << 10) + 2048;
 /// No hello is as short as this, and everything that the older TLS 1.2 says after it is, at least at the end.
 const HELLO: usize = 100;
-/// How long tickets are: 74 to 991 bytes there, one or two of them, whose lengths differed by 16 bytes at most. And how soon
-/// after the machine's last word of the handshake they come: all but 12 of 2266 did, and for one of these a question was open.
+/// How long tickets are: 74 to 991 bytes there, one or two of them, whose lengths differed by 16 bytes at most. They belong to
+/// the end of the handshake, but how soon they come tells nothing: a server that has other things to do is late with them.
 const TICKET: RangeInclusive<usize> = 64..=1500;
 const ALIKE: usize = 16;
-const TICKETS: Duration = Duration::from_millis(500);
 /// With what is shorter HTTP/2 is set up: all but 2 of 2926 records were. What is shorter than any ticket has the settings
 /// in it.
 const SHORT: usize = 80;
@@ -58,8 +57,8 @@ const NO_ANSWER: usize = 49;
 /// anything, and 110 of 128 questions did.
 const AT_ONCE: Duration = Duration::from_millis(50);
 /// How soon a server's housekeeping comes, and how much of it. Its last part answers the machine's end of the handshake: so it
-/// has come once the way there and back is over, and this much more. It was 1981 bytes at most.
-const HOUSEKEEPING: Duration = Duration::from_millis(10);
+/// came there within 10 ms once the way there and back was over, and here it may be late. It was 1981 bytes at most.
+const HOUSEKEEPING: Duration = Duration::from_millis(500);
 const MOST: usize = 2500;
 /// How long Chrome's first datagrams are, 858 times out of 858 and as nobody else's: by that and by the version of QUIC its
 /// conversations are told from others. As long as it has asked nothing, what is shorter than the last number only sets up the
@@ -129,7 +128,7 @@ impl Sealed {
         }
         match self {
             Self::Open => Counts::Fully,
-            Self::Tls(tls) => tls.counts(piece, now),
+            Self::Tls(tls) => tls.counts(piece),
             Self::Quic(quic) => quic.counts(piece, now),
         }
     }
@@ -211,8 +210,6 @@ pub struct Tls {
     spoke: bool,
     sealed: usize,
     older: bool,
-    /// When the machine said its last word of the handshake.
-    stands: Option<Instant>,
     /// The first record after the handshake that may be a ticket; whether no more can come; and whether an answer has come.
     ticket: Option<usize>,
     settled: bool,
@@ -237,15 +234,15 @@ impl Tls {
         }
     }
 
-    fn counts(&mut self, piece: &Piece, now: Instant) -> Counts {
+    fn counts(&mut self, piece: &Piece) -> Counts {
         let mut side = if piece.ours { self.we } else { self.they };
         let before = if piece.ours { self.asks } else { self.answers };
         let mut counts = Counts::Not;
         let middle = side.follow(piece.from, piece.bytes, |kind, length| {
             let one = if piece.ours {
-                self.we_say(kind, length, now)
+                self.we_say(kind, length)
             } else {
-                self.they_say(kind, length, now)
+                self.they_say(kind, length)
             };
             counts = counts.max(one);
         });
@@ -278,14 +275,13 @@ impl Tls {
         usize::from(!self.older)
     }
 
-    fn we_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
+    fn we_say(&mut self, kind: u8, length: usize) -> Counts {
         self.older |= kind == HANDSHAKE && length < HELLO;
         let more = if self.older { OLDER } else { 0 };
         let keeps_house = self.two && HOUSE.iter().any(|house| house + more == length);
         // What is sealed before the server has said a word is a question sent early, and no end of the handshake.
         if kind == DATA && self.spoke {
             self.sealed += 1;
-            self.stands.get_or_insert(now);
             self.two |= self.chrome && self.sealed == self.ends() + 1 && length < BEGINS;
         }
         // The end of the handshake asks nothing, and on the web nobody speaks before he is asked.
@@ -298,19 +294,19 @@ impl Tls {
         self.asks
     }
 
-    fn they_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
+    fn they_say(&mut self, kind: u8, length: usize) -> Counts {
         self.spoke = true;
         self.answers = match kind {
             // With the older TLS a browser asks before the server has ended the handshake.
             CIPHER | HANDSHAKE => Counts::Not,
-            DATA if self.sealed > 0 => self.is_answer(length, now).into(),
+            DATA if self.sealed > 0 => self.is_answer(length).into(),
             _ => Counts::Fully,
         };
         self.answers
     }
 
     /// Whether a sealed record of the server's that comes after the handshake belongs to an answer.
-    fn is_answer(&mut self, length: usize, now: Instant) -> bool {
+    fn is_answer(&mut self, length: usize) -> bool {
         let short = match (self.settings || self.answered, self.older) {
             (false, _) => SHORT,
             (true, false) => SHORTER,
@@ -323,8 +319,6 @@ impl Tls {
             // Whoever has only begun HTTP/2 so far has all it wanted with the settings.
             return self.settings && self.two && self.sealed == self.ends() + 1;
         }
-        let since = |stands: Instant| now.saturating_duration_since(stands);
-        self.settled |= self.stands.is_some_and(|stands| since(stands) >= TICKETS);
         if !self.settled && !self.older && TICKET.contains(&length) {
             let first = self.ticket.replace(length);
             self.settled = first.is_some();

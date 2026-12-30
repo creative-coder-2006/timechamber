@@ -66,6 +66,50 @@ database: right: 100 times cut off in the middle, 1101 orders confirmed in 6.1 h
 ## real (year --days 10)
 year: right: 10 days in 0.3 hours: 240 hours in the diary, 239 of them a full one after the one before; 1440 questions, 0 answered wrong, all over 1 connection; the date is off by 0.0 s; the machine's init has grown by 0 KB; broken off 0 times
 10 days in 17 minutes: Sat Jan  9 09:00:48 UTC 2027; {'asked': 1440, 'wrong': 0, 'back': 0, 'apart': 0, 'connections': 1}; init has 960 KB; next: pause
+## rounds, a whole system (1)
+live, 1 machine, 2 processors, a whole system: 674 of 674 rounds right, 24336 steps, 11230 of 11230 questions answered, 10631 of 10631 callers from outside served, a clock went back 0 times in 9062618 looks, 681142 s lived in 13343 s, naps late by 0.16 ms in the middle and 10.4 ms at most
+## rounds, a whole system (2)
+live, 1 machine, 2 processors, a whole system: 844 of 844 rounds right, 30449 steps, 14105 of 14105 questions answered, 10712 of 10712 callers from outside served, a clock went back 0 times in 8334418 looks, 626330 s lived in 13828 s, naps late by 0.13 ms in the middle and 13.6 ms at most
+## rounds, far from the world (1)
+virtax lost 1 of the commands on the way: they were given once more
+live, 1 machine, 2 processors, the world 150 ms away: 652 of 652 rounds right, 23550 steps, 10883 of 10883 questions answered, 7181 of 7181 callers from outside served, a clock went back 0 times in 9783464 looks, 734497 s lived in 13980 s, naps late by 0.09 ms in the middle and 3.7 ms at most
+## rounds, far from the world (2)
+virtax lost 1 of the commands on the way: they were given once more
+live, 1 machine, 2 processors, the world 150 ms away: 600 of 601 rounds right, 21701 steps, 9960 of 9961 questions answered, 7096 of 7096 callers from outside served, a clock went back 0 times in 8204634 looks, 616094 s lived in 13591 s, naps late by 0.09 ms in the middle and 4.6 ms at most
+seed 5236333: sealed: failed after 4.411 s: TimeoutError('The read operation timed out') (asked for after 2.102 s, the world gave it after 2.102)
+## rounds, four processors (1)
+virtax lost 2 of the commands on the way: they were given once more
+live, 1 machine, 4 processors: 771 of 771 rounds right, 27839 steps, 13071 of 13071 questions answered, 10663 of 10663 callers from outside served, a clock went back 0 times in 20880468 looks, 784286 s lived in 13718 s, naps late by 0.10 ms in the middle and 1.6 ms at most
+## rounds, four processors (2)
+live, 1 machine, 4 processors: 558 of 558 rounds right, 20147 steps, 9358 of 9358 questions answered, 10754 of 10754 callers from outside served, a clock went back 0 times in 14860268 looks, 558865 s lived in 12869 s, naps late by 0.13 ms in the middle and 1.9 ms at most
+## rounds, one processor (1)
+virtax lost 1 of the commands on the way: they were given once more
+live, 1 machine, 1 processor: 932 of 932 rounds right, 33659 steps, 15659 of 15659 questions answered, 10734 of 10734 callers from outside served, a clock went back 0 times in 6713000 looks, 1007715 s lived in 14098 s, naps late by 0.10 ms in the middle and 10.6 ms at most
+## rounds, one processor (2)
+virtax lost 1 of the commands on the way: they were given once more
+live, 1 machine, 1 processor: 960 of 960 rounds right, 34654 steps, 16169 of 16169 questions answered, 10695 of 10695 callers from outside served, a clock went back 0 times in 5954805 looks, 893910 s lived in 14228 s, naps late by 0.10 ms in the middle and 11.0 ms at most
+## rounds, over a bad line (1)
+live, 1 machine, 2 processors, over a bad line: 434 of 434 rounds right, 15671 steps, 6458 of 6458 questions answered, 9132 of 9132 callers from outside served, a clock went back 0 times in 5941370 looks, 447174 s lived in 12847 s, naps late by 0.13 ms in the middle and 4.2 ms at most
+## rounds, over a bad line (2)
+virtax lost 2 of the commands on the way: they were given once more
+live, 1 machine, 2 processors, over a bad line: 682 of 682 rounds right, 24612 steps, 10031 of 10031 questions answered, 9041 of 9041 callers from outside served, a clock went back 0 times in 7697198 looks, 577892 s lived in 15057 s, naps late by 0.09 ms in the middle and 3.3 ms at most
+## rounds, three machines with one time (1)
+virtax lost 4 of the commands on the way: they were given once more
+live, 3 machines with one time, 1 processor each: 629 of 629 rounds right, 67932 steps, 20768 of 20768 questions answered, 23218 of 23218 to each other, 10656 of 10656 callers from outside served, a clock went back 0 times in 1093607 looks, 164348 s lived in 42656 s, naps late by 0.11 ms in the middle and 12.8 ms at most
+## rounds, three machines with one time (2)
+live, 3 machines with one time, 1 processor each: 343 of 343 rounds right, 37044 steps, 11207 of 11207 questions answered, 12726 of 12726 to each other, 10785 of 10785 callers from outside served, a clock went back 0 times in 589343 looks, 89079 s lived in 28155 s, naps late by 0.69 ms in the middle and 15.0 ms at most
+## rounds, two machines on a slow net (1)
+virtax lost 2 of the commands on the way: they were given once more
+live, 2 machines with one time, 2 processors each, a net 5 ms slower: 578 of 578 rounds right, 41616 steps, 12621 of 12621 questions answered, 14429 of 14429 to each other, 10527 of 10527 callers from outside served, a clock went back 0 times in 1316884 looks, 99031 s lived in 20869 s, naps late by 0.13 ms in the middle and 10.6 ms at most
+## rounds, two machines on a slow net (2)
+virtax lost 1 of the commands on the way: they were given once more
+live, 2 machines with one time, 2 processors each, a net 5 ms slower: 553 of 553 rounds right, 39816 steps, 12050 of 12050 questions answered, 13543 of 13543 to each other, 10449 of 10449 callers from outside served, a clock went back 0 times in 1294434 looks, 97358 s lived in 20472 s, naps late by 0.14 ms in the middle and 7.9 ms at most
+## rounds, two processors (1)
+virtax lost 3 of the commands on the way: they were given once more
+live, 1 machine, 2 processors: 835 of 835 rounds right, 30131 steps, 14014 of 14014 questions answered, 10770 of 10770 callers from outside served, a clock went back 0 times in 9048278 looks, 679717 s lived in 13738 s, naps late by 0.11 ms in the middle and 7.9 ms at most
+## rounds, two processors (2)
+virtax lost 1 of the commands on the way: they were given once more
+live, 1 machine, 2 processors: 604 of 604 rounds right, 21810 steps, 10159 of 10159 questions answered, 10616 of 10616 callers from outside served, a clock went back 0 times in 8305446 looks, 624887 s lived in 12250 s, naps late by 0.12 ms in the middle and 4.9 ms at most
 ## rules (group)
 45118909 states in all
 three machines: 15725361 states, time was skipped in 915471, 53s

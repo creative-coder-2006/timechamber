@@ -102,13 +102,17 @@ gone on for its full 8 s if the answer had taken that long.
 | | Version 1.0 | Now |
 |---|---|---|
 | 41,788 questions to 136 websites: waited for until the answer came | 41,747 | **41,788** |
-| 5,096 of these were asked by themselves: would have been waited for in full | 4,973 | **5,091** |
-| Of the time that the rule waited, for nothing | 43% | **15%** |
+| 5,096 of these were asked by themselves: would have been waited for in full | 4,973 | **5,093** |
+| Of the time that the rule waited, for nothing | 43% | **17%** |
 
 37 of these websites served to find the numbers in the rule. The other 99 then showed two things more that it lacked: that a packet may only
 be said once more, and how to go on after one that got lost. And from GitHub's servers in America, where some websites are farther away, two
 more showed: that a server's last set-up only comes once it has heard the end of the machine's, and that a browser may ask before the
 handshake of the older TLS is over. Every push asks 60 websites anew from there.
+
+The random rounds found one thing more, in one of 10,650 of them ([#36](https://github.com/creative-coder-2006/timechamber/actions/runs/52713170357)):
+a server that has something else to do first is late with all of this, and what comes late was taken for the answer. Now the world outside
+is late on purpose half of the time, and a monitor that makes this mistake is found out within minutes.
 
 What is left is known: several questions at once on one line. Nobody outside can see to which of them an answer belongs, so the first one
 ends the wait for all, but for 2 s after each part of an answer. That matters if one of them takes longer, and `--whole-calls` is for that.
@@ -172,6 +176,7 @@ lives, too.
 | Machines that talk without a break began to count at different moments, and never agreed | the etcd cluster | no time was skipped at all: safe, but slow |
 | A packet that a server only sent once more was taken for its answer | [the truth](truth.py). And most likely the one question of 11,922 that ran into its time limit in a night of rounds | a question that is let go too early |
 | The very short questions that a browser asks again and again over HTTP/3 were taken for confirmations | [the truth](truth.py) | 41 of 12,726 questions were not waited for |
+| A server that had something else to do was late with the end of its handshake, and that was taken for its answer | random rounds, in one of 10,650 | a question that is let go too early |
 | A browser's "go on", and lines that it opens before it needs them, were taken for questions, short answers for housekeeping, and each new try to reach a server that is not there for a new question | a desktop with a browser, and then [the truth](truth.py) | no harm, but 8 s each time |
 | Whoever watched a machine come to rest did not sleep, even if others needed the processor | five desktops at once on one server | each took three to four times as long as by itself |
 | What a machine waited for the world outside was counted four times too low | the same | only a number that `vx` says |

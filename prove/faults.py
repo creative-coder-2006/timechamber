@@ -107,7 +107,13 @@ FAULTS = [
     Fault('init-forgotten', 'a machine that asks whether its caller is still there is not given the time for the answer', 'virtio/vsock/connections.rs',
           '|| self.pings.open(Instant::now()))', '|| (self.pings.open(Instant::now()) && false))', SAFE, also=SLOW_ANSWERS),
     Fault('tickets-are-answers', 'the tickets that a server hands out over HTTPS are taken for its answer', 'sealed.rs',
-          'Self::Tls(tls) => tls.counts(piece, now),', 'Self::Tls(tls) => tls.counts(piece, now).max(Counts::Fully),', FAR),
+          'Self::Tls(tls) => tls.counts(piece),', 'Self::Tls(tls) => tls.counts(piece).max(Counts::Fully),', FAR),
+    Fault('late-is-an-answer', 'whatever a server says a tenth of a second after a question is taken for its answer', 'talk.rs',
+          'counts = self.sealed.counts(&piece, connection, web, now);\n', '''counts = self.sealed.counts(&piece, connection, web, now);
+            if !said.ours && self.asked.is_some_and(|asked| now.saturating_duration_since(asked) > Duration::from_millis(100)) {
+                counts = Counts::Fully;
+            }
+''', ONE),
     Fault('said-again-is-an-answer', 'what a server only says once more is taken for the answer to what was asked since', 'talk.rs',
           '|| self.they.under_way()\n            || self.they.to.is_none_or(', '|| true\n            || self.they.to.is_none_or(', BAD),
     Fault('second-part-ignored', 'an answer counts as whole when its first part has come', 'talk.rs',

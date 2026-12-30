@@ -284,15 +284,16 @@ fn after_the_settings_only_answers_are_that_long() {
 }
 
 #[test]
-fn tickets_come_soon_or_not_at_all() {
+fn tickets_are_known_however_late_they_come() {
+    // A server that has other things to do hands them out when it gets to it.
     let began = Line::asked(true);
-    for (later, ticket) in [(0, true), (499, true), (500, false), (90_000, false)] {
+    for later in [0, 700, 90_000] {
         let mut line = Line {
             now: began.now + Duration::from_millis(later),
             ..began
         };
-        assert_eq!(!line.they(DATA, 521), ticket, "{later}");
-        assert_eq!(!line.they(DATA, 521), ticket, "a second one like it");
+        assert!(!line.they(DATA, 521), "{later}");
+        assert!(!line.they(DATA, 521), "a second one like it");
         assert!(line.they(DATA, 521), "but there is no third");
     }
 }
@@ -723,7 +724,8 @@ fn over_quic_what_is_short_only_confirms() {
 
 #[test]
 fn over_quic_a_server_s_first_words_are_no_answer() {
-    // It was heard after 9 ms, and the machine ended the handshake at 12: so by 31 it has said all that belongs to it.
+    // It was heard after 9 ms, and the machine ended the handshake at 12: so by 21 it can have said all that belongs to it,
+    // and by 521 it has, even if it had other things to do.
     let mut line = Datagrams::begun();
     assert!(line.says(true, STANDS, 330, 13));
     assert!(!line.says(false, STANDS, 80, 13), "said before that");
@@ -732,10 +734,10 @@ fn over_quic_a_server_s_first_words_are_no_answer() {
         "some of the handshake again"
     );
     assert!(!line.says(false, STANDS, 144, 22));
-    assert!(!line.says(false, STANDS, 272, 30));
-    assert!(line.says(false, STANDS, 49, 31), "nothing found");
-    assert!(line.says(false, STANDS, 1232, 300));
-    assert!(!line.says(false, STANDS, 48, 300));
+    assert!(!line.says(false, STANDS, 272, 520));
+    assert!(line.says(false, STANDS, 49, 521), "nothing found");
+    assert!(line.says(false, STANDS, 1232, 800));
+    assert!(!line.says(false, STANDS, 48, 800));
     // As much as that is no housekeeping any more, however soon it comes.
     let mut line = Datagrams::begun();
     assert!(line.says(true, STANDS, 330, 13));
@@ -748,17 +750,17 @@ fn over_quic_a_server_s_first_words_are_no_answer() {
     assert!(line.says(false, STANDS, 49, 14));
     // If the machine ends the handshake once more, the server may do so too. What only confirms ends nothing.
     for (first, length, until) in [
-        (SHAKES, 56, 59),
-        (SHAKES, 55, 31),
-        (HELLO_THERE, 1200, 31),
-        (SENT_EARLY, 200, 31),
+        (SHAKES, 56, 549),
+        (SHAKES, 55, 521),
+        (HELLO_THERE, 1200, 521),
+        (SENT_EARLY, 200, 521),
     ] {
         let mut line = Datagrams::begun();
         assert!(line.says(true, STANDS, 330, 13));
         line.counts(true, first, length, 40);
-        let said = line.says(false, STANDS, 120, 58);
-        assert_eq!(said, until < 58, "{first} {length}");
-        assert!(line.says(false, STANDS, 120, 59));
+        let said = line.says(false, STANDS, 120, 548);
+        assert_eq!(said, until < 548, "{first} {length}");
+        assert!(line.says(false, STANDS, 120, 549));
     }
 }
 
@@ -822,11 +824,12 @@ fn over_quic_a_question_may_be_sent_before_the_line_stands() {
     for (first, length) in [(HELLO_THERE, 1250), (SHAKES, 598), (STANDS, 652)] {
         assert_eq!(line.counts(false, first, length, 9), Not, "{length}");
     }
-    // It took 9 ms there and back. Until that long after the machine has ended the handshake this may be anything.
+    // It took 9 ms there and back. Until that long after the machine has ended the handshake, and half a second more, this
+    // may be anything.
     assert_eq!(line.counts(false, STANDS, 373, 40), Not);
     assert_eq!(line.counts(true, SHAKES, 78, 41), Hardly);
-    assert_eq!(line.counts(false, STANDS, 120, 59), Not);
-    assert_eq!(line.counts(false, STANDS, 120, 60), Fully);
+    assert_eq!(line.counts(false, STANDS, 120, 549), Not);
+    assert_eq!(line.counts(false, STANDS, 120, 550), Fully);
     // Nobody knows what others set up, so theirs is a question, whatever its length.
     let mut line = Datagrams::new();
     assert_eq!(line.counts(true, HELLO_THERE, 1200, 0), Fully);
@@ -899,6 +902,6 @@ fn the_numbers_are_those_that_were_chosen() {
     assert_eq!((CONFIRMS, NO_QUESTION, NO_ANSWER), (56, 47, 49));
     assert_eq!((CHROME_FIRST, VERSION, ASKS), (1250, [0, 0, 0, 1], 230));
     let ms = Duration::from_millis;
-    assert_eq!((TICKETS, HOUSEKEEPING, MOST), (ms(500), ms(10), 2500));
+    assert_eq!((HOUSEKEEPING, MOST), (ms(500), 2500));
     assert_eq!(AT_ONCE, ms(50));
 }

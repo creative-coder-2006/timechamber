@@ -11,9 +11,10 @@ sleep for an hour. If the server runs virtax 0.1.26 or 0.1.27 already, it takes 
 the folder that this makes, puts virtax's own programs back.
 
 **New in 1.1.** What it waits for on the internet was compared with what a real browser really asked 136 websites
-([how](https://github.com/creative-coder-2006/timechamber/blob/main/prove/README.md#what-it-guesses-against-the-truth)). Five mistakes came out by
-which an answer could be missed, and all are mended. It also waits in vain only a third as long as before. And on a server with much to do,
-machines whose time is skipped no longer slow each other down. And there is one for virtax 0.1.27, too.
+([how](https://github.com/creative-coder-2006/timechamber/blob/main/prove/README.md#what-it-guesses-against-the-truth)). Five mistakes
+came out by which an answer could be missed, and all are mended. A sixth one showed in one of 10,650 random rounds, and is mended, too. It
+also waits in vain less than a third as long as before. And on a server with much to do, machines whose time is skipped no longer slow
+each other down. And there is one for virtax 0.1.27, too.
 
 From Python: `virtax-0.1.26+timechamber-py3-none-any.whl` is virtax's own client with two calls more, for `pip install`. For a server with
 virtax 0.1.27 there is one, too.

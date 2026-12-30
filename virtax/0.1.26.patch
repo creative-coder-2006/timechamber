@@ -6232,10 +6232,10 @@ index 577fc5a1f..96a673dba 100644
      }
 diff --git a/worker/vmm/src/vm/sealed.rs b/worker/vmm/src/vm/sealed.rs
 new file mode 100644
-index 000000000..90f6066c4
+index 000000000..45f2db020
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed.rs
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,409 @@
 +//! What of a sealed conversation is a question or an answer, and what is only housekeeping. Nobody outside sees what is
 +//! said over TLS or QUIC, but how long each piece of it is, and that tells most of it. The tickets for the next time that
 +//! a server hands out once a connection stands, the settings of HTTP/2 and the confirmations of QUIC come at once, however
@@ -6257,11 +6257,10 @@ index 000000000..90f6066c4
 +const RECORD: usize = (16 << 10) + 2048;
 +/// No hello is as short as this, and everything that the older TLS 1.2 says after it is, at least at the end.
 +const HELLO: usize = 100;
-+/// How long tickets are: 74 to 991 bytes there, one or two of them, whose lengths differed by 16 bytes at most. And how soon
-+/// after the machine's last word of the handshake they come: all but 12 of 2266 did, and for one of these a question was open.
++/// How long tickets are: 74 to 991 bytes there, one or two of them, whose lengths differed by 16 bytes at most. They belong to
++/// the end of the handshake, but how soon they come tells nothing: a server that has other things to do is late with them.
 +const TICKET: RangeInclusive<usize> = 64..=1500;
 +const ALIKE: usize = 16;
-+const TICKETS: Duration = Duration::from_millis(500);
 +/// With what is shorter HTTP/2 is set up: all but 2 of 2926 records were. What is shorter than any ticket has the settings
 +/// in it.
 +const SHORT: usize = 80;
@@ -6296,8 +6295,8 @@ index 000000000..90f6066c4
 +/// anything, and 110 of 128 questions did.
 +const AT_ONCE: Duration = Duration::from_millis(50);
 +/// How soon a server's housekeeping comes, and how much of it. Its last part answers the machine's end of the handshake: so it
-+/// has come once the way there and back is over, and this much more. It was 1981 bytes at most.
-+const HOUSEKEEPING: Duration = Duration::from_millis(10);
++/// came there within 10 ms once the way there and back was over, and here it may be late. It was 1981 bytes at most.
++const HOUSEKEEPING: Duration = Duration::from_millis(500);
 +const MOST: usize = 2500;
 +/// How long Chrome's first datagrams are, 858 times out of 858 and as nobody else's: by that and by the version of QUIC its
 +/// conversations are told from others. As long as it has asked nothing, what is shorter than the last number only sets up the
@@ -6367,7 +6366,7 @@ index 000000000..90f6066c4
 +        }
 +        match self {
 +            Self::Open => Counts::Fully,
-+            Self::Tls(tls) => tls.counts(piece, now),
++            Self::Tls(tls) => tls.counts(piece),
 +            Self::Quic(quic) => quic.counts(piece, now),
 +        }
 +    }
@@ -6449,8 +6448,6 @@ index 000000000..90f6066c4
 +    spoke: bool,
 +    sealed: usize,
 +    older: bool,
-+    /// When the machine said its last word of the handshake.
-+    stands: Option<Instant>,
 +    /// The first record after the handshake that may be a ticket; whether no more can come; and whether an answer has come.
 +    ticket: Option<usize>,
 +    settled: bool,
@@ -6475,15 +6472,15 @@ index 000000000..90f6066c4
 +        }
 +    }
 +
-+    fn counts(&mut self, piece: &Piece, now: Instant) -> Counts {
++    fn counts(&mut self, piece: &Piece) -> Counts {
 +        let mut side = if piece.ours { self.we } else { self.they };
 +        let before = if piece.ours { self.asks } else { self.answers };
 +        let mut counts = Counts::Not;
 +        let middle = side.follow(piece.from, piece.bytes, |kind, length| {
 +            let one = if piece.ours {
-+                self.we_say(kind, length, now)
++                self.we_say(kind, length)
 +            } else {
-+                self.they_say(kind, length, now)
++                self.they_say(kind, length)
 +            };
 +            counts = counts.max(one);
 +        });
@@ -6516,14 +6513,13 @@ index 000000000..90f6066c4
 +        usize::from(!self.older)
 +    }
 +
-+    fn we_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
++    fn we_say(&mut self, kind: u8, length: usize) -> Counts {
 +        self.older |= kind == HANDSHAKE && length < HELLO;
 +        let more = if self.older { OLDER } else { 0 };
 +        let keeps_house = self.two && HOUSE.iter().any(|house| house + more == length);
 +        // What is sealed before the server has said a word is a question sent early, and no end of the handshake.
 +        if kind == DATA && self.spoke {
 +            self.sealed += 1;
-+            self.stands.get_or_insert(now);
 +            self.two |= self.chrome && self.sealed == self.ends() + 1 && length < BEGINS;
 +        }
 +        // The end of the handshake asks nothing, and on the web nobody speaks before he is asked.
@@ -6536,19 +6532,19 @@ index 000000000..90f6066c4
 +        self.asks
 +    }
 +
-+    fn they_say(&mut self, kind: u8, length: usize, now: Instant) -> Counts {
++    fn they_say(&mut self, kind: u8, length: usize) -> Counts {
 +        self.spoke = true;
 +        self.answers = match kind {
 +            // With the older TLS a browser asks before the server has ended the handshake.
 +            CIPHER | HANDSHAKE => Counts::Not,
-+            DATA if self.sealed > 0 => self.is_answer(length, now).into(),
++            DATA if self.sealed > 0 => self.is_answer(length).into(),
 +            _ => Counts::Fully,
 +        };
 +        self.answers
 +    }
 +
 +    /// Whether a sealed record of the server's that comes after the handshake belongs to an answer.
-+    fn is_answer(&mut self, length: usize, now: Instant) -> bool {
++    fn is_answer(&mut self, length: usize) -> bool {
 +        let short = match (self.settings || self.answered, self.older) {
 +            (false, _) => SHORT,
 +            (true, false) => SHORTER,
@@ -6561,8 +6557,6 @@ index 000000000..90f6066c4
 +            // Whoever has only begun HTTP/2 so far has all it wanted with the settings.
 +            return self.settings && self.two && self.sealed == self.ends() + 1;
 +        }
-+        let since = |stands: Instant| now.saturating_duration_since(stands);
-+        self.settled |= self.stands.is_some_and(|stands| since(stands) >= TICKETS);
 +        if !self.settled && !self.older && TICKET.contains(&length) {
 +            let first = self.ticket.replace(length);
 +            self.settled = first.is_some();
@@ -6653,10 +6647,10 @@ index 000000000..90f6066c4
 +mod tests;
 diff --git a/worker/vmm/src/vm/sealed_tests.rs b/worker/vmm/src/vm/sealed_tests.rs
 new file mode 100644
-index 000000000..768683af5
+index 000000000..80a479503
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed_tests.rs
-@@ -0,0 +1,904 @@
+@@ -0,0 +1,907 @@
 +use super::Counts::{Fully, Hardly, Not};
 +use super::*;
 +
@@ -6943,15 +6937,16 @@ index 000000000..768683af5
 +}
 +
 +#[test]
-+fn tickets_come_soon_or_not_at_all() {
++fn tickets_are_known_however_late_they_come() {
++    // A server that has other things to do hands them out when it gets to it.
 +    let began = Line::asked(true);
-+    for (later, ticket) in [(0, true), (499, true), (500, false), (90_000, false)] {
++    for later in [0, 700, 90_000] {
 +        let mut line = Line {
 +            now: began.now + Duration::from_millis(later),
 +            ..began
 +        };
-+        assert_eq!(!line.they(DATA, 521), ticket, "{later}");
-+        assert_eq!(!line.they(DATA, 521), ticket, "a second one like it");
++        assert!(!line.they(DATA, 521), "{later}");
++        assert!(!line.they(DATA, 521), "a second one like it");
 +        assert!(line.they(DATA, 521), "but there is no third");
 +    }
 +}
@@ -7382,7 +7377,8 @@ index 000000000..768683af5
 +
 +#[test]
 +fn over_quic_a_server_s_first_words_are_no_answer() {
-+    // It was heard after 9 ms, and the machine ended the handshake at 12: so by 31 it has said all that belongs to it.
++    // It was heard after 9 ms, and the machine ended the handshake at 12: so by 21 it can have said all that belongs to it,
++    // and by 521 it has, even if it had other things to do.
 +    let mut line = Datagrams::begun();
 +    assert!(line.says(true, STANDS, 330, 13));
 +    assert!(!line.says(false, STANDS, 80, 13), "said before that");
@@ -7391,10 +7387,10 @@ index 000000000..768683af5
 +        "some of the handshake again"
 +    );
 +    assert!(!line.says(false, STANDS, 144, 22));
-+    assert!(!line.says(false, STANDS, 272, 30));
-+    assert!(line.says(false, STANDS, 49, 31), "nothing found");
-+    assert!(line.says(false, STANDS, 1232, 300));
-+    assert!(!line.says(false, STANDS, 48, 300));
++    assert!(!line.says(false, STANDS, 272, 520));
++    assert!(line.says(false, STANDS, 49, 521), "nothing found");
++    assert!(line.says(false, STANDS, 1232, 800));
++    assert!(!line.says(false, STANDS, 48, 800));
 +    // As much as that is no housekeeping any more, however soon it comes.
 +    let mut line = Datagrams::begun();
 +    assert!(line.says(true, STANDS, 330, 13));
@@ -7407,17 +7403,17 @@ index 000000000..768683af5
 +    assert!(line.says(false, STANDS, 49, 14));
 +    // If the machine ends the handshake once more, the server may do so too. What only confirms ends nothing.
 +    for (first, length, until) in [
-+        (SHAKES, 56, 59),
-+        (SHAKES, 55, 31),
-+        (HELLO_THERE, 1200, 31),
-+        (SENT_EARLY, 200, 31),
++        (SHAKES, 56, 549),
++        (SHAKES, 55, 521),
++        (HELLO_THERE, 1200, 521),
++        (SENT_EARLY, 200, 521),
 +    ] {
 +        let mut line = Datagrams::begun();
 +        assert!(line.says(true, STANDS, 330, 13));
 +        line.counts(true, first, length, 40);
-+        let said = line.says(false, STANDS, 120, 58);
-+        assert_eq!(said, until < 58, "{first} {length}");
-+        assert!(line.says(false, STANDS, 120, 59));
++        let said = line.says(false, STANDS, 120, 548);
++        assert_eq!(said, until < 548, "{first} {length}");
++        assert!(line.says(false, STANDS, 120, 549));
 +    }
 +}
 +
@@ -7481,11 +7477,12 @@ index 000000000..768683af5
 +    for (first, length) in [(HELLO_THERE, 1250), (SHAKES, 598), (STANDS, 652)] {
 +        assert_eq!(line.counts(false, first, length, 9), Not, "{length}");
 +    }
-+    // It took 9 ms there and back. Until that long after the machine has ended the handshake this may be anything.
++    // It took 9 ms there and back. Until that long after the machine has ended the handshake, and half a second more, this
++    // may be anything.
 +    assert_eq!(line.counts(false, STANDS, 373, 40), Not);
 +    assert_eq!(line.counts(true, SHAKES, 78, 41), Hardly);
-+    assert_eq!(line.counts(false, STANDS, 120, 59), Not);
-+    assert_eq!(line.counts(false, STANDS, 120, 60), Fully);
++    assert_eq!(line.counts(false, STANDS, 120, 549), Not);
++    assert_eq!(line.counts(false, STANDS, 120, 550), Fully);
 +    // Nobody knows what others set up, so theirs is a question, whatever its length.
 +    let mut line = Datagrams::new();
 +    assert_eq!(line.counts(true, HELLO_THERE, 1200, 0), Fully);
@@ -7558,7 +7555,7 @@ index 000000000..768683af5
 +    assert_eq!((CONFIRMS, NO_QUESTION, NO_ANSWER), (56, 47, 49));
 +    assert_eq!((CHROME_FIRST, VERSION, ASKS), (1250, [0, 0, 0, 1], 230));
 +    let ms = Duration::from_millis;
-+    assert_eq!((TICKETS, HOUSEKEEPING, MOST), (ms(500), ms(10), 2500));
++    assert_eq!((HOUSEKEEPING, MOST), (ms(500), 2500));
 +    assert_eq!(AT_ONCE, ms(50));
 +}
 diff --git a/worker/vmm/src/vm/talk.rs b/worker/vmm/src/vm/talk.rs

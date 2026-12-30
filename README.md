@@ -22,6 +22,8 @@
 <a href="#try-it">Try it</a>
 </p>
 
+### We made time itself jump inside a running computer, while a live AI was using it over the internet. Nothing inside noticed.
+
 **Computers spend much of their time waiting: for a timer, for a pause to end, for the next try.** Timechamber gives
 [virtax](https://github.com/boxd-sh/virtax) one more command, `vx machine skip`. It lets machines skip that waiting and nothing else, even
 while a live AI uses them over the internet. Their programs need no change, and they still see every second go by.

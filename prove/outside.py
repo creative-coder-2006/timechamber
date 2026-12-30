@@ -9,8 +9,9 @@ theirs.  outside.py [PORT [CERTIFICATE]]
   GET /clock/WORD                 answers at once with what this machine's stopwatch says
   a datagram SECONDS WORD         is answered with the word after that long, or never if SECONDS is negative
 
-With a CERTIFICATE, a file that has the key in it too, it answers the same over HTTPS, at that one's own port. Then it also
-notes in /tmp/stood whenever it stood still itself, and in /tmp/answered after how long it answered each question.
+With a CERTIFICATE, a file that has the key in it too, it answers the same over HTTPS, at that one's own port. There it is
+often late with the end of the handshake, as a server is that has other things to do first. It also notes in /tmp/stood
+whenever it stood still itself, and in /tmp/answered after how long it answered each question.
 
 outside.py --call HOST:PORT...    calls these again and again, as anybody may, and writes a line for each call: what was
                                   wrong with it, and how long it took
@@ -18,7 +19,7 @@ outside.py --chat HOST...         says something to each of these ten times a se
                                   and tell each other that they are still there
 outside.py --ping HOST            asks this one's kernel three times whether it is there, and says how often it answered
 """
-import itertools, random, socket, ssl, struct, sys, threading, time, urllib.request
+import io, itertools, random, socket, ssl, struct, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # How long after a part of an answer the next one comes, in seconds. Timechamber expects it within a quarter of its patience,
@@ -27,6 +28,8 @@ BETWEEN = .25
 # How much it writes at a time: as much as goes out before anybody has to say that some of it came. Whoever is far away gets
 # the next of it only after one more way there and back.
 WRITE = 10 * 1448
+# By how many seconds at most a server is late with what it says of its own accord after the handshake.
+LATE = 1
 # Where the world outside notes whenever it stood still itself for so many seconds: its server may have other things to do.
 STOOD, AWHILE, ANSWERED = '/tmp/stood', .3, '/tmp/answered'
 
@@ -70,15 +73,58 @@ class Outside(BaseHTTPRequestHandler):
         pass
 
 
+class Line(io.RawIOBase):
+    """What is said to a caller over TLS and what he says. The last that a server says of the handshake, the tickets for the next
+    time, is late here half of the time. By then his question may have come, and is not kept waiting for that."""
+    def __init__(self, caller, context):
+        self.caller, self.coming, self.going = caller, ssl.MemoryBIO(), ssl.MemoryBIO()
+        self.sealed = context.wrap_bio(self.coming, self.going, server_side=True)
+        self.once_all_has_come(self.sealed.do_handshake)
+        self.tickets = threading.Timer(random.choice([0, random.uniform(0, LATE)]), caller.sendall, [self.going.read()])
+        self.tickets.start()
+
+    def once_all_has_come(self, do):
+        while True:
+            try:
+                return do()
+            except ssl.SSLWantReadError:
+                self.caller.sendall(self.going.read())
+                said = self.caller.recv(1 << 16)
+                if not said:
+                    return b''
+                self.coming.write(said)
+
+    def readable(self):
+        return True
+
+    def readinto(self, room):
+        said = self.once_all_has_come(lambda: self.sealed.read(len(room)))
+        room[:len(said)] = said
+        return len(said)
+
+    def write(self, words):
+        self.sealed.write(words)
+        self.tickets.join()
+        self.caller.sendall(self.going.read())
+
+
+class Sealed(Outside):
+    def setup(self):
+        self.wfile = Line(self.request, self.server.context)
+        self.rfile = io.BufferedReader(self.wfile)
+
+    def finish(self):
+        pass
+
+
 class Server(ThreadingHTTPServer):
     request_queue_size, daemon_threads = 256, True
 
 
 def sealed(certificate):
-    server, context = Server(('0.0.0.0', 443), Outside), ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-    context.load_cert_chain(certificate)
-    # Each caller's own thread shakes hands with it.
-    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    server = Server(('0.0.0.0', 443), Sealed)
+    server.context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    server.context.load_cert_chain(certificate)
     server.serve_forever()
 
 

@@ -57,11 +57,11 @@ flags, numbers and lengths ([`talk.rs`](../virtax/talk.rs), [`wire.rs`](../virta
   last of what a sender has to say: as long as that mark is missing, more is on its way. After the mark, a next part is still
   expected for 2 s, plus twice the way there and back, since many websites send the top of a page before they have made the rest. At
   the front pages of 132 of them, asked from four servers, none of 70,650 later parts came more than 0.88 s after the one before.
-- **Over HTTPS much of what is said is no question and no answer.** A server hands out tickets for the next time and settles how to
-  speak HTTP/2 before it answers, however long that takes. A browser says "go on", and opens lines before it needs them. Nobody else can
-  read any of it, but how long each piece is can be seen, and when it comes. That tells nearly all of it from questions and answers
-  ([`sealed.rs`](../virtax/sealed.rs)). Only Chrome's housekeeping is known that well, and Chrome is known by its first words. What
-  any other program says counts as a question.
+- **Over HTTPS much of what is said is no question and no answer.** A server hands out tickets for the next time and settles how to speak
+  HTTP/2 before it answers, however long that takes, and may be late with that as well. A browser says "go on", and opens lines before it
+  needs them. Nobody else can read any of it, but how long each piece is can be seen, and when it comes. That tells nearly all of it from
+  questions and answers ([`sealed.rs`](../virtax/sealed.rs)). Only Chrome's housekeeping is known that well, and Chrome is known by its
+  first words. What any other program says counts as a question.
 - **These guesses are checked against the truth.** A real Chrome opened 136 websites and wrote down its keys, so that all of it could be
   read afterwards. The rule waited for each of its 41,788 questions until the answer came
   ([how that is tested](../prove/README.md#what-it-guesses-against-the-truth)).
@@ -141,8 +141,8 @@ minute in 1.7 s, against 2.7 to 3.5 s when whoever watched them never slept.
 - **A connection that is kept busy keeps the machine at normal speed**, as it should. Chromium does this to fetch its own updates, so
   for SentinelBench it was kept from calling outside.
 - **An answer that a server writes in pieces more than 2 s apart** counts as complete too early. `--whole-calls` is for that.
-- **What is sealed can only be guessed.** Of 5,096 questions that a browser asked by themselves, 5 would have been waited for no longer than
-  about 2 s, because their server had something else to say late.
+- **What is sealed can only be guessed.** Of 5,096 questions that a browser asked by themselves, 3 would have been waited for no longer than
+  about 2 s, because their server had something else to say in between.
 - **Of several questions at once on one line** the first answer ends the wait for all, but for 2 s after each part of an answer. A browser
   asks like that, and in one run 6 of 51,203 questions to websites, whose answers took about five seconds, were let go too early for that
   reason. `--whole-calls` is for that, too.
