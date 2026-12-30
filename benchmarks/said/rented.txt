@@ -1,5 +1,9 @@
 # On rented servers of boxd's, 30 and 31 December 2026: what does not run on GitHub, with version 1.1
 
+# Machines with eight processors, on a server that has no more itself (prove/prove.py --processors 8)
+live, 1 machine, 8 processors: 100 of 100 rounds right, 3609 steps, 1654 of 1654 questions answered, 2235 of 2235 callers from outside served, a clock went back 0 times in 4557936 looks, 85889 s lived in 2585 s, naps late by 0.17 ms in the middle and 1.2 ms at most
+live, 1 machine, 8 processors, a whole system: 60 of 60 rounds right, 2162 steps, 1004 of 1004 questions answered, 997 of 997 callers from outside served, a clock went back 0 times in 1110376 looks, 20945 s lived in 1098 s, naps late by 0.22 ms in the middle and 3.6 ms at most
+
 # What a real Chrome asked 136 websites in five sittings, read with its own keys and played through the rule (prove/truth.py)
 over HTTP/2 and older: 5403 questions in 461 conversations, 5403 waited for until the answer came; of 926 asked by themselves 924 would have been for 8 s; of 2462 s waited 255 for nothing
 over HTTP/3: 3308 questions in 219 conversations, 3308 waited for until the answer came; of 248 asked by themselves 247 would have been for 8 s; of 1005 s waited 289 for nothing
