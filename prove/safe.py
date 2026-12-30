@@ -110,20 +110,30 @@ class Life:
 
 
 class Skipping(threading.Thread):
-    """Skips machines' waits until something ends it."""
+    """Skips machines' waits until something ends it, and knows how much it has skipped, which it is told every second."""
 
     def __init__(self, machines):
         super().__init__(daemon=True)
-        self.chamber, self.said = timechamber.find(machines[0]), None
+        self.chamber, self.said, self.skipped = timechamber.find(machines[0]), None, 0.
         self.chamber.share(machines[1:])
         self.start()
 
     def run(self):
         try:
-            self.said = self.chamber.live(30 * 86400)
-        except (timechamber.Refused, OSError) as error:
+            self.chamber.say(f'live {30 * 86400 * 10 ** 9} tell')
+            while (words := self.chamber.lines.readline().split())[:1] == ['so']:
+                self.skipped = (int(words[1]) - int(words[2])) / 1e9
+            self.said = words if words[:1] == ['ok'] else ' '.join(words) or 'the machine is gone'
+        except OSError as error:
             self.said = str(error)
         self.chamber.close()
+
+    def wait(self, seconds, patience=60):
+        """Waits until so much was skipped. Mostly that takes no time, but a whole system has work of its own now and then, such
+        as tidying up a quarter of an hour after its start."""
+        since = time.monotonic()
+        while self.is_alive() and self.skipped < seconds and time.monotonic() - since < patience:
+            time.sleep(.02)
 
     def end(self):
         self.chamber.socket.shutdown(socket.SHUT_RDWR)
@@ -133,7 +143,7 @@ class Skipping(threading.Thread):
 def during(what, machines, *order):
     """Gives virtax an order while the waits of machines are skipped. What it said, and when it was given."""
     skipping = Skipping(machines)
-    time.sleep(.5)
+    skipping.wait(60)
     began = time.monotonic()
     said = vx(*order)
     took = time.monotonic() - began
@@ -194,7 +204,7 @@ def deaths(name, processors, network, machines):
         machines += [one['id'] for one in two]
         victim, other = two if dies == 'leads' else two[::-1]
         life, skipping = Life(other['id']), Skipping(two)
-        time.sleep(.5)
+        skipping.wait(60)
         os.kill(prove.process(victim), signal.SIGKILL)
         skipping.join(3)
         check(f'the monitor of the machine that {dies} dies: whoever skips is told', isinstance(skipping.said, str), skipping.said)
