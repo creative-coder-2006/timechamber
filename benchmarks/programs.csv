@@ -1,6 +1,6 @@
 program,figure,value
-PostgreSQL,cuts,300
-PostgreSQL,confirmed,2735
+PostgreSQL,cuts,1100
+PostgreSQL,confirmed,13167
 PostgreSQL,missing,0
 etcd,minutes,60
 etcd,took,207

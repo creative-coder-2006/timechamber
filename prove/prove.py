@@ -9,6 +9,8 @@
   ... --long      every trip has a nap of hours in it, not only one in ten of a machine by itself
   ... --slow-net 5          what goes to a machine takes so many milliseconds longer
   ... --far 150             the world outside is so many milliseconds away, there and back
+  ... --system    the machines boot a whole Debian through firmware, as a computer of its own does, instead of running a
+                  command from the files of an image
   ... --fault F   the machines run on the monitor F, which has a fault in it (faults.py): ends with 0 as soon as anything
                   is wrong
   ... --normal    without Timechamber, to see that the test itself is fair
@@ -18,6 +20,7 @@ import argparse, atexit, base64, contextlib, fcntl, itertools, json, os, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
 IMAGES = 'public.ecr.aws/docker/library/'
 IMAGE = IMAGES + 'python:3.12-alpine'
+SYSTEM = 'https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-nocloud-amd64-20261217-2695.raw'
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import judge
 import timechamber
@@ -54,11 +57,17 @@ def vx(*words, patience=60):
 # After some 19,000 commands in a machine virtax's line to it breaks, without Timechamber as well (lost.py), and whatever is
 # under way then fails with these words. The next one gets a new line.
 LOST, lost = 'or init in the machine, does not answer', []
+# Nothing of virtax's runs in a machine that boots a whole system. Commands go to it through another machine: by its id, which
+# one that is, and its own address.
+through = {}
 
 
 def inside(machine, script):
     """What a command in a machine says. One that virtax lost on the way is given once more."""
     order = 'machine', 'exec', machine, '--', 'sh', '-c', script
+    if machine in through:
+        other, at = through[machine]
+        order = 'machine', 'exec', other, '--', 'python3', '/do.py', at, script
     try:
         return vx(*order).strip()
     except Broken as error:
@@ -101,11 +110,69 @@ def image(name):
 
 def machine(name, processors, network, *programs, more=()):
     """A new machine with Python and these programs, that does nothing yet."""
-    disk = json.loads(vx('disk', 'copy', image(name), '--name', name, '--json'))['id']
-    vx('disk', 'wait', disk)
+    disk = copied(image(name), name)
     made = json.loads(vx('machine', 'create', disk, '--name', name, '--cpus', str(processors), '--memory', '512M', *more, '--net', f'eth0={network}', '--wait', '--json', '--', 'sleep', '1000000000'))
     bring(made, *programs)
     return made
+
+
+# What a system needs that does what do.py is told: that, and nobody at its serial port to answer questions when it starts for
+# the first time, nor anybody who sets its clock by the internet's.
+READY = '''set -e
+for _ in $(seq 100); do [ -e /dev/vdb1 ] && break; sleep .1; done
+mkdir -p /mnt; mount /dev/vdb1 /mnt; cp /do.py /mnt/do.py; cd /mnt/etc/systemd/system
+printf '[Unit]\\nAfter=network-online.target\\nWants=network-online.target\\n[Service]\\nExecStart=/usr/bin/python3 /do.py\\nKillMode=process\\nRestart=always\\n' > do.service
+ln -sf ../do.service multi-user.target.wants/do.service
+ln -sf /dev/null systemd-firstboot.service; ln -sf /dev/null systemd-timesyncd.service
+cd /; umount /mnt; sync'''
+
+
+def system(name, other):
+    """A disk with a whole Debian on it, fetched once, and made ready in another machine."""
+    if SYSTEM not in images:
+        disk = json.loads(vx('disk', 'from-url', SYSTEM, '--name', f'{name}-system', '--json'))['id']
+        atexit.register(subprocess.run, ['vx', 'disk', 'remove', disk], capture_output=True)
+        vx('disk', 'wait', disk, patience=900)
+        bring(other, 'do.py')
+        vx('machine', 'plug', other['id'], 'block', 'system', disk)
+        inside(other['id'], READY)
+        vx('machine', 'unplug', other['id'], 'system')
+        images[SYSTEM] = disk
+    return images[SYSTEM]
+
+
+def copied(disk, name):
+    """A copy of a disk. One that a machine had until just now takes virtax a moment to let go of."""
+    since = time.monotonic()
+    while True:
+        try:
+            copy = json.loads(vx('disk', 'copy', disk, '--name', name, '--json'))['id']
+            vx('disk', 'wait', copy)
+            return copy
+        except Broken as error:
+            if 'has not let the disk go yet' not in str(error) or time.monotonic() - since > 20:
+                raise
+            time.sleep(.2)
+
+
+def computer(name, processors, network, other, more=()):
+    """A new machine that has booted a whole system, and is given its commands through another one."""
+    disk = copied(system(name, other), name)
+    made = json.loads(vx('machine', 'create', disk, '--kind', 'efi', '--name', name, '--cpus', str(processors), '--memory', '1G', *more, '--net', f'eth0={network}', '--wait', '--json'))
+    through[made['id']] = other['id'], address(made)
+    since = time.monotonic()
+    while True:
+        try:
+            inside(made['id'], 'true')
+            return made
+        except Broken as error:
+            if time.monotonic() - since > 120:
+                raise Broken(f'the system does not start: {error}') from None
+            time.sleep(.2)
+
+
+def address(made):
+    return next(device['address'] for device in made['shape']['devices'] if device['kind'] == 'net')
 
 
 def bring(made, *programs):
@@ -121,14 +188,16 @@ def certificate():
         return pathlib.Path(place, 'key').read_text() + pathlib.Path(place, 'certificate').read_text()
 
 
+# Waits until somebody listens at these ports.
+LISTENS = 'import socket, sys, time\nfor port in map(int, sys.argv[1:]):\n    for _ in range(100):\n        if not socket.socket().connect_ex(("127.0.0.1", port)): break\n        time.sleep(.1)'
+
+
 def answers(made, port, sealed=False):
     """Has a machine answer questions at `port`, and with `sealed` over HTTPS as well. Says where that is."""
     if sealed:
         inside(made['id'], f"cat > /certificate <<'X'\n{certificate()}X")
-    ports = f'{port} 443' if sealed else port
-    inside(made['id'], f'nohup python3 /outside.py {port} {"/certificate" * sealed} > /tmp/outside.log 2>&1 & for port in {ports}; do for _ in $(seq 100); do nc -z 127.0.0.1 $port && break; sleep .1; done; done')
-    address = next(device['address'] for device in made['shape']['devices'] if device['kind'] == 'net')
-    return f'{address}:{port}'
+    inside(made['id'], f"nohup python3 /outside.py {port} {'/certificate' * sealed} > /tmp/outside.log 2>&1 & python3 -c '{LISTENS}' {port} {'443' * sealed}")
+    return f'{address(made)}:{port}'
 
 
 PLACE = pathlib.Path('/usr/local/bin/virtax-vmm')
@@ -255,7 +324,7 @@ class Round:
         """One trip for each machine, all at once."""
         self.noted, began = {}, time.monotonic()
         dice = random.Random(seed)
-        clock, long = dice.choice(('tsc', 'kvm-clock')), int(long or dice.random() < .1 and self.mode != 'normal' and not self.machines[1:])
+        clock, long = dice.choice(('tsc', 'kvm-clock', *(('acpi_pm',) if self.machines[0]['id'] in through else ()))), int(long or dice.random() < .1 and self.mode != 'normal' and not self.machines[1:])
         for at, made in enumerate(self.machines):
             others = ' '.join(fellow for other, fellow in enumerate(fellows) if other != at)
             inside(made['id'], 'rm -f /tmp/trip.json')
@@ -292,7 +361,7 @@ class Round:
         watch = lambda: float(inside(at, "python3 -c 'import time; print(time.monotonic())'"))
         usual = float(inside(at, 'python3 /file.py'))
         inside(at, 'rm -f /tmp/pings /tmp/file')
-        begin(at, f'sh -c "for _ in 1 2 3; do sleep 30; python3 /file.py >> /tmp/file; done; sleep 30; ping -c 3 -W 5 {world} > /tmp/pings" > /dev/null 2>&1')
+        begin(at, f'sh -c "for _ in 1 2 3; do sleep 30; python3 /file.py >> /tmp/file; done; sleep 30; python3 /outside.py --ping {world} > /tmp/pings" > /dev/null 2>&1')
         drift, took = [], 0.
         for length, stands in ((span, .7), (300, 0.)):
             before, since = watch(), time.monotonic()
@@ -305,7 +374,7 @@ class Round:
                 self.close()
             drift.append(watch() - before - lived - (time.monotonic() - since - here - stands))
         self.take()
-        return dict(drift=drift, pace=(span + 300) / took, files=(usual, min(map(float, inside(at, 'cat /tmp/file').split()))), pings=int(inside(at, "cat /tmp/pings 2> /dev/null | grep -c 'bytes from' || true")))
+        return dict(drift=drift, pace=(span + 300) / took, files=(usual, min(map(float, inside(at, 'cat /tmp/file').split()))), pings=int(inside(at, 'cat /tmp/pings 2> /dev/null || true') or 0))
 
     def talking(self, fellows):
         """How fast machines live that do nothing but tell each other ten times a second that they are still there."""
@@ -321,6 +390,7 @@ class Round:
 def said(mode, given, trips, wrong):
     total = judge.count(trips)
     line = f'{mode}, {given.machines} machine{"s with one time" * (given.machines > 1)}, {given.processors} processor{"s" * (given.processors > 1)}{" each" * (given.machines > 1)}'
+    line += f', a whole system{" each" * (given.machines > 1)}' * given.system
     line += f', the world {given.far:.0f} ms away' * (given.far > 0) + f', a net {given.slow_net:.0f} ms slower' * (given.slow_net > 0) + ': '
     line += f'{total["right"]} of {total["rounds"]} rounds right, {total["steps"]} steps, {total["answered"]} of {total["asked"]} questions answered, '
     if given.machines > 1:
@@ -344,15 +414,18 @@ def main():
     parser.add_argument('--long', action='store_true')
     parser.add_argument('--slow-net', type=float, default=0)
     parser.add_argument('--far', type=float, default=0)
+    parser.add_argument('--system', action='store_true')
     how = parser.add_mutually_exclusive_group()
     how.add_argument('--fault', type=pathlib.Path)
     how.add_argument('--normal', action='store_true')
     given = parser.parse_args()
+    if given.system and given.outside:
+        parser.error('a whole system is given its commands through the machine that plays the world outside: --outside leaves that out')
     timechamber.as_root()
     signal.signal(signal.SIGTERM, enough)
     mode = 'normal' if given.normal else 'live'
     fault = given.fault.name if given.fault else None
-    name = f'prove-{fault or mode}-{given.machines}-{given.processors}-{given.seed}'
+    name = f'prove-{"system-" * given.system}{fault or mode}-{given.machines}-{given.processors}-{given.seed}'
     network = given.network or json.loads(vx('network', 'create', '--name', name, '--json'))['id']
     made, trips, hands, outside, wrong_with = [], [], None, given.outside, []
     try:
@@ -360,10 +433,10 @@ def main():
             made.append(machine(f'{name}-world', 1, network, 'outside.py'))
             outside = answers(made[0], WORLD, sealed=True)
         machines = []
-        image(name)
+        system(name, made[0]) if given.system else image(name)
         with monitor(given.fault):
             for at in range(given.machines):
-                machines.append(machine(f'{name}-{at}', given.processors, network))
+                machines.append(computer(f'{name}-{at}', given.processors, network, made[0]) if given.system else machine(f'{name}-{at}', given.processors, network))
                 made.append(machines[-1])
         for one in machines:
             bring(one, 'trip.py', 'outside.py')

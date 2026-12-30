@@ -79,10 +79,11 @@ def proof():
     yield '| What lived | Rounds right | Questions answered | Callers served | A clock went back |'
     yield '|---|---|---|---|---|'
     at_github, elsewhere = [r for r in rows if r['where'].startswith('GitHub')], [r for r in rows if not r['where'].startswith('GitHub')]
-    kinds = (('One machine, with 1, 2 or 4 processors', lambda r: r['machines'] == '1' and r['far_ms'] == '0'), ('One machine, and the world is 150 ms away', lambda r: r['far_ms'] != '0'),
-             ('Three machines with one time', lambda r: r['machines'] == '3'), ('Two machines with one time, on a slow net', lambda r: r['slow_net_ms'] != '0'))
+    kinds = (('One machine, with 1, 2 or 4 processors', lambda r: r['machines'] == '1' and r['far_ms'] == r['whole_system'] == '0'), ('One machine, and the world is 150 ms away', lambda r: r['far_ms'] != '0'),
+             ('One machine that boots a whole Debian through firmware', lambda r: r['whole_system'] != '0'), ('Three machines with one time', lambda r: r['machines'] == '3'), ('Two machines with one time, on a slow net', lambda r: r['slow_net_ms'] != '0'))
     for name, some in ((f'{name}, on GitHub\'s servers' if k == 0 else name, [r for r in at_github if fits(r)]) for k, (name, fits) in enumerate(kinds)):
-        yield line(name, some)
+        if some:
+            yield line(name, some)
     if elsewhere:
         yield line('All of these for a night, on a rented server', elsewhere)
 

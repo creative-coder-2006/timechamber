@@ -5,6 +5,7 @@ middle of it, and the server have far too much to do. A machine must keep its ow
 must be told if it ends. Ends with 0 only if everything was right.
 
   prove/safe.py [--rounds 1] [--processors 2]
+  ... --system    the first half of it, with machines that boot a whole Debian through firmware
   ... --fault F   the machines run on the monitor F, which has a fault in it (faults.py): ends with 0 if anything is wrong
 """
 import argparse, json, os, pathlib, signal, socket, subprocess, sys, threading, time
@@ -84,6 +85,9 @@ class Life:
 
     def __init__(self, at):
         self.at, self.stood, self.skipped, self.last = at, (0., 0.), 0., Clocks(at)
+        # Nothing of virtax's runs in a whole system and sets its date right afterwards. Its date and its stopwatch go on
+        # together: both of them through a pause, neither while it is hibernated, with Timechamber and without.
+        self.whole = at in prove.through
 
     def stands(self, least, most):
         """It stood still, paused or saved, for so long at least and at most."""
@@ -92,7 +96,7 @@ class Life:
     def look(self, what):
         """Whether its date is ahead by all that was skipped: then it went on by what the stopwatch did and for as long as the
         machine stood still, and by nothing else. And whether the machine lives in ordinary time now."""
-        now, (least, most) = Clocks(self.at), self.stood
+        now, (least, most) = Clocks(self.at), (0., 0.) if self.whole else self.stood
         lived, (_, here), apart = now.since(self.last)
         check(f'{what}: something was skipped', lived + apart - here > 1, f'{lived + apart - here:.2f} s')
         check(f'{what}: the date stays ahead by what was skipped', least - .1 < apart < most + .1,
@@ -225,15 +229,16 @@ def busy(name, network, machines):
             other.kill()
 
 
-def one_round(name, processors, network, machines, points):
+def one_round(name, processors, network, machines, points, other=None):
+    """With `other`, a machine to give commands through, the machines boot a whole system."""
     def machine(name):
-        made = prove.machine(name, processors, network)
+        made = prove.computer(name, processors, network, other) if other else prove.machine(name, processors, network)
         machines.append(made['id'])
         inside(made['id'], f"cat > /seconds.py <<'X'\n{SECONDS}\nX\nnohup python3 /seconds.py > /dev/null 2>&1 &")
         return made
 
-    made, other = machine(name), machine(f'{name}-other')
-    at, life, others = made['id'], Life(made['id']), Life(other['id'])
+    made, fellow = machine(name), machine(f'{name}-other')
+    at, life, others = made['id'], Life(made['id']), Life(fellow['id'])
     for what, stop, stopped, go_on in (('pause', 'pause', 'paused', 'resume'), ('hibernation', 'hibernate', 'hibernated', 'wake')):
         _, ordered = during(what, [made], 'machine', stop, at)
         vx('machine', 'wait', at, stopped, patience=120)
@@ -256,8 +261,12 @@ def one_round(name, processors, network, machines, points):
     vx('disk', 'wait', copy)
     again = json.loads(vx('machine', 'create', copy, '--point', point['id'], '--name', f'{name}-again', '--net', f'eth0={network}', '--wait', '--json'))
     machines.append(again['id'])
+    behind = 0
+    if other:
+        prove.through[again['id']] = other['id'], prove.address(again)
+        behind = time.monotonic() - ordered
     first = Clocks(again['id'])
-    check('from a point: the machine has the date that it was captured at', first.ahead[0] - .3 < captured[1] and captured[0] - .3 < first.ahead[1], f'{first.ahead} s ahead, the one it was taken of {captured} s')
+    check('from a point: the machine has the date that it was captured at', first.ahead[0] - .3 < captured[1] and captured[0] - behind - .3 < first.ahead[1], f'{first.ahead} s ahead, the one it was taken of {captured} s')
     chamber = timechamber.find(again)
     lived, took, _, _ = chamber.live(3600)
     chamber.close()
@@ -266,19 +275,21 @@ def one_round(name, processors, network, machines, points):
     check('from a point: its waits can be skipped too', more[0] - .3 < lived - took < more[1] + .3, f'{lived:.0f} s in {took:.1f} s took the date {more} s further ahead')
 
     # One of two that share one time is paused: the other goes on, in ordinary time.
-    _, ordered = during('one of a group is paused', [made, other], 'machine', 'pause', other['id'])
-    vx('machine', 'wait', other['id'], 'paused')
+    _, ordered = during('one of a group is paused', [made, fellow], 'machine', 'pause', fellow['id'])
+    vx('machine', 'wait', fellow['id'], 'paused')
     stands = time.monotonic()
     life.look('one of a group is paused')
     goes_on = time.monotonic()
-    vx('machine', 'resume', other['id'])
-    runs(other['id'])
+    vx('machine', 'resume', fellow['id'])
+    runs(fellow['id'])
     others.stands(goes_on - stands, time.monotonic() - ordered)
     others.look('the paused one of a group')
 
-    for one in (made, other):
+    # A second that a whole system was paused in is as long as that pause: its clocks run on.
+    longest = 1.5 if not other else 3
+    for one in (made, fellow):
         seconds = [[float(word) for word in line.split()] for line in inside(one['id'], 'cat /tmp/seconds').splitlines()]
-        check('no second went backwards or was longer than a second', all(1 <= row[0] < 1.5 for row in seconds), f'{min(seconds)[0]:.3f} s to {max(seconds)[0]:.3f} s')
+        check('no second went backwards or was longer than a second', all(1 <= row[0] < longest for row in seconds), f'{min(seconds)[0]:.3f} s to {max(seconds)[0]:.3f} s')
         gaps = [row[1] - row[0] for row in seconds if abs(row[1] - row[0]) > .02]
         check('the date and the stopwatch part only for the pauses', len(gaps) <= 4 and all(0 < gap < 10 for gap in gaps), gaps)
 
@@ -291,11 +302,12 @@ def main():
     parser.add_argument('--processors', type=int, default=2)
     parser.add_argument('--network', help='a virtax network to use, instead of a new one')
     parser.add_argument('--fault', type=pathlib.Path)
+    parser.add_argument('--system', action='store_true')
     given = parser.parse_args()
     timechamber.as_root()
-    name = f'safe-{given.fault.name}' if given.fault else f'safe-{given.processors}'
+    name = f'safe-{given.fault.name}' if given.fault else f'safe-{given.processors}{"-system" * given.system}'
     network = given.network or json.loads(vx('network', 'create', '--name', name, '--json'))['id']
-    machines, points, done = [], [], 0
+    machines, points, done, other = [], [], 0, None
 
     def clear():
         while machines:
@@ -305,11 +317,15 @@ def main():
 
     try:
         prove.image(name)
+        if given.system:
+            other = prove.machine(f'{name}-other', 1, network)
+            prove.system(name, other)
         with prove.monitor(given.fault):
             for at in range(given.rounds):
-                one_round(f'{name}-{at}', given.processors, network, machines, points)
-                busy(f'{name}-{at}-busy', network, machines)
-                if not given.fault:
+                one_round(f'{name}-{at}', given.processors, network, machines, points, other)
+                if not given.system:
+                    busy(f'{name}-{at}-busy', network, machines)
+                if not given.fault and not given.system:
                     changes(f'{name}-{at}-changes', network, machines)
                     deaths(f'{name}-{at}', given.processors, network, machines)
                 done += 1
@@ -320,6 +336,8 @@ def main():
         check('nothing breaks', False, error)
     finally:
         clear()
+        if other:
+            prove.remove(other['id'])
         if given.network is None:
             subprocess.run(['vx', 'network', 'remove', network], capture_output=True)
     print(f'{name}: {done} rounds of all that virtax does with a machine: {checks - len(wrong)} of {checks} right', flush=True)

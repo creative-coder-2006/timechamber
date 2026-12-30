@@ -21,17 +21,13 @@ import argparse, itertools, json, pathlib, random, subprocess, sys, time
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import prove
-from prove import IMAGES, fetch, inside, vx
+from prove import IMAGES, address, fetch, inside, vx
 from safe import Clocks, runs
 
 
 
 def machine(name, disk, net, *more, memory='1G', cpus='1'):
     return json.loads(vx('machine', 'create', disk, '--name', name, '--cpus', cpus, '--memory', memory, '--net', f'eth0={net}', *more[:more.index('--')] if '--' in more else more, '--wait', '--json', *more[more.index('--'):] if '--' in more else ()))
-
-
-def address(made):
-    return next(device['address'] for device in made['shape']['devices'] if device['kind'] == 'net')
 
 
 class Skipping:

@@ -5,7 +5,7 @@
   gather.py --programs < what prove/real.py said, line by line > programs.csv"""
 import csv, re, sys
 
-ROUNDS = re.compile(r'live, (?P<machines>\d+) machines?(?: with one time)?, (?P<processors>\d+) processors?(?: each)?(?:, the world (?P<far_ms>\d+) ms away)?(?:, a net (?P<slow_net_ms>\d+) ms slower)?: '
+ROUNDS = re.compile(r'live, (?P<machines>\d+) machines?(?: with one time)?, (?P<processors>\d+) processors?(?: each)?(?:, a whole (?P<system>system)(?: each)?)?(?:, the world (?P<far_ms>\d+) ms away)?(?:, a net (?P<slow_net_ms>\d+) ms slower)?: '
                     r'(?P<rounds_right>\d+) of (?P<rounds>\d+) rounds right, (?P<steps>\d+) steps, (?P<questions_answered>\d+) of (?P<questions>\d+) questions answered, '
                     r'(?:(?P<each_other_answered>\d+) of (?P<each_other>\d+) to each other, )?(?:(?P<callers_served>\d+) of (?P<callers>\d+) callers from outside served, )?'
                     r'a clock went back (?P<clock_went_back>\d+) times in (?P<looks_at_the_clock>\d+) looks, (?P<seconds_lived>\d+) s lived in (?P<seconds_taken>\d+) s, '
@@ -19,7 +19,7 @@ PROGRAMS = {
     'cron and Redis': r'calendar: right: \d+ days in (?P<took>\d+) s: cron ran (?P<runs>\d+) times in (?P<minutes>\d+) minutes, 0 times not a minute after the time before; of (?P<keys>\d+) keys (?P<early>\d+) went early and (?P<late>\d+) late',
     'a year': r"year: right: (?P<days>\d+) days in (?P<hours>[\d.]+) hours: (?P<diary>\d+) hours in the diary, \d+ of them a full one after the one before; (?P<questions>\d+) questions, (?P<wrong>\d+) answered wrong, all over 1 connection; the date is off by (?P<off>-?[\d.]+) s",
     'websites': r'web: \w+: (?P<websites>\d+) websites and .*? waits were skipped (?P<in_time>\d+) of these (?P<questions>\d+) answers came at once, \d+ when asked again and \d+ not(?:; in ordinary time (?P<in_time_ordinarily>\d+) came)?'}
-COLUMNS = ['where', 'machines', 'processors', 'far_ms', 'slow_net_ms', 'rounds', 'rounds_right', 'steps', 'questions', 'questions_answered', 'each_other', 'each_other_answered',
+COLUMNS = ['where', 'machines', 'processors', 'whole_system', 'far_ms', 'slow_net_ms', 'rounds', 'rounds_right', 'steps', 'questions', 'questions_answered', 'each_other', 'each_other_answered',
            'callers', 'callers_served', 'looks_at_the_clock', 'clock_went_back', 'seconds_lived', 'seconds_taken', 'nap_late_ms_middle', 'nap_late_ms_most']
 
 if __name__ == '__main__':
@@ -42,6 +42,8 @@ if __name__ == '__main__':
             out.writerows([program, figure, f'{value:g}' if value < 1e5 else f'{value:.0f}'] for figure, value in of.items())
     elif len(sys.argv) == 2:
         out = csv.DictWriter(sys.stdout, COLUMNS, lineterminator='\n')
-        out.writerows(dict(one.groupdict(default=0), where=sys.argv[1]) for one in ROUNDS.finditer(text))
+        for one in ROUNDS.finditer(text):
+            row = one.groupdict(default=0)
+            out.writerow(dict(row, where=sys.argv[1], whole_system=int(bool(row.pop('system')))))
     else:
         sys.exit(__doc__)

@@ -7,7 +7,7 @@
 
 <p align="center">
 <a href="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml"><img src="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml/badge.svg" alt="The tests"></a>
-<a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-300_of_300-257de0" alt="300 of 300 random rounds right"></a>
+<a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-3276_of_3276-257de0" alt="3,276 of 3,276 random rounds right"></a>
 <a href="#try-it"><img src="https://img.shields.io/badge/virtax-0.1.26-59636e" alt="For virtax 0.1.26"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/our_code-Apache_2.0-59636e" alt="Our code is under Apache 2.0"></a>
 </p>
@@ -28,7 +28,7 @@ while a live AI uses them over the internet. Their programs need no change, and 
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/tiles-dark.svg">
-<img src="docs/pictures/tiles-light.svg" width="100%" alt="1.7x office tasks, a live AI, same score. 2.5x website tasks, a live AI, same score. 44x to 65x a lab robot, from an hour to four days. 300 random rounds, all right, 30 of 30 planted faults noticed.">
+<img src="docs/pictures/tiles-light.svg" width="100%" alt="1.7x office tasks, a live AI, same score. 2.5x website tasks, a live AI, same score. 44x to 65x a lab robot, from an hour to four days. 3,276 random rounds, all right, 30 of 30 planted faults noticed.">
 </picture>
 
 ## See it run
@@ -239,7 +239,7 @@ between them. A machine with nothing to do stays asleep through the others' leap
 ## Does it skip anything it must not?
 
 <p align="center">
-<a href="prove/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/rounds-dark.svg"><img src="docs/pictures/rounds-light.svg" width="100%" alt="300 of 300 random rounds were right with every wait skipped, and 30 of 30 faults built in on purpose were noticed."></picture></a>
+<a href="prove/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/rounds-dark.svg"><img src="docs/pictures/rounds-light.svg" width="100%" alt="900 of 900 random rounds were right with every wait skipped, and 30 of 30 faults built in on purpose were noticed."></picture></a>
 </p>
 
 [`prove/`](prove) tries to catch it. In every round, machines nap, ask servers outside and each other, write files and do sums, all at
@@ -247,10 +247,11 @@ random and all at once, with every wait skipped. Then everything is checked by t
 
 | What lived | Rounds right | Questions answered | Callers served | A clock went back |
 |---|---|---|---|---|
-| One machine, with 1, 2 or 4 processors, on GitHub's servers | **150 of 150** | 2,562 of 2,562 | 1,734 of 1,734 | 0 times in 2,388,792 looks |
-| One machine, and the world is 150 ms away | **50 of 50** | 830 of 830 | 523 of 523 | 0 times in 633,600 looks |
-| Three machines with one time | **50 of 50** | 3,520 of 3,520 | 1,128 of 1,128 | 0 times in 90,415 looks |
-| Two machines with one time, on a slow net | **50 of 50** | 2,325 of 2,325 | 801 of 801 | 0 times in 117,980 looks |
+| One machine, with 1, 2 or 4 processors, on GitHub's servers | **450 of 450** | 7,686 of 7,686 | 6,528 of 6,528 | 0 times in 7,144,179 looks |
+| One machine, and the world is 150 ms away | **150 of 150** | 2,490 of 2,490 | 1,613 of 1,613 | 0 times in 1,900,516 looks |
+| Three machines with one time | **150 of 150** | 10,560 of 10,560 | 3,054 of 3,054 | 0 times in 271,468 looks |
+| Two machines with one time, on a slow net | **150 of 150** | 6,975 of 6,975 | 2,905 of 2,905 | 0 times in 353,086 looks |
+| All of these for a night, on a rented server | **2,376 of 2,376** | 70,224 of 70,224 | 33,700 of 33,700 | 0 times in 15,412,548 looks |
 
 **The crosses matter as much as the squares.** Each stands for a fault that we built into the monitor on purpose, one at a time, such as
 "one processor's counter is not moved with the others". Real machines lived with it, and the tests had to notice. **30 of 30 faults were noticed.**
@@ -259,7 +260,7 @@ random and all at once, with every wait skipped. Then everything is checked by t
 
 | Program | What it went through | How it went |
 |---|---|---|
-| **PostgreSQL**, and a shop on another machine | its machine was cut off 300 times at a random moment | of 2,735 confirmed orders **none is missing** |
+| **PostgreSQL**, and a shop on another machine | its machine was cut off 1,100 times at a random moment | of 13,167 confirmed orders **none is missing** |
 | **etcd**, three machines | 60 minutes in 207 s | 0 elections: **the leader stayed the leader** |
 | **cron**, and **Redis** on another machine | 1,440 minutes in 2,014 s | **1,440 runs, each on its minute**; of 300 keys 0 went early and 0 late |
 | **curl**, and 132 well-known websites | 934 questions over HTTP/1.1, 2 and 3 from 3 servers, each with a limit of 10 s by the machine's own clock | **931 came in time**. Of the same questions in ordinary time, 932 did |

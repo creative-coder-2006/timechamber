@@ -40,8 +40,19 @@ prove/prove.py --rounds 20 --processors 2
 prove/prove.py --rounds 20 --machines 3               # with one time for all three
 prove/prove.py --rounds 20 --far 150                  # the world outside is 150 ms away
 prove/prove.py --rounds 20 --machines 2 --slow-net 5  # what they say to each other takes 5 ms longer
+prove/prove.py --rounds 20 --system                   # a machine that boots a whole Debian through firmware
 prove/prove.py --rounds 2 --normal                    # without Timechamber, to see that the test itself is fair
 ```
+
+virtax has two kinds of machines. One runs a command from the files of an image, with virtax's own init. The other boots whatever
+system is on its disk through firmware, as an AI's desktop computer does, and nothing of virtax's runs in it. `--system` tries that kind:
+a Debian as Debian itself hands it out, with all of its own timers. It counts its time by the ACPI timer in some rounds, which the other
+kind never does.
+
+One round was called wrong at first and was not: a file took 0.387 s in it instead of 0.018 s, on one of GitHub's servers.
+[`files.py`](files.py) then timed 40,000 files on five such servers with nothing skipped, and 40,000 with every wait skipped. The disks of
+these servers have such moments by themselves: a file took 0.368 s at most with nothing skipped, and 0.226 s with every wait skipped. So
+now the quickest of three files counts, and the run with that round in it is not in the records.
 
 After some 19,000 commands in a machine, virtax's line to it breaks, and the command that is under way fails. That is so without
 Timechamber too: [`lost.py`](lost.py) shows it on virtax as boxd makes it, and [here is why](../found/README.md). A round takes about 50
@@ -50,9 +61,9 @@ commands, so a long run gets there, and gives a lost one once more. How often th
 ## What virtax does meanwhile
 
 [`safe.py`](safe.py) has virtax pause, hibernate, capture and stop a machine in the middle of a skip, and starts it again from the
-captured point. It gives the machine processors, memory, a disk and a net, and takes them away again. It kills the monitor of the
-machine that leads a group, and of one that follows. And it gives the server far too much to do. After each, the machine's clocks have
-to say exactly what they should, and whoever skips has to know if it ended.
+captured point: for both kinds of machines. It gives the machine processors, memory, a disk and a net, and takes them away again. It kills
+the monitor of the machine that leads a group, and of one that follows. And it gives the server far too much to do. After each, the
+machine's clocks have to say exactly what they should, and whoever skips has to know if it ended.
 
 [`move.py`](move.py) moves a running machine from one server to another and back, in the middle of a skip. It needs a cluster of two
 servers, so it does not run on GitHub. On two rented ones it moved a machine 60 times: all 422 checks were right, and the machine stood

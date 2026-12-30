@@ -15,8 +15,9 @@ outside.py --call HOST:PORT...    calls these again and again, as anybody may, a
                                   wrong with it, and how long it took
 outside.py --chat HOST...         says something to each of these ten times a second, as machines do that belong together
                                   and tell each other that they are still there
+outside.py --ping HOST            asks this one's kernel three times whether it is there, and says how often it answered
 """
-import itertools, random, socket, ssl, sys, threading, time, urllib.request
+import itertools, random, socket, ssl, struct, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # How long after a part of an answer the next one comes, in seconds. Timechamber expects it within a quarter of its patience,
@@ -101,6 +102,27 @@ def call(whom):
         print(wrong, f'{time.monotonic() - began:.3f}', flush=True)
 
 
+def ping(whom, times=3):
+    came = 0
+    for number in range(1, times + 1):
+        with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP) as line:
+            line.settimeout(5)
+            asks = struct.pack('!BBHHH', 8, 0, 0, 7999, number)
+            total = sum(struct.unpack('!4H', asks))
+            line.sendto(struct.pack('!BBHHH', 8, 0, ~(total + (total >> 16)) & 0xffff, 7999, number), (whom, 0))
+            try:
+                while True:
+                    # Whatever else comes by ping goes by here too.
+                    kind, _, _, whose, which = struct.unpack('!BBHHH', line.recv(200)[20:28])
+                    if (kind, whose, which) == (0, 7999, number):
+                        came += 1
+                        break
+            except TimeoutError:
+                pass
+        time.sleep(1)
+    print(came)
+
+
 def chat(whom):
     line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     while True:
@@ -114,6 +136,8 @@ if __name__ == '__main__' and sys.argv[1:2] == ['--call']:
     call(sys.argv[2:])
 elif __name__ == '__main__' and sys.argv[1:2] == ['--chat']:
     chat(sys.argv[2:])
+elif __name__ == '__main__' and sys.argv[1:2] == ['--ping']:
+    ping(sys.argv[2])
 elif __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 7100
     threading.Thread(target=datagrams, args=(port,), daemon=True).start()

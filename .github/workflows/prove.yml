@@ -124,6 +124,7 @@ jobs:
           - {name: far from the world, with: --processors 2 --far 150, seed: 5}
           - {name: three machines with one time, with: --machines 3 --processors 1, seed: 6}
           - {name: two machines on a slow net, with: --machines 2 --processors 2 --slow-net 5, seed: 7}
+          - {name: a whole system, with: --processors 2 --system, seed: 8}
         server: [1, 2]
     name: rounds, ${{ matrix.kind.name }} (${{ matrix.server }})
     steps:
@@ -153,13 +154,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        processors: [1, 2]
+        kind:
+          - {name: one processor, with: --processors 1}
+          - {name: two processors, with: --processors 2}
+          - {name: a whole system, with: --processors 2 --system}
+    name: safe, ${{ matrix.kind.name }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/server
       - run: |
           . ~/virtax/env
-          prove/safe.py --rounds 5 --processors ${{ matrix.processors }} | tee -a "$GITHUB_STEP_SUMMARY"
+          prove/safe.py --rounds 5 ${{ matrix.kind.with }} | tee -a "$GITHUB_STEP_SUMMARY"
       - *why
 
   # PostgreSQL, an etcd cluster, cron and Redis, and a machine that lives for ten days.
