@@ -32,7 +32,7 @@ class Fault:
 
 ONE, FAR, FARTHER, SAFE = '--machines 1 --processors 2', '--machines 1 --processors 2 --far 150', '--machines 1 --processors 2 --far 900', 'safe'
 TWO, SLOW = '--machines 2 --processors 1', '--machines 2 --processors 1 --slow-net 50'
-BAD = '--machines 1 --processors 2 --bad 3'
+BAD = '--machines 1 --processors 2 --bad 3 --twice 40'
 # Between a disk's answer and the interrupt that tells of it lie a few microseconds. Here it is half a millisecond.
 LATE = ('virtio/vhost_user.rs', '                link.frontend.set_vring_call(index, event)?;\n', '''                let late = vmm_sys_util::eventfd::EventFd::new(0)?;
                 let (heard, event) = (late.try_clone()?, event.try_clone()?);

@@ -10,7 +10,7 @@
   ... --slow-net 5          what goes to a machine takes so many milliseconds longer
   ... --far 150             the world outside is so many milliseconds away, there and back
   ... --bad 1               of a hundred packets to or from the world outside so many are lost and as many come twice, and
-                            some come out of order
+                            some come out of order. With --twice 40 so many come twice
   ... --system    the machines boot a whole Debian through firmware, as a computer of its own does, instead of running a
                   command from the files of an image
   ... --fault F   the machines run on the monitor F, which has a fault in it (faults.py): ends with 0 as soon as anything
@@ -428,6 +428,7 @@ def main():
     parser.add_argument('--slow-net', type=float, default=0)
     parser.add_argument('--far', type=float, default=0)
     parser.add_argument('--bad', type=float, default=0)
+    parser.add_argument('--twice', type=float)
     parser.add_argument('--system', action='store_true')
     how = parser.add_mutually_exclusive_group()
     how.add_argument('--fault', type=pathlib.Path)
@@ -463,7 +464,7 @@ def main():
             net(world, 'delay', f'{given.far}ms')
         for one in made if given.bad else []:
             # What takes longer than what comes behind it is overtaken.
-            net(one, 'delay', '20ms', '8ms', 'loss', f'{given.bad}%', 'duplicate', f'{given.bad}%')
+            net(one, 'delay', '20ms', '8ms', 'loss', f'{given.bad}%', 'duplicate', f'{given.bad if given.twice is None else given.twice}%')
         if world:
             inside(world['id'], f'nohup python3 /outside.py --call {" ".join(fellows)} >> /tmp/calls 2>&1 &')
         hands = Round(machines, mode, world, given.bad)
