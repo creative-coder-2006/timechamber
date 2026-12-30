@@ -143,7 +143,8 @@ minute in 1.7 s, against 2.7 to 3.5 s when whoever watched them never slept.
 - **What is sealed can only be guessed.** Of 5,096 questions that a browser asked by themselves, 5 would have been waited for no longer than
   about 2 s, because their server had something else to say late.
 - **Of several questions at once on one line** the first answer ends the wait for all, but for 2 s after each part of an answer. A browser
-  asks like that, and 7 of 51,203 questions to websites were let go too early for that reason. `--whole-calls` is for that, too.
+  asks like that, and in one run 6 of 51,203 questions to websites, whose answers took about five seconds, were let go too early for that
+  reason. `--whole-calls` is for that, too.
 - **Other ways to ask are not known**, such as tunnels that are neither TCP nor UDP.
 - **On a server that is overloaded beyond measure** a packet may lie on a machine's net for more than a tenth of a second. Then the
   machine's time may go on before it gets that packet.

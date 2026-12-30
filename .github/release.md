@@ -10,6 +10,11 @@ That installs virtax 0.1.26 if it is not there, puts four of its programs in pla
 sleep for an hour. On a server that runs virtax 0.1.26 already, unpack the archive and run `sudo tools/install.sh .` in it;
 `sudo tools/install.sh undo` puts virtax's own programs back.
 
+**New in 1.1.** What it waits for on the internet was compared with what a real browser really asked 136 websites
+([how](https://github.com/creative-coder-2006/timechamber/blob/main/prove/README.md#what-it-guesses-against-the-truth)). Two mistakes came out,
+by which an answer could be missed, and both are mended. It also waits in vain only a third as long as before. And on a server with much to
+do, machines whose time is skipped no longer slow each other down.
+
 From Python: `virtax-0.1.26+timechamber-py3-none-any.whl` is virtax's own client with two calls more, for `pip install`.
 
 ```python

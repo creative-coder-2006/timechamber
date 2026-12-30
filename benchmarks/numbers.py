@@ -91,7 +91,8 @@ def proof():
     yield '| What lived | Rounds right | Questions answered | Callers served | A clock went back | Runs |'
     yield '|---|---|---|---|---|---|'
     at_github, elsewhere = [r for r in rows if r['run'] != 'rented'], [r for r in rows if r['run'] == 'rented']
-    kinds = (('One machine, with 1, 2 or 4 processors', lambda r: r['machines'] == '1' and r['far_ms'] == r['whole_system'] == '0'), ('One machine, and the world is 150 ms away', lambda r: r['far_ms'] != '0'),
+    kinds = (('One machine, with 1, 2 or 4 processors', lambda r: r['machines'] == '1' and r['far_ms'] == r['whole_system'] == r['bad_line'] == '0'), ('One machine, and the world is 150 ms away', lambda r: r['far_ms'] != '0'),
+             ('One machine, and a line that loses, doubles and mixes up packets', lambda r: r['bad_line'] != '0'),
              ('One machine that boots a whole Debian through firmware', lambda r: r['whole_system'] != '0'), ('Three machines with one time', lambda r: r['machines'] == '3'), ('Two machines with one time, on a slow net', lambda r: r['slow_net_ms'] != '0'))
     for name, some in ((name, [r for r in at_github if fits(r)]) for name, fits in kinds):
         if some:
@@ -105,6 +106,14 @@ def line(name, rows):
     questions, answered = (of(a) + of(b) for a, b in (('questions', 'each_other'), ('questions_answered', 'each_other_answered')))
     return (f'| {name} | **{of("rounds_right"):,} of {of("rounds"):,}** | {answered:,} of {questions:,} | {of("callers_served"):,} of {of("callers"):,} | '
             f'{of("clock_went_back")} times in {of("looks_at_the_clock"):,} looks | {links(row["run"] for row in rows)} |')
+
+
+def truth():
+    """What a real browser asked, and how often the rule waited until its answer came, from truth.csv."""
+    rows = read('truth.csv')
+    of = lambda column: int(total(rows, column))
+    yield (f'**{of("waited_for"):,} of {of("questions"):,} questions were waited for until their answer came** ({links(row["run"] for row in rows)}). And of {of("alone"):,} that were asked by '
+           f'themselves, {of("alone_in_full"):,} would have been waited for in full if there had been no answer for 8 s.')
 
 
 def faults():
@@ -175,7 +184,7 @@ def facts():
 
 if __name__ == '__main__':
     readme, wrong = (HERE.parent / 'README.md').read_text(encoding='utf-8'), []
-    for table in (film, results, savings, money, facts, proof, faults, programs, own):
+    for table in (film, results, savings, money, facts, proof, truth, faults, programs, own):
         said = '\n'.join(table())
         if '--check' not in sys.argv:
             print(said, end='\n\n')

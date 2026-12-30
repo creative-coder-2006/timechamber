@@ -277,6 +277,8 @@ def kind(row):
     machines, processors = int(row['machines']), int(row['processors'])
     if row['whole_system'] != '0':
         return 'a whole Debian'
+    if row['bad_line'] != '0':
+        return 'a bad line'
     if machines > 1:
         return f'{machines} machines, one time' if row['slow_net_ms'] == '0' else f'{machines} machines, a slow net'
     return f'{processors} processor{"s" * (processors > 1)}' if row['far_ms'] == '0' else f'the world {row["far_ms"]} ms away'
