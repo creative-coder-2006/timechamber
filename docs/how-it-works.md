@@ -120,6 +120,8 @@ because the machine has as many as the server, whoever waits sleeps instead of w
 
 - **For virtax 0.1.26 on x86-64.** Another release needs its hooks looked at. Tried on servers that are virtual machines themselves,
   rented ones and GitHub's, not on bare metal.
+- **Tried with Linux inside:** machines that run a command from an image, and a whole Debian and Ubuntu that boot through firmware. Windows
+  has clocks of its own that nobody has tried this with.
 - **The machine's date runs ahead of the world's.** Whatever compares the two will notice, such as a certificate that has run out by
   then. A program that sets the clock by the internet has to be off, or it sets the date back.
 - **Machines with one time have to be on one server.** Machines elsewhere count as the world outside.
