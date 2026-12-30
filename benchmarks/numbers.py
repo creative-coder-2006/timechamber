@@ -106,7 +106,7 @@ def proof():
         if some:
             yield line(name, some)
     if elsewhere:
-        yield line('All of these for a night', elsewhere)
+        yield line('One machine with 8 processors', elsewhere)
 
 
 def line(name, rows):
