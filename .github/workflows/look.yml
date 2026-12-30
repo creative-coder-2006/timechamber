@@ -1,0 +1,44 @@
+name: look
+on:
+  push:
+    branches: [look]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  # All of virtax's own check, as its contributors run it, with the change in it and without.
+  whole:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [with the change]
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          uname -r; nproc; free -g | sed -n 2p; df -h / /mnt | cat
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+          df -h / | tail -1
+          tools/build.sh source
+          cd build/virtax-0.1.26
+          [ "${{ matrix.what }}" = "with the change" ] || git apply -R ../../virtax/0.1.26.patch
+          git add -A; git -c user.name=look -c user.email=look@example.invalid commit -q --allow-empty -m look; git status --short | head -3
+      - run: |
+          cd build/virtax-0.1.26
+          ./setup 2>&1 | tail -40
+      - run: |
+          cd build/virtax-0.1.26
+          # Ubuntu 24.04 lets no ordinary program make namespaces of its own, which tests of init and others do.
+          sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=0 kernel.apparmor_restrict_unprivileged_userns=0
+          export CARGO_PROFILE_DEV_DEBUG=0 PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+          (while sleep 300; do echo "$(date +%T) $(df -h / | tail -1 | awk '{print $4}') left, load $(cut -d' ' -f1 /proc/loadavg)"; done) & watch=$!
+          ./check > ~/check.log 2>&1 && code=0 || code=$?; kill $watch
+          tail -n 60 ~/check.log
+          grep -E "^check: |FAILED|^error" ~/check.log | tail -9 | cut -c1-900 | "$GITHUB_WORKSPACE/.github/say.sh"
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with: {name: "check-${{ matrix.what == 'as it is' && 'before' || 'with' }}", path: ~/check.log, retention-days: 7, if-no-files-found: ignore}
