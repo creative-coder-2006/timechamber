@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Makes the records rounds.csv, programs.csv, truth.csv, rules.csv, faults.csv and virtax-tests.csv of what the tests in prove/ said at their end. That
-is kept word for word in said/: a file for each run on GitHub, and rented.txt for the servers that were rented.
+is kept word for word in said/: a file for each run on GitHub, and rented.txt for the servers that were rented. What they said of an older version is in
+a folder that is called like it, and does not count.
   gather.py            makes the records anew
   gather.py --check    ends with 1 if they are not what said/ says
   gather.py RUN...     fetches what runs on GitHub said into said/ first. They say it on their pages, for everybody to see
@@ -21,13 +22,13 @@ TRUTH = re.compile(r'^over (?P<over>HTTP/2 and older|HTTP/3): (?P<questions>\d+)
 RULE = re.compile(r'^(?P<rule>leap|talk|sealed|pings|group): (?P<noticed>\d+) of (?P<changes>\d+) changes noticed$', re.M)
 FAULT = re.compile(r'^(?P<what>noticed|NOT NOTICED|no harm) +(?P<fault>[\w-]+): (?P<words>.*?): (?P<said>.*) \((?P<seconds>\d+) s\)$', re.M)
 # What is said of each program. Several lines of PostgreSQL's and of the websites' are added up. Of the others the last one
-# counts, and of the years the longest. A line on websites that does not compare with ordinary time is how it was at first.
+# counts, and of the years the longest.
 PROGRAMS = {
     'PostgreSQL': r'database: right: (?P<cuts>\d+) times cut off in the middle, (?P<confirmed>\d+) orders confirmed in [\d.]+ hours of the shop, (?P<missing>none) missing',
     'etcd': r'cluster: right: (?P<minutes>\d+) minutes with one time in (?P<took>\d+) s, \d+ times as fast: (?P<elections>\d+) elections',
     'cron and Redis': r'calendar: right: \d+ days in (?P<took>\d+) s: cron ran (?P<runs>\d+) times in (?P<minutes>\d+) minutes, 0 times not a minute after the time before; of (?P<keys>\d+) keys (?P<early>\d+) went early and (?P<late>\d+) late',
     'a year': r"year: right: (?P<days>\d+) days in (?P<hours>[\d.]+) hours: (?P<diary>\d+) hours in the diary, \d+ of them a full one after the one before; (?P<questions>\d+) questions, (?P<wrong>\d+) answered wrong, all over 1 connection; the date is off by (?P<off>-?[\d.]+) s",
-    'websites': r'web: \w+: (?P<websites>\d+) websites and .*? waits were skipped (?P<in_time>\d+) of these (?P<questions>\d+) answers came at once, \d+ when asked again and \d+ not(?:; in ordinary time (?P<in_time_ordinarily>\d+) came)?'}
+    'websites': r'web: \w+: (?P<websites>\d+) websites and .*? waits were skipped (?P<in_time>\d+) of these (?P<questions>\d+) answers came at once, \d+ when asked again and \d+ not; in ordinary time (?P<in_time_ordinarily>\d+) came'}
 
 
 def said():
@@ -51,8 +52,7 @@ def programs(runs):
         if program == 'PostgreSQL':
             of = {k: sum(one[k] for _, one in found) for k in found[0][1]}
         elif program == 'websites':
-            now, first = [one for _, one in found if 'in_time_ordinarily' in one], found[0][1]
-            of = dict(websites=first['websites'], times=len(now), **{k: sum(one[k] for one in now) for k in ('questions', 'in_time', 'in_time_ordinarily')}, questions_at_first=first['questions'], in_time_at_first=first['in_time'])
+            of = dict(websites=found[0][1]['websites'], times=len(found), **{k: sum(one[k] for _, one in found) for k in ('questions', 'in_time', 'in_time_ordinarily')})
         else:
             found = [max(found, key=lambda one: one[1]['days'])] if program == 'a year' else found[-1:]
             of = found[0][1]

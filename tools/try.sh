@@ -10,15 +10,18 @@ set -euo pipefail
 # place: the rest of this would be gone. So all of it is one function, which is read to its end before anything is done.
 main() {
     from=${TIMECHAMBER_FROM:-https://github.com/creative-coder-2006/timechamber/releases/latest/download}
-    version=0.1.26
-    name=timechamber-for-virtax-$version-x86_64
-
     [ "$(uname -m)" = x86_64 ] || { echo "Timechamber is for x86-64 only" >&2; exit 1; }
     [ -e /dev/kvm ] || { echo "this server has no KVM, and so cannot run virtax's machines" >&2; exit 1; }
     [ "$(printf '%s\n' 6.17 "$(uname -r)" | sort -V | head -1)" = 6.17 ] || { echo "virtax needs Linux 6.17 or later, and this is $(uname -r)" >&2; exit 1; }
     command -v zstd > /dev/null && command -v jq > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq zstd jq > /dev/null; }
 
-    curl -fsSL --retry 3 -O "$from/$name.tar.zst" -O "$from/SHA256SUMS"
+    # For the release of virtax that runs here, if any does.
+    curl -fsSL --retry 3 -O "$from/SHA256SUMS"
+    runs=$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' /var/lib/virtax/installed-server-version-worker 2> /dev/null | head -1 || true)
+    version=${runs:-0.1.26}
+    name=timechamber-for-virtax-$version-x86_64
+    grep -q " $name" SHA256SUMS || { echo "this server runs virtax $version, and there is Timechamber for $(grep -oP 'timechamber-for-virtax-\K[0-9.]+(?=-)' SHA256SUMS | paste -sd ' ')" >&2; exit 1; }
+    curl -fsSL --retry 3 -O "$from/$name.tar.zst"
     sha256sum --check --quiet --ignore-missing SHA256SUMS
     tar --zstd -xf "$name.tar.zst"
     cd "$name"

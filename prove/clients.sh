@@ -4,7 +4,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 build=$(cd "${1:-$here/build}" && pwd)
-version=$(cat "$here/virtax/VERSION")
+version=$(cat "$build/VERSION")
 source=$build/virtax-$version
 
 typescript() { # SOURCE LOG: how it went, and what failed

@@ -5,7 +5,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 result=$(cd "${1:-$here/build}" && pwd)
-version=$(cat "$here/virtax/VERSION")
+version=$(cat "$result/VERSION")
 source=$result/virtax-$version/sdk/python
 export UV_PROJECT_ENVIRONMENT=$result/python
 (cd "$source" && ./generate > /dev/null)

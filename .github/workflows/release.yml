@@ -10,9 +10,25 @@ defaults:
   run:
     shell: bash
 jobs:
+  # For each release of virtax that there is a patch for.
+  versions:
+    runs-on: ubuntu-24.04
+    outputs:
+      all: ${{ steps.look.outputs.all }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: look
+        run: echo "all=$(ls virtax/*.patch | grep -oE '[0-9.]+[0-9]' | jq -Rsc 'split("\n") - [""]')" | tee -a "$GITHUB_OUTPUT"
+
   pack:
+    needs: versions
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      matrix:
+        virtax: ${{ fromJson(needs.versions.outputs.all) }}
+    env:
+      VIRTAX: ${{ matrix.virtax }}
     steps:
       - uses: actions/checkout@v5
       - run: tools/build.sh all
@@ -21,21 +37,46 @@ jobs:
           tools/client.sh
       - run: tools/pack.sh
       - uses: actions/upload-artifact@v6
-        with: {name: download, path: "build/download/*.tar.zst\nbuild/download/*.whl\nbuild/download/try.sh\nbuild/download/SHA256SUMS", retention-days: 30, if-no-files-found: error}
+        with: {name: "for-${{ matrix.virtax }}", path: "build/download/*.tar.zst\nbuild/download/*.whl\nbuild/download/try.sh\nbuild/download/SHA256SUMS", retention-days: 30, if-no-files-found: error}
 
-  try:
+  # One download for all of them.
+  download:
     needs: pack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {path: packed}
+      - run: |
+          mkdir download
+          sort -u packed/*/SHA256SUMS -k2 > download/SHA256SUMS
+          mv packed/*/*.tar.zst packed/*/*.whl download/
+          cp "$(ls packed/*/try.sh | head -1)" download/
+          cd download && sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with: {name: download, path: download, retention-days: 30, if-no-files-found: error}
+
+  # On an empty server, and on one that runs a release of virtax already.
+  try:
+    needs: [versions, download]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        virtax: ${{ fromJson(needs.versions.outputs.all) }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with: {name: download, path: download}
+      - name: One that has virtax already
+        run: |
+          [ "${{ matrix.virtax }}" = "$(cat virtax/VERSION)" ] || VIRTAX=${{ matrix.virtax }} tools/virtax.sh > /dev/null
       - name: Through a pipe, as everybody is told to
         run: |
           mkdir empty && cd empty
           cat ../download/try.sh | TIMECHAMBER_FROM="file://$GITHUB_WORKSPACE/download" bash | tee -a "$GITHUB_STEP_SUMMARY"
           grep -q 'A machine called demo runs now' "$GITHUB_STEP_SUMMARY"
+          cat timechamber-*/VERSION | grep -qFx ${{ matrix.virtax }}
       - name: Taken off again, virtax is as it was, and it can be put back
         run: |
           cd empty/timechamber-*/
@@ -59,7 +100,7 @@ jobs:
         run: |
           . ~/virtax/env
           pipx install uv > /dev/null
-          uv run --quiet --with download/virtax-*.whl prove/client.py | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run --quiet --with download/virtax-${{ matrix.virtax }}+*.whl prove/client.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   show:
     if: startsWith(github.ref, 'refs/tags/')
@@ -73,4 +114,4 @@ jobs:
         with: {name: download, path: download}
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" download/*.tar.zst download/*.whl download/try.sh download/SHA256SUMS --title "Timechamber $GITHUB_REF_NAME, for virtax $(cat virtax/VERSION)" --notes-file .github/release.md
+        run: gh release create "$GITHUB_REF_NAME" download/*.tar.zst download/*.whl download/try.sh download/SHA256SUMS --title "Timechamber $GITHUB_REF_NAME, for virtax $(ls virtax/*.patch | grep -oE '[0-9.]+[0-9]' | paste -sd ' ' | sed 's/ / and /')" --notes-file .github/release.md

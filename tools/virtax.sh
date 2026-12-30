@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs virtax, in the release that Timechamber is made for, on this one server, to try things out. For an empty Ubuntu
 # with KVM, a kernel of 6.17 or later, and sudo without a password.  tools/virtax.sh [FOLDER]
-# VIRTAX=0.1.23 in front of it takes another release than the one in virtax/VERSION.
+# VIRTAX=0.1.27 in front of it takes another release than the one in virtax/VERSION.
 # Then:  . FOLDER/env
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)

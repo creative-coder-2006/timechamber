@@ -1,11 +1,10 @@
 #!/bin/bash
-# The files in virtax/ are there to be read: checks that they are the ones that the patch adds.
+# The files in virtax/ are there to be read: checks that they are the ones that each patch adds. There is one for every
+# release of virtax that Timechamber is for, and they differ only in what they change in virtax's own files.
 #   tools/same.sh              fails if any differs
 #   tools/same.sh SOURCE       writes the patch and the files anew from virtax's source with Timechamber in it
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-version=$(cat "$here/virtax/VERSION")
-patch=$here/virtax/$version.patch
 monitor=worker/vmm/src/vm
 files=(
     chamber.rs=$monitor/chamber.rs clocks.rs=$monitor/clocks.rs leap.rs=$monitor/leap.rs group.rs=$monitor/group.rs
@@ -15,14 +14,18 @@ files=(
     skip.proto=machine/proto/virtax/machine/skip.proto worker-skip.rs=worker/bin/src/skip.rs vx-skip.rs=cli/src/skip.rs
 )
 if [ -n "${1:-}" ]; then
+    release=$(git -C "$1" describe --tags --abbrev=0)
     git -C "$1" add -AN .
-    git -C "$1" diff --binary "v$version" > "$patch"
+    git -C "$1" diff --binary "$release" > "$here/virtax/${release#v}.patch"
     for file in "${files[@]}"; do cp "$1/${file#*=}" "$here/virtax/${file%%=*}"; done
 fi
-tree=$(mktemp -d)
-trap 'rm -rf "$tree"' EXIT
-git -C "$tree" init -q
-git -C "$tree" config core.autocrlf false
-git -C "$tree" apply "${files[@]/#*=/--include=}" "$patch"
-for file in "${files[@]}"; do cmp "$here/virtax/${file%%=*}" "$tree/${file#*=}"; done
-echo "$(basename "$patch") adds what is in virtax/"
+trees=$(mktemp -d)
+trap 'rm -rf "$trees"' EXIT
+for patch in "$here"/virtax/*.patch; do
+    tree=$trees/$(basename "$patch")
+    git init -q "$tree"
+    git -C "$tree" config core.autocrlf false
+    git -C "$tree" apply "${files[@]/#*=/--include=}" "$patch"
+    for file in "${files[@]}"; do cmp "$here/virtax/${file%%=*}" "$tree/${file#*=}"; done
+    echo "$(basename "$patch") adds what is in virtax/"
+done

@@ -3,12 +3,16 @@
 # "monitor" builds virtax's machine monitor alone, which is enough for timechamber.py: a minute or two. "all", which is
 # what you get if you say nothing, builds the worker, the control plane and vx as well, for `vx machine skip`. "source" only
 # puts virtax's source there, with the change in it.
+# For the release of virtax that runs on this server, or the one in virtax/VERSION if none does. VIRTAX=0.1.27 in front of it
+# takes that one.
 # Needs git, curl, gcc, make, rustup's cargo, and the headers of the running kernel. Fetches virtax, Zig and, for the
 # worker, Go and bpf-linker by itself, in the versions and by the checksums that virtax's own ./setup names.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-version=$(cat "$here/virtax/VERSION")
+runs=$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' /var/lib/virtax/installed-server-version-worker 2> /dev/null | head -1 || true)
+version=${VIRTAX:-${runs:-$(cat "$here/virtax/VERSION")}}
 patch=$here/virtax/$version.patch
+[ -e "$patch" ] || { echo "there is no Timechamber for virtax $version: only for $(cd "$here/virtax" && ls ./*.patch | sed 's/^..//; s/.patch$//' | paste -sd ' ')" >&2; exit 1; }
 what=${1:-all}
 result=${2:-$here/build}
 mkdir -p "$result"

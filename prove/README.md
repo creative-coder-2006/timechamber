@@ -13,9 +13,9 @@ notice.
 | [The rules by themselves](#the-rules-by-themselves) | every state that a small group of machines can get into | every rule changed in every small way there is: [`alter.py`](alter.py) |
 
 [Every push runs it](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml) on fresh servers of GitHub's, all but
-three things that were done on rented ones: moving a machine between two servers, asking real websites, and the whole year. On GitHub's a
-machine lives for ten days. What each run said at its end is kept word for word in [`benchmarks/said/`](../benchmarks/said), also where
-something was wrong, and why.
+what was done on rented ones: moving a machine between two servers, asking 132 websites by curl, the first five sittings of Chrome's, and the
+whole year. On GitHub's a machine lives for ten days. What each run said at its end is kept word for word in
+[`benchmarks/said/`](../benchmarks/said), and what the tests said of version 1.0 in [`said/1.0/`](../benchmarks/said/1.0).
 
 ## Random rounds
 
@@ -74,7 +74,7 @@ machine's clocks have to say exactly what they should, and whoever skips has to 
 
 [`move.py`](move.py) moves a running machine from one server to another and back, in the middle of a skip. It needs a cluster of two
 servers, so it does not run on GitHub. On two rented ones it moved a machine 60 times: all 422 checks were right, and the machine stood
-still for 0.028 s in the middle and 0.088 s at most. In 40 moves without a skip it was 0.025 s and 0.063 s. In an earlier run the
+still for 0.027 s in the middle and 0.067 s at most. In 40 moves without a skip it was 0.025 s and 0.063 s. In an earlier run the
 cluster's control server once did not answer for five seconds, and virtax held the machine still until it did.
 
 ## virtax's own clients

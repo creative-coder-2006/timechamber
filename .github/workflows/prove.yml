@@ -1,4 +1,5 @@
 name: prove
+run-name: ${{ inputs.virtax && format('prove, on virtax {0}', inputs.virtax) || '' }}
 on:
   push:
     branches: [main]
@@ -10,8 +11,13 @@ on:
       minutes:
         description: For how many minutes at most.
         default: "50"
+      virtax:
+        description: On which release of virtax, if not on the one in virtax/VERSION.
+        default: ""
 permissions:
   contents: read
+env:
+  VIRTAX: ${{ inputs.virtax }}
 defaults:
   run:
     shell: bash
@@ -30,7 +36,7 @@ jobs:
       - name: And so do its pictures
         run: python3 docs/pictures/draw.py --check
       - run: for script in tools/*.sh; do bash -n "$script"; done
-      - name: The files in virtax/ are those of the patch
+      - name: The files in virtax/ are those of the patches
         run: tools/same.sh
 
   # The rules, each changed in every small way there is. Their tests have to notice every time.
@@ -76,8 +82,8 @@ jobs:
             build/target
             build/kit
             ~/.cargo/registry
-          key: programs-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
-          restore-keys: programs-
+          key: programs-${{ inputs.virtax }}-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
+          restore-keys: programs-${{ inputs.virtax }}-
       - run: tools/build.sh all "" test
       - uses: actions/upload-artifact@v6
         with: {name: programs, path: "build/v*\nbuild/VERSION\n!build/virtax-0*", retention-days: 30}
@@ -99,15 +105,15 @@ jobs:
             build/target
             build/kit
             ~/.cargo/registry
-          key: programs-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
-          restore-keys: programs-
+          key: programs-${{ inputs.virtax }}-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
+          restore-keys: programs-${{ inputs.virtax }}-
       - run: |
           sudo apt-get install -y -qq erofs-utils > /dev/null
           # The tests of the ingress listen at port 80.
           sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=0
           tools/build.sh all > /dev/null
-          cd "build/virtax-$(cat virtax/VERSION)"
-          export PATH="$GITHUB_WORKSPACE/build/kit/zig:$GITHUB_WORKSPACE/build/kit/bin:$GITHUB_WORKSPACE/build/kit/go/bin:$PATH" VIRTAX_RELEASE=$(cat ../../virtax/VERSION)
+          export PATH="$GITHUB_WORKSPACE/build/kit/zig:$GITHUB_WORKSPACE/build/kit/bin:$GITHUB_WORKSPACE/build/kit/go/bin:$PATH" VIRTAX_RELEASE=$(cat build/VERSION)
+          cd "build/virtax-$VIRTAX_RELEASE"
           for package in ${{ matrix.packages }}; do packages="${packages:-} --package $package"; done
           cargo test --locked --no-fail-fast $packages > tests.log 2>&1 || true
           awk '/^test result/ {passed += $4; failed += $6; ignored += $8} END {print passed " passed, " failed " failed, " ignored " need more than a runner has"}' tests.log | "$GITHUB_WORKSPACE/.github/say.sh"
@@ -240,8 +246,8 @@ jobs:
             build/target
             build/kit
             ~/.cargo/registry
-          key: programs-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
-          restore-keys: programs-
+          key: programs-${{ inputs.virtax }}-${{ hashFiles('virtax/*.patch', 'tools/build.sh') }}
+          restore-keys: programs-${{ inputs.virtax }}-
       - uses: ./.github/actions/server
         with: {netem: "true"}
       - run: |

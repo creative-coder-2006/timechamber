@@ -139,9 +139,15 @@ def programs():
            f'{n("a year", "questions")} questions over one connection, {n("a year", "wrong")} answered wrong; the date is right to {max(.1, abs(of["a year", "off"])):.1f} s | {seen["a year"]} |')
 
 
+def change():
+    """The change to the release of virtax that all of this was measured on."""
+    virtax = HERE.parent / 'virtax'
+    return (virtax / f'{(virtax / "VERSION").read_text().strip()}.patch').read_text(encoding='utf-8')
+
+
 def own():
     """virtax's own tests with the change in, from virtax-tests.csv. Ours, which run along with them, are not counted."""
-    rows, patch = read('virtax-tests.csv'), next((HERE.parent / 'virtax').glob('*.patch')).read_text(encoding='utf-8')
+    rows, patch = read('virtax-tests.csv'), change()
     ours = sum(len(re.findall(test, patch, re.M)) for test in (r'^\+\s*#\[(?:tokio::)?test', r'^\+def test_', r'^\+test\('))
     passed, before, now_and_then, left_out = (int(total(rows, column)) for column in ('passed', 'failed_without_the_change_too', 'failed_among_others_only', 'left_out'))
     unsteady = f', {now_and_then} failed among the others but not by itself' * bool(now_and_then)
@@ -151,7 +157,7 @@ def own():
 def facts():
     """What can be counted here: how large the change is, and how many tests there are."""
     virtax, prove = HERE.parent / 'virtax', HERE.parent / 'prove'
-    patch = next(virtax.glob('*.patch')).read_text(encoding='utf-8')
+    patch = change()
     new, old, tests = [0, 0], [0, 0], 0
     for part in re.split(r'^diff --git ', patch, flags=re.M)[1:]:
         added = sum(line.startswith('+') and not line.startswith('+++') for line in part.splitlines())

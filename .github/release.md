@@ -6,16 +6,17 @@ On an empty Ubuntu server of your own with x86-64, KVM, Linux 6.17 or newer and 
 curl -fsSL https://github.com/creative-coder-2006/timechamber/releases/latest/download/try.sh | bash
 ```
 
-That installs virtax 0.1.26 if it is not there, puts four of its programs in place with Timechamber in them, starts a machine and has it
-sleep for an hour. On a server that runs virtax 0.1.26 already, unpack the archive and run `sudo tools/install.sh .` in it;
-`sudo tools/install.sh undo` puts virtax's own programs back.
+That installs virtax 0.1.26 if there is none, puts four of its programs in place with Timechamber in them, starts a machine and has it
+sleep for an hour. If the server runs virtax 0.1.26 or 0.1.27 already, it takes the programs for that one. `sudo tools/install.sh undo`, in
+the folder that this makes, puts virtax's own programs back.
 
 **New in 1.1.** What it waits for on the internet was compared with what a real browser really asked 136 websites
-([how](https://github.com/creative-coder-2006/timechamber/blob/main/prove/README.md#what-it-guesses-against-the-truth)). Two mistakes came out,
-by which an answer could be missed, and both are mended. It also waits in vain only a third as long as before. And on a server with much to
-do, machines whose time is skipped no longer slow each other down.
+([how](https://github.com/creative-coder-2006/timechamber/blob/main/prove/README.md#what-it-guesses-against-the-truth)). Five mistakes came out by
+which an answer could be missed, and all are mended. It also waits in vain only a third as long as before. And on a server with much to do,
+machines whose time is skipped no longer slow each other down. And there is one for virtax 0.1.27, too.
 
-From Python: `virtax-0.1.26+timechamber-py3-none-any.whl` is virtax's own client with two calls more, for `pip install`.
+From Python: `virtax-0.1.26+timechamber-py3-none-any.whl` is virtax's own client with two calls more, for `pip install`. For a server with
+virtax 0.1.27 there is one, too.
 
 ```python
 with virtax.Client() as client:

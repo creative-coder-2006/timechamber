@@ -126,7 +126,7 @@ minute in 1.7 s, against 2.7 to 3.5 s when whoever watched them never slept.
 
 ## Limits
 
-- **For virtax 0.1.26 on x86-64.** Another release needs its hooks looked at. Tried on servers that are virtual machines themselves,
+- **For virtax 0.1.26 and 0.1.27 on x86-64.** Another release needs its hooks looked at. Tried on servers that are virtual machines themselves,
   rented ones and GitHub's, not on bare metal.
 - **Tried with Linux inside:** machines that run a command from an image, and a whole Debian and Ubuntu that boot through firmware. Windows
   has clocks of its own that nobody has tried this with.

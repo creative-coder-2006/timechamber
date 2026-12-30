@@ -16,7 +16,7 @@ for program in virtax-vmm virtax-worker virtax-control vx; do
 done
 cp "$build/VERSION" "$here/timechamber.py" "$here/LICENSE" "$result/$name/"
 cp "$here"/tools/{install,virtax}.sh "$result/$name/tools/"
-cp "$here/virtax/VERSION" "$result/$name/virtax/"
+cp "$build/VERSION" "$result/$name/virtax/"
 source=$build/virtax-$version
 cp -r "$source/LICENSE" "$source/NOTICE" "$source/LICENSES" "$result/$name/virtax/"
 cp "$source"/release/licenses/* "$result/$name/virtax/LICENSES/"
