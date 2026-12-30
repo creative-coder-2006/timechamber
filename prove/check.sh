@@ -34,8 +34,8 @@ step() { # NAME COMMAND...
 }
 step "the format of all Rust" cargo fmt --all --check
 step "what is under Apache 2.0 needs nothing of the core" release/open-all-the-way
-# But for the two modules for the kernel, which are built against the one that runs here.
-step "lints of everything on x86-64" cargo clippy --locked --workspace --exclude virtax-guest-module --exclude virtax-host-module --all-targets
+# But for a module for the machines' kernel, which is built against the kernel that runs here, and not every one will do.
+step "lints of everything on x86-64" cargo clippy --locked --workspace --exclude virtax-guest-module --all-targets
 step "lints of what is changed, on ARM" cargo clippy --locked --target aarch64-unknown-linux-gnu --all-targets "${changed[@]}"
 step "lints of vx on macOS" cargo clippy --locked --target aarch64-apple-darwin --package virtax-cli
 step "lints of vx on Windows" cargo clippy --locked --target x86_64-pc-windows-gnu --package virtax-cli --all-targets
