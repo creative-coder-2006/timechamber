@@ -14,7 +14,8 @@ JITTER = .3      # and so many seconds more: other machines use the same disk
 SETTLE = .25     # an answer from outside may come this much too early for machines with one time: theirs stands still while it
                  # is found out whether something between them was lost
 MIDDLE = .003    # naps may end this much too late in the middle of many
-PACE = 30        # a machine that only waits has to live at least this many times as fast
+PACE = 30        # a machine that only waits has to live at least this many times as fast,
+CALLED = 300     # but every so many seconds as many ways there and back later as an answer, for whoever calls it from far away
 TALKING = 5      # and so do several that only tell each other ten times a second that they are still there
 DRIFT = .3       # the stopwatch inside may differ this much from what whoever let the machine live says that it lived
 APART = .0002    # the clocks of two machines that share one time may be this far apart from one comparison to the next
@@ -55,7 +56,7 @@ def faults(trip):
     for drift in trip.get('drift', []):
         if abs(drift) > DRIFT:
             found.append(f'clock: it says {drift:.3f} s more than the machine was let live')
-    if trip.get('pace', PACE) < PACE:
+    if trip.get('pace', PACE) < 1 / (1 / PACE + WAYS * trip.get('far', 0) / CALLED):
         found.append(f'pace: it only waited, and lived no more than {trip["pace"]:.1f} times as fast')
     # Ten times a second something goes to the other machine and something comes back, and neither way can be skipped.
     if trip.get('talking', TALKING) < 1 / (1 / TALKING + 10 * 3 * trip.get('slow', 0)):

@@ -46,6 +46,11 @@ class Judge(unittest.TestCase):
         self.assertIn('came after', self.wrong(far)[0])
         self.assertEqual(self.wrong(lambda t: (far(t), t.update(far=.15))), [])
 
+    def test_a_machine_that_is_called_from_far_away_lives_less_fast(self):
+        self.assertIn('only waited', self.wrong(lambda t: t.update(pace=20.))[0])
+        self.assertEqual(self.wrong(lambda t: t.update(pace=20., far=.9)), [])
+        self.assertIn('only waited', self.wrong(lambda t: t.update(pace=14., far=.9))[0])
+
     def test_an_answer_that_is_a_little_early(self):
         for kind, early in ('ask', .009), ('compare', .0009):
             self.assertEqual(self.wrong(lambda t: t['steps'][1].update(kind=kind, took=2 - early, date=2 - early)), [])
