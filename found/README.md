@@ -14,7 +14,8 @@ The next command works again. virtax 0.1.26 does this as boxd makes it, without 
 | virtax 0.1.26 as it is | **54** |
 | virtax 0.1.26 with [this small patch](newer-h2.patch) | **0** |
 
-[`prove/lost.py`](../prove/lost.py) shows it in four minutes.
+[`prove/lost.py`](../prove/lost.py) shows it in four minutes. It is
+reported to virtax as [issue 3096](https://github.com/boxd-sh/virtax/issues/3096).
 
 ## Why
 

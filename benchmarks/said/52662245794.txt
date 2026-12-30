@@ -1,0 +1,29 @@
+# Run 28 of 2026-12-30, commit 57d128f
+live, 1 machine, 1 processor: 25 of 25 rounds right, 901 steps, 426 of 426 questions answered, 204 of 204 callers from outside served, a clock went back 0 times in 68624 looks, 10302 s lived in 293 s, naps late by 0.09 ms in the middle and 1.1 ms at most
+live, 1 machine, 1 processor: 25 of 25 rounds right, 903 steps, 387 of 387 questions answered, 225 of 225 callers from outside served, a clock went back 0 times in 188141 looks, 28238 s lived in 315 s, naps late by 0.08 ms in the middle and 0.7 ms at most
+live, 1 machine, 2 processors: 25 of 25 rounds right, 902 steps, 440 of 440 questions answered, 243 of 243 callers from outside served, a clock went back 0 times in 255652 looks, 19197 s lived in 326 s, naps late by 0.09 ms in the middle and 1.9 ms at most
+live, 1 machine, 2 processors: 25 of 25 rounds right, 903 steps, 443 of 443 questions answered, 323 of 323 callers from outside served, a clock went back 0 times in 374030 looks, 28097 s lived in 427 s, naps late by 0.11 ms in the middle and 7.6 ms at most
+live, 1 machine, 4 processors: 25 of 25 rounds right, 902 steps, 438 of 438 questions answered, 405 of 405 callers from outside served, a clock went back 0 times in 513708 looks, 19320 s lived in 489 s, naps late by 0.13 ms in the middle and 0.7 ms at most
+live, 1 machine, 4 processors: 25 of 25 rounds right, 904 steps, 428 of 428 questions answered, 400 of 400 callers from outside served, a clock went back 0 times in 988612 looks, 37133 s lived in 486 s, naps late by 0.10 ms in the middle and 1.0 ms at most
+live, 1 machine, 2 processors, the world 150 ms away: 25 of 25 rounds right, 903 steps, 390 of 390 questions answered, 284 of 284 callers from outside served, a clock went back 0 times in 378222 looks, 28400 s lived in 552 s, naps late by 0.09 ms in the middle and 0.3 ms at most
+live, 1 machine, 2 processors, the world 150 ms away: 25 of 25 rounds right, 902 steps, 440 of 440 questions answered, 237 of 237 callers from outside served, a clock went back 0 times in 255350 looks, 19176 s lived in 492 s, naps late by 0.11 ms in the middle and 0.3 ms at most
+live, 3 machines with one time, 1 processor each: 25 of 25 rounds right, 2700 steps, 826 of 826 questions answered, 920 of 920 to each other, 718 of 718 callers from outside served, a clock went back 0 times in 44450 looks, 6713 s lived in 1814 s, naps late by 0.66 ms in the middle and 5.7 ms at most
+live, 3 machines with one time, 1 processor each: 25 of 25 rounds right, 2700 steps, 830 of 830 questions answered, 944 of 944 to each other, 420 of 420 callers from outside served, a clock went back 0 times in 45974 looks, 6909 s lived in 1653 s, naps late by 0.12 ms in the middle and 6.7 ms at most
+live, 2 machines with one time, 2 processors each, a net 5 ms slower: 25 of 25 rounds right, 1800 steps, 564 of 564 questions answered, 619 of 619 to each other, 626 of 626 callers from outside served, a clock went back 0 times in 60416 looks, 4574 s lived in 1026 s, naps late by 0.48 ms in the middle and 1.5 ms at most
+live, 2 machines with one time, 2 processors each, a net 5 ms slower: 25 of 25 rounds right, 1800 steps, 539 of 539 questions answered, 603 of 603 to each other, 391 of 391 callers from outside served, a clock went back 0 times in 57156 looks, 4298 s lived in 780 s, naps late by 0.13 ms in the middle and 1.6 ms at most
+safe-1: 5 rounds of all that virtax does with a machine: 395 of 395 right
+safe-2: 5 rounds of all that virtax does with a machine: 395 of 395 right
+database: right: 100 times cut off in the middle, 1224 orders confirmed in 6.8 hours of the shop, none missing; whoever skipped was told 100 times; 317 s here
+database: right: 100 times cut off in the middle, 1646 orders confirmed in 9.2 hours of the shop, none missing; whoever skipped was told 100 times; 306 s here
+database: right: 100 times cut off in the middle, 1091 orders confirmed in 6.1 hours of the shop, none missing; whoever skipped was told 100 times; 329 s here
+cluster: right: 60 minutes with one time in 360 s, 10 times as fast: 0 elections, the leader is still the same, everything written is there; one of them by itself: 3.2 times as fast
+calendar: right: 1 days in 566 s: cron ran 1440 times in 1440 minutes, 0 times not a minute after the time before; of 300 keys 0 went early and 0 late
+year: right: 10 days in 0.4 hours: 240 hours in the diary, 239 of them a full one after the one before; 1440 questions, 0 answered wrong, all over 1 connection; the date is off by 0.0 s; the machine's init has grown by 0 KB; broken off 0 times
+## virtax (virtax-vmm virtax-cli)
+633 passed, 0 failed, 155 need more than a runner has
+## virtax (virtax-worker)
+1190 passed, 0 failed, 40 need more than a runner has
+## virtax (virtax-control)
+361 passed, 1 failed, 2 need more than a runner has
+Failing among the others, but not by itself: 
+Failing in virtax as it is, too: an_acme_issuer_proves_names_over_dns_and_gets_and_renews_certificates

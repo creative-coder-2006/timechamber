@@ -25,6 +25,8 @@ jobs:
       - run: python3 -m unittest discover -s tests
       - name: The README says what the records say
         run: python3 benchmarks/numbers.py --check
+      - name: And the records what the runs said
+        run: python3 benchmarks/gather.py --check
       - name: And so do its pictures
         run: python3 docs/pictures/draw.py --check
       - run: for script in tools/*.sh; do bash -n "$script"; done
@@ -41,12 +43,12 @@ jobs:
         rule: [leap, talk, sealed, pings, group]
     steps:
       - uses: actions/checkout@v5
-      - run: python3 prove/alter.py --rule ${{ matrix.rule }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python3 prove/alter.py --rule ${{ matrix.rule }} | "$GITHUB_WORKSPACE/.github/say.sh"
       - name: Every way that larger groups can go
         if: matrix.rule == 'group'
         run: |
           rustc --edition 2024 -O --test virtax/group.rs -o walk
-          ./walk --ignored --nocapture | tee -a "$GITHUB_STEP_SUMMARY"
+          ./walk --ignored --nocapture | "$GITHUB_WORKSPACE/.github/say.sh"
 
   # virtax with Timechamber in it.
   build:
@@ -74,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        packages: [virtax-vmm virtax-cli, virtax-worker, virtax-control]
+        packages: [virtax-vmm virtax-cli, virtax-worker, virtax-control, virtax virtax-client virtax-control-api virtax-machine virtax-program virtax-ingress]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache/restore@v5
@@ -92,7 +94,7 @@ jobs:
           export PATH="$GITHUB_WORKSPACE/build/kit/zig:$GITHUB_WORKSPACE/build/kit/bin:$GITHUB_WORKSPACE/build/kit/go/bin:$PATH" VIRTAX_RELEASE=$(cat ../../virtax/VERSION)
           for package in ${{ matrix.packages }}; do packages="${packages:-} --package $package"; done
           cargo test --locked --no-fail-fast $packages > tests.log 2>&1 || true
-          awk '/^test result/ {passed += $4; failed += $6; ignored += $8} END {print passed " passed, " failed " failed, " ignored " need more than a runner has"}' tests.log | tee -a "$GITHUB_STEP_SUMMARY"
+          awk '/^test result/ {passed += $4; failed += $6; ignored += $8} END {print passed " passed, " failed " failed, " ignored " need more than a runner has"}' tests.log | "$GITHUB_WORKSPACE/.github/say.sh"
           grep -q '^test result' tests.log || { tail -n 60 tests.log; exit 1; }
           failed=$(grep -oP '^test \K.*(?= \.\.\. FAILED$)' tests.log | sort -u || true)
           [ -n "$failed" ] || exit 0
@@ -101,13 +103,39 @@ jobs:
           # well, and does so on this server without the change too, is none of ours.
           alone() { for one in "$@"; do cargo test --locked $packages -- --exact "$one" > alone.log 2>&1 || echo "$one"; done; }
           still=$(alone $failed)
-          echo "Failing among the others, but not by itself: $(comm -23 <(echo "$failed") <(echo "$still") | paste -sd ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Failing among the others, but not by itself: $(comm -23 <(echo "$failed") <(echo "$still") | paste -sd ' ')" | "$GITHUB_WORKSPACE/.github/say.sh"
           [ -n "$still" ] || exit 0
           git -C . apply -R "$GITHUB_WORKSPACE/virtax/$VIRTAX_RELEASE.patch"
           before=$(alone $still)
-          echo "Failing in virtax as it is, too: $(echo $before)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Failing in virtax as it is, too: $(echo $before)" | "$GITHUB_WORKSPACE/.github/say.sh"
           ours=$(comm -23 <(echo "$still") <(echo "$before"))
-          [ -z "$ours" ] || { echo "Failing only with the change: $ours" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          [ -z "$ours" ] || { echo "Failing only with the change: $ours" | "$GITHUB_WORKSPACE/.github/say.sh"; exit 1; }
+
+  # virtax's Python and TypeScript clients, which can skip as well: virtax's own tests of them, and then real machines, with
+  # the package that people get.
+  clients:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/server
+      - run: |
+          pipx install uv > /dev/null
+          sudo npm install --silent --global bun
+          tools/build.sh source > /dev/null
+          prove/clients.sh build | "$GITHUB_WORKSPACE/.github/say.sh"
+      - run: |
+          . ~/virtax/env
+          tools/client.sh build
+          uv run --quiet --with build/virtax-*.whl prove/client.py | "$GITHUB_WORKSPACE/.github/say.sh"
+      - &why
+        if: failure()
+        run: |
+          free -h; df -h /; uptime
+          sudo journalctl --no-pager -n 150 -u virtax-worker -u virtax-storage -u virtax-control || true
+          sudo tail -n 20 /run/virtax/vmm/*.log || true
+          sudo dmesg | tail -40
 
   # Real machines on a fresh server each: random rounds with every wait skipped.
   rounds:
@@ -134,17 +162,11 @@ jobs:
       # Every push goes through the same rounds, and a run that is started by hand through new ones.
       - run: |
           . ~/virtax/env
-          timeout --preserve-status -k 300 ${{ inputs.minutes || '50' }}m prove/prove.py --rounds ${{ inputs.rounds || '25' }} ${{ matrix.kind.with }} --seed ${{ matrix.kind.seed }}${{ matrix.server }}${{ github.event_name == 'workflow_dispatch' && github.run_number || '' }}000 --keep kept | tee -a "$GITHUB_STEP_SUMMARY"
+          timeout --preserve-status -k 300 ${{ inputs.minutes || '50' }}m prove/prove.py --rounds ${{ inputs.rounds || '25' }} ${{ matrix.kind.with }} --seed ${{ matrix.kind.seed }}${{ matrix.server }}${{ github.event_name == 'workflow_dispatch' && github.run_number || '' }}000 --keep kept | "$GITHUB_WORKSPACE/.github/say.sh"
       - if: always()
         uses: actions/upload-artifact@v6
         with: {name: "rounds-${{ matrix.kind.seed }}-${{ matrix.server }}", path: kept, retention-days: 30, if-no-files-found: ignore}
-      - &why
-        if: failure()
-        run: |
-          free -h; df -h /; uptime
-          sudo journalctl --no-pager -n 150 -u virtax-worker -u virtax-storage -u virtax-control || true
-          sudo tail -n 20 /run/virtax/vmm/*.log || true
-          sudo dmesg | tail -40
+      - *why
 
   # All that virtax does with a machine, while its waits are skipped.
   safe:
@@ -164,7 +186,7 @@ jobs:
       - uses: ./.github/actions/server
       - run: |
           . ~/virtax/env
-          prove/safe.py --rounds 5 ${{ matrix.kind.with }} | tee -a "$GITHUB_STEP_SUMMARY"
+          prove/safe.py --rounds 5 ${{ matrix.kind.with }} | "$GITHUB_WORKSPACE/.github/say.sh"
       - *why
 
   # PostgreSQL, an etcd cluster, cron and Redis, and a machine that lives for ten days.
@@ -181,7 +203,7 @@ jobs:
       - uses: ./.github/actions/server
       - run: |
           . ~/virtax/env
-          prove/real.py ${{ matrix.what }} | tee -a "$GITHUB_STEP_SUMMARY"
+          prove/real.py ${{ matrix.what }} | "$GITHUB_WORKSPACE/.github/say.sh"
       - *why
 
   # A monitor with one fault in it at a time, and real machines living with each: the tests have to notice.
@@ -208,5 +230,5 @@ jobs:
       - run: |
           . ~/virtax/env
           tools/build.sh monitor > /dev/null
-          prove/faults.py prove build ${{ matrix.part }}/6 | tee -a "$GITHUB_STEP_SUMMARY"
+          prove/faults.py prove build ${{ matrix.part }}/6 | "$GITHUB_WORKSPACE/.github/say.sh"
       - *why

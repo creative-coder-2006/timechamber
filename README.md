@@ -7,7 +7,7 @@
 
 <p align="center">
 <a href="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml"><img src="https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml/badge.svg" alt="The tests"></a>
-<a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-3276_of_3276-257de0" alt="3,276 of 3,276 random rounds right"></a>
+<a href="#does-it-skip-anything-it-must-not"><img src="https://img.shields.io/badge/random_rounds_right-8488_of_8488-257de0" alt="8,488 of 8,488 random rounds right"></a>
 <a href="#try-it"><img src="https://img.shields.io/badge/virtax-0.1.26-59636e" alt="For virtax 0.1.26"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/our_code-Apache_2.0-59636e" alt="Our code is under Apache 2.0"></a>
 </p>
@@ -28,7 +28,7 @@ while a live AI uses them over the internet. Their programs need no change, and 
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/tiles-dark.svg">
-<img src="docs/pictures/tiles-light.svg" width="100%" alt="1.7x office tasks, a live AI, same score. 2.5x website tasks, a live AI, same score. 44x to 65x a lab robot, from an hour to four days. 3,276 random rounds, all right, 30 of 30 planted faults noticed.">
+<img src="docs/pictures/tiles-light.svg" width="100%" alt="1.7x office tasks, a live AI, same score. 2.5x website tasks, a live AI, same score. 44x to 65x a lab robot, from an hour to four days. 8,488 random rounds, all right, 30 of 30 planted faults noticed.">
 </picture>
 
 ## See it run
@@ -167,7 +167,7 @@ maker's simulator in place of the motors.
 | An idle hour | 3.1 s, about 1,150 times as fast |
 | A two-day wait, by the machine's own clock | 172,800.001 s |
 | A question to a real website, and a minute's sleep after it that is skipped | 0.12 s longer than the question alone, in the middle of 128 websites |
-| The change to virtax | 3,903 lines in 11 new files, 519 lines in 28 of virtax's own, and 3,185 lines of tests |
+| The change to virtax | 4,133 lines in 12 new files, 884 lines in 45 of virtax's own, and 3,541 lines of tests |
 | Changes to the machine's programs, its kernel or KVM | none |
 | Tests of the rules by themselves | 69. All 543 small changes to the rules make one of them fail |
 | Tasks that took longer | 25 of 358 and 7 of 99. In 28 of these 32 the AI took more steps that time |
@@ -221,7 +221,7 @@ between them. A machine with nothing to do stays asleep through the others' leap
   0.15 s took 46 s by the machine's own clock ([`Control::stop`](virtax/chamber.rs#L254-L296), [`rests_until`](virtax/leap.rs#L23-L35)).
 - **The internet answers in real time.** Skip a second while a question is out, and the machine gives up before the answer can come. So
   every conversation is followed by the ports, flags, numbers and lengths of its packets, never by what they say: answers in parts,
-  from far away, over lines that were hung up halfway ([`Talk`](virtax/talk.rs#L281-L302)).
+  from far away, over lines that were hung up halfway ([`Talk`](virtax/talk.rs#L272-L291)).
 - **Over HTTPS a server talks before it answers.** It hands out tickets for the next time and settles how to speak HTTP/2, all of it
   sealed. As long as that was taken for the answer, 27 of 309 questions to real websites ran into their time limit. The lengths of
   what it says give it away. Now as many answers come in time as without skipping ([`is_answer`](virtax/sealed.rs#L194-L210)).
@@ -239,32 +239,36 @@ between them. A machine with nothing to do stays asleep through the others' leap
 ## Does it skip anything it must not?
 
 <p align="center">
-<a href="prove/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/rounds-dark.svg"><img src="docs/pictures/rounds-light.svg" width="100%" alt="900 of 900 random rounds were right with every wait skipped, and 30 of 30 faults built in on purpose were noticed."></picture></a>
+<a href="prove/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/rounds-dark.svg"><img src="docs/pictures/rounds-light.svg" width="100%" alt="6,112 of 6,112 random rounds were right with every wait skipped, and 30 of 30 faults built in on purpose were noticed."></picture></a>
 </p>
 
 [`prove/`](prove) tries to catch it. In every round, machines nap, ask servers outside and each other, write files and do sums, all at
 random and all at once, with every wait skipped. Then everything is checked by the machines' own clocks.
 
-| What lived | Rounds right | Questions answered | Callers served | A clock went back |
-|---|---|---|---|---|
-| One machine, with 1, 2 or 4 processors, on GitHub's servers | **450 of 450** | 7,686 of 7,686 | 6,528 of 6,528 | 0 times in 7,144,179 looks |
-| One machine, and the world is 150 ms away | **150 of 150** | 2,490 of 2,490 | 1,613 of 1,613 | 0 times in 1,900,516 looks |
-| Three machines with one time | **150 of 150** | 10,560 of 10,560 | 3,054 of 3,054 | 0 times in 271,468 looks |
-| Two machines with one time, on a slow net | **150 of 150** | 6,975 of 6,975 | 2,905 of 2,905 | 0 times in 353,086 looks |
-| All of these for a night, on a rented server | **2,376 of 2,376** | 70,224 of 70,224 | 33,700 of 33,700 | 0 times in 15,412,548 looks |
+| What lived | Rounds right | Questions answered | Callers served | A clock went back | Runs |
+|---|---|---|---|---|---|
+| One machine, with 1, 2 or 4 processors | **3,311 of 3,311** | 55,961 of 55,961 | 40,129 of 40,129 | 0 times in 46,032,282 looks | [#19](https://github.com/creative-coder-2006/timechamber/actions/runs/52635882741) [#20](https://github.com/creative-coder-2006/timechamber/actions/runs/52635980455) [#26](https://github.com/creative-coder-2006/timechamber/actions/runs/52655438371) [#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794) [#30](https://github.com/creative-coder-2006/timechamber/actions/runs/52671806438) |
+| One machine, and the world is 150 ms away | **981 of 981** | 16,257 of 16,257 | 10,566 of 10,566 | 0 times in 12,175,096 looks | [#19](https://github.com/creative-coder-2006/timechamber/actions/runs/52635882741) [#20](https://github.com/creative-coder-2006/timechamber/actions/runs/52635980455) [#26](https://github.com/creative-coder-2006/timechamber/actions/runs/52655438371) [#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794) [#30](https://github.com/creative-coder-2006/timechamber/actions/runs/52671806438) |
+| One machine that boots a whole Debian through firmware | **50 of 50** | 848 of 848 | 812 of 812 | 0 times in 748,384 looks | [#30](https://github.com/creative-coder-2006/timechamber/actions/runs/52671806438) |
+| Three machines with one time | **779 of 779** | 54,521 of 54,521 | 13,887 of 13,887 | 0 times in 1,372,657 looks | [#19](https://github.com/creative-coder-2006/timechamber/actions/runs/52635882741) [#20](https://github.com/creative-coder-2006/timechamber/actions/runs/52635980455) [#26](https://github.com/creative-coder-2006/timechamber/actions/runs/52655438371) [#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794) [#30](https://github.com/creative-coder-2006/timechamber/actions/runs/52671806438) |
+| Two machines with one time, on a slow net | **991 of 991** | 46,028 of 46,028 | 25,033 of 25,033 | 0 times in 2,295,464 looks | [#19](https://github.com/creative-coder-2006/timechamber/actions/runs/52635882741) [#20](https://github.com/creative-coder-2006/timechamber/actions/runs/52635980455) [#26](https://github.com/creative-coder-2006/timechamber/actions/runs/52655438371) [#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794) [#30](https://github.com/creative-coder-2006/timechamber/actions/runs/52671806438) |
+| All of these for a night | **2,376 of 2,376** | 70,224 of 70,224 | 33,700 of 33,700 | 0 times in 15,412,548 looks | [rented](benchmarks/said/rented.txt) |
+
+**Every number leads to its run.** What each run said at its end is in [`benchmarks/said/`](benchmarks/said), word for word, and the tables are
+made from that. From run 32 on, the runs say it on their own pages too, for everybody to compare.
 
 **The crosses matter as much as the squares.** Each stands for a fault that we built into the monitor on purpose, one at a time, such as
-"one processor's counter is not moved with the others". Real machines lived with it, and the tests had to notice. **30 of 30 faults were noticed.**
+"one processor's counter is not moved with the others". Real machines lived with it, and the tests had to notice. **30 of 30 faults were noticed** ([#19](https://github.com/creative-coder-2006/timechamber/actions/runs/52635882741)).
 
 ### Real programs, unchanged
 
-| Program | What it went through | How it went |
-|---|---|---|
-| **PostgreSQL**, and a shop on another machine | its machine was cut off 1,100 times at a random moment | of 13,167 confirmed orders **none is missing** |
-| **etcd**, three machines | 60 minutes in 207 s | 0 elections: **the leader stayed the leader** |
-| **cron**, and **Redis** on another machine | 1,440 minutes in 2,014 s | **1,440 runs, each on its minute**; of 300 keys 0 went early and 0 late |
-| **curl**, and 132 well-known websites | 934 questions over HTTP/1.1, 2 and 3 from 3 servers, each with a limit of 10 s by the machine's own clock | **931 came in time**. Of the same questions in ordinary time, 932 did |
-| **A web server with a database**, and a diary | 30 days in 0.6 hours | **720 hours in the diary**; 4,320 questions over one connection, 0 answered wrong; the date is right to 1.1 s |
+| Program | What it went through | How it went | Runs |
+|---|---|---|---|
+| **PostgreSQL**, and a shop on another machine | its machine was cut off 1,400 times at a random moment | of 17,036 confirmed orders **none is missing** | [#19](https://github.com/creative-coder-2006/timechamber/actions/runs/52635882741) [#20](https://github.com/creative-coder-2006/timechamber/actions/runs/52635980455) [#26](https://github.com/creative-coder-2006/timechamber/actions/runs/52655438371) [#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794) [#30](https://github.com/creative-coder-2006/timechamber/actions/runs/52671806438) |
+| **etcd**, three machines | 60 minutes in 440 s | 0 elections: **the leader stayed the leader** | [#30](https://github.com/creative-coder-2006/timechamber/actions/runs/52671806438) |
+| **cron**, and **Redis** on another machine | 1,440 minutes in 779 s | **1,440 runs, each on its minute**; of 300 keys 0 went early and 0 late | [#30](https://github.com/creative-coder-2006/timechamber/actions/runs/52671806438) |
+| **curl**, and 132 well-known websites | 934 questions over HTTP/1.1, 2 and 3 from 3 servers, each with a limit of 10 s by the machine's own clock | **931 came in time**. Of the same questions in ordinary time, 932 did | [rented](benchmarks/said/rented.txt) |
+| **A web server with a database**, and a diary | 30 days in 0.6 hours | **720 hours in the diary**; 4,320 questions over one connection, 0 answered wrong; the date is right to 1.1 s | [rented](benchmarks/said/rented.txt) |
 
 ### Every way that things can go
 
@@ -273,7 +277,7 @@ which processors, network cards, packets and the monitors' own words can take tu
 was time skipped that somebody needed. Twenty rules broken on purpose were noticed there too, and so was each of 543 small changes to
 the code that decides.
 
-virtax has tests of its own, too. Of those for the four programs that are changed, 2,109 pass on GitHub's servers with the change in. 1 fails there with it and without it, 1 failed among the others but not by itself, and 197 need more than such a server has.
+virtax has tests of its own, too. Of those for all that is changed, its clients included, 2,094 pass on GitHub's servers with the change in ([#28](https://github.com/creative-coder-2006/timechamber/actions/runs/52662245794)). 1 fails there with it and without it, and 197 need more than such a server has.
 
 [How all of this is tested, and what it does not show](prove/README.md)
 
@@ -281,7 +285,7 @@ virtax has tests of its own, too. Of those for the four programs that are change
 
 So many rounds also found something in virtax itself: after some 19,000 commands in one machine, one of them is lost. It comes from h2,
 the HTTP/2 library that virtax's parts talk through, which keeps a count that only ever goes up. [How that happens, a program that shows
-it in a second, and a small patch that mends it](found/README.md)
+it in a second, and a small patch that mends it](found/README.md). Reported to virtax as [issue 3096](https://github.com/boxd-sh/virtax/issues/3096).
 
 ## Try it
 
@@ -304,6 +308,26 @@ vx machine skip --help
 
 `sudo tools/install.sh undo` puts virtax's own programs back.
 
+### From Python, TypeScript or Rust
+
+What trains or tests an AI is a program, not a shell. So virtax's own clients can skip, too:
+
+```sh
+pip install "https://github.com/creative-coder-2006/timechamber/releases/latest/download/virtax-0.1.26+timechamber-py3-none-any.whl"
+```
+
+```python
+from datetime import timedelta
+import virtax
+
+with virtax.Client() as client:
+    client.machine.skip(machine, length=timedelta(days=1))     # a day of its life
+    with client.machine.skipping(web, database, cache):        # for as long as the block lasts
+        run_the_tests()
+```
+
+This is virtax's own package with these two calls more. Its TypeScript and Rust clients have them as well, in [the patch](virtax/0.1.26.patch).
+
 ### Build it yourself
 
 ```sh
@@ -324,15 +348,16 @@ it apart:
 - **One clock for whole machines, and for several of them.** [AgentEnv](https://www.agentenvframework.com/docs/environments/virtual-clock) by
   Scale AI gives a set of apps for training agents a virtual clock too, but its app servers need code to follow it. Here programs need
   nothing.
-- **It is a command of virtax's own**, and goes the way that every other one goes: from `vx` through the control plane and the worker to the
-  monitor.
+- **It is a command of virtax's own**, and goes the way that every other one goes: from `vx`, or from virtax's clients for Python, TypeScript and
+  Rust, through the control plane and the worker to the monitor.
 - **It works from outside.** [libfaketime](https://github.com/wolfcw/libfaketime) tells single programs another time from inside, and programs
   that ask the kernel themselves, such as those written in Go, get past it.
 - **Measured with a live AI**, on two public benchmarks, task by task at both speeds.
 
 ## Limits
 
-- For virtax **0.1.26**, on x86-64.
+- For virtax **0.1.26**, on x86-64. [For 0.1.27](https://github.com/creative-coder-2006/timechamber/tree/virtax-0.1.27), which came out on
+  30 December, there is a branch that passes the same tests ([#29](https://github.com/creative-coder-2006/timechamber/actions/runs/52665666973)).
 - The machine's date runs ahead of the world's.
 - Machines that share one time have to be on one server.
 - What never rests gains nothing.
@@ -347,7 +372,7 @@ it apart:
 | [`virtax/`](virtax) | the change to virtax: one patch, and the files it adds, to read |
 | [`prove/`](prove) | the tests that try to catch it |
 | [`found/`](found) | something in virtax that they found on the way, with its cause and a patch |
-| [`benchmarks/`](benchmarks) | every record. The tables and pictures on this page are made from them, and GitHub checks that they agree |
+| [`benchmarks/`](benchmarks) | every record, and what each run said. The tables and pictures on this page are made from them, and GitHub checks that they agree |
 | [`docs/`](docs) | [how it works](docs/how-it-works.md) and [the benchmarks](docs/benchmarks.md) in full |
 | [`tools/`](tools) | build it, install it, take it off again |
 | [`timechamber.py`](timechamber.py) | the same from Python |

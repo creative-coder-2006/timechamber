@@ -1,5 +1,5 @@
 diff --git a/cli/src/machine.rs b/cli/src/machine.rs
-index 20379c6..dcfcf65 100644
+index 20379c6d9..dcfcf65e6 100644
 --- a/cli/src/machine.rs
 +++ b/cli/src/machine.rs
 @@ -72,6 +72,10 @@ pub enum Machine {
@@ -22,7 +22,7 @@ index 20379c6..dcfcf65 100644
              Self::Exec(command) => command.run(cx).await,
              Self::Logs(command) => command.run(cx).await,
 diff --git a/cli/src/main.rs b/cli/src/main.rs
-index 2ba7768..f558be4 100644
+index 2ba776832..f558be4dc 100644
 --- a/cli/src/main.rs
 +++ b/cli/src/main.rs
 @@ -23,6 +23,7 @@ mod registries;
@@ -34,7 +34,7 @@ index 2ba7768..f558be4 100644
  mod system;
  mod version;
 diff --git a/cli/src/out.rs b/cli/src/out.rs
-index cfd1092..5511753 100644
+index cfd109209..551175305 100644
 --- a/cli/src/out.rs
 +++ b/cli/src/out.rs
 @@ -439,6 +439,18 @@ impl Progress {
@@ -58,7 +58,7 @@ index cfd1092..5511753 100644
  
 diff --git a/cli/src/skip.rs b/cli/src/skip.rs
 new file mode 100644
-index 0000000..9f67a9d
+index 000000000..9f67a9d37
 --- /dev/null
 +++ b/cli/src/skip.rs
 @@ -0,0 +1,231 @@
@@ -294,7 +294,7 @@ index 0000000..9f67a9d
 +    }
 +}
 diff --git a/control/api/proto/virtax/control/machine.proto b/control/api/proto/virtax/control/machine.proto
-index c4bcde0..c80b1f4 100644
+index c4bcde05d..c80b1f46b 100644
 --- a/control/api/proto/virtax/control/machine.proto
 +++ b/control/api/proto/virtax/control/machine.proto
 @@ -5,6 +5,7 @@ package virtax.control.machine;
@@ -314,7 +314,7 @@ index c4bcde0..c80b1f4 100644
  
  message Chunk {
 diff --git a/control/bin/build.rs b/control/bin/build.rs
-index 96cdbe5..89c1082 100644
+index 96cdbe592..89c108243 100644
 --- a/control/bin/build.rs
 +++ b/control/bin/build.rs
 @@ -1,6 +1,12 @@
@@ -333,7 +333,7 @@ index 96cdbe5..89c1082 100644
      Ok(())
  }
 diff --git a/control/bin/src/channels_tests.rs b/control/bin/src/channels_tests.rs
-index 7931933..66325a6 100644
+index 7931933d1..66325a61c 100644
 --- a/control/bin/src/channels_tests.rs
 +++ b/control/bin/src/channels_tests.rs
 @@ -64,6 +64,14 @@ mod gone {
@@ -352,7 +352,7 @@ index 7931933..66325a6 100644
          async fn console(
              &self,
 diff --git a/control/bin/src/given.rs b/control/bin/src/given.rs
-index 3ff72de..fda5cbc 100644
+index 3ff72de78..fda5cbcc2 100644
 --- a/control/bin/src/given.rs
 +++ b/control/bin/src/given.rs
 @@ -409,6 +409,24 @@ pub fn console_start(machine: Option<&String>) -> Result<(), Status> {
@@ -381,7 +381,7 @@ index 3ff72de..fda5cbc 100644
  pub fn more<T>(request: Option<T>) -> Result<T, Status> {
      given(request, &of("request"))
 diff --git a/control/bin/src/machine.rs b/control/bin/src/machine.rs
-index df4cead..1715d47 100644
+index df4cead33..1715d477b 100644
 --- a/control/bin/src/machine.rs
 +++ b/control/bin/src/machine.rs
 @@ -914,8 +914,27 @@ impl Service for Api {
@@ -413,7 +413,7 @@ index df4cead..1715d47 100644
  /// a span of more than nothing, or none when not asked for.
  pub fn held_still(span: Option<i64>) -> Result<Option<u64>, Status> {
 diff --git a/control/bin/src/machine/back_tests.rs b/control/bin/src/machine/back_tests.rs
-index 37326f9..2bf7936 100644
+index 37326f908..2bf7936cf 100644
 --- a/control/bin/src/machine/back_tests.rs
 +++ b/control/bin/src/machine/back_tests.rs
 @@ -92,6 +92,14 @@ impl Reach for Recording {
@@ -432,7 +432,7 @@ index 37326f9..2bf7936 100644
      async fn console(
          &self,
 diff --git a/control/bin/src/reach.rs b/control/bin/src/reach.rs
-index e3ee6cb..0d5866d 100644
+index e3ee6cbd9..0d5866d13 100644
 --- a/control/bin/src/reach.rs
 +++ b/control/bin/src/reach.rs
 @@ -121,6 +121,7 @@ use proto::{
@@ -508,7 +508,7 @@ index e3ee6cb..0d5866d 100644
          let (mut reach, at) = self.reach(machine, false)?;
          let (send, receive) = mpsc::channel(16);
 diff --git a/control/bin/tests/inside_ends.rs b/control/bin/tests/inside_ends.rs
-index 4069318..f4219bb 100644
+index 40693189e..f4219bbf5 100644
 --- a/control/bin/tests/inside_ends.rs
 +++ b/control/bin/tests/inside_ends.rs
 @@ -70,6 +70,15 @@ impl Reach for FarEnd {
@@ -528,7 +528,7 @@ index 4069318..f4219bb 100644
      async fn runs(
          &self,
 diff --git a/control/bin/tests/reach.rs b/control/bin/tests/reach.rs
-index 3dc2aac..8eba73b 100644
+index 3dc2aac1a..8eba73b51 100644
 --- a/control/bin/tests/reach.rs
 +++ b/control/bin/tests/reach.rs
 @@ -23,7 +23,10 @@ use virtax_control_api::inside::inside_client::InsideClient;
@@ -631,7 +631,7 @@ index 3dc2aac..8eba73b 100644
              .moving(machine::MovingRequest {
                  machine: placed.id.clone(),
 diff --git a/ingress/bin/build.rs b/ingress/bin/build.rs
-index eab7c48..f89989c 100644
+index eab7c48c4..f89989ce5 100644
 --- a/ingress/bin/build.rs
 +++ b/ingress/bin/build.rs
 @@ -1,8 +1,13 @@
@@ -650,7 +650,7 @@ index eab7c48..f89989c 100644
      Ok(())
  }
 diff --git a/machine/build.rs b/machine/build.rs
-index cb854f1..d6452a7 100644
+index cb854f1b4..d6452a7af 100644
 --- a/machine/build.rs
 +++ b/machine/build.rs
 @@ -4,6 +4,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -663,7 +663,7 @@ index cb854f1..d6452a7 100644
          ["proto"],
 diff --git a/machine/proto/virtax/machine/skip.proto b/machine/proto/virtax/machine/skip.proto
 new file mode 100644
-index 0000000..b03c5b9
+index 000000000..b03c5b961
 --- /dev/null
 +++ b/machine/proto/virtax/machine/skip.proto
 @@ -0,0 +1,58 @@
@@ -726,7 +726,7 @@ index 0000000..b03c5b9
 +  bool done = 5;
 +}
 diff --git a/program/src/telemetry/grpc.rs b/program/src/telemetry/grpc.rs
-index 79fa095..766b41e 100644
+index 79fa09504..766b41ea7 100644
 --- a/program/src/telemetry/grpc.rs
 +++ b/program/src/telemetry/grpc.rs
 @@ -175,7 +175,7 @@ impl Rpc {
@@ -738,8 +738,1255 @@ index 79fa095..766b41e 100644
          ("virtax.control.inside.Inside", "Exec" | "Tunnel" | "Logs" | "Call") => {
              RpcTraceMode::MetricsOnly
          }
+diff --git a/sdk/python/README.md b/sdk/python/README.md
+index 040d544fb..31d7cba04 100644
+--- a/sdk/python/README.md
++++ b/sdk/python/README.md
+@@ -82,6 +82,29 @@ with virtax.Client() as client:
+                 print(f"{disk} is gone: {error}")
+ ```
+ 
++## Without the waits
++
++Machines that mostly wait, such as those that an AI agent practises on, can live without their waits: whenever
++everything in them only waits, their clocks go straight to the next thing that is due.
++
++```python
++from datetime import timedelta
++
++import virtax
++
++with virtax.Client() as client:
++    machine = client.machine.create(client.image.oci("docker.io/library/nginx:1.29"), wait=True).machine
++
++    # A day of its life.
++    lived = client.machine.skip(machine, length=timedelta(days=1))
++    print(lived.lived, "of its life in", lived.took)
++
++    # Or for as long as something else goes on, with one time for all the machines that are named.
++    with client.machine.skipping(machine) as skipping:
++        ...  # run the tests, or let the agent work
++    print("the work took it", skipping.lived.lived)
++```
++
+ ## How it maps to the API
+ 
+ One call is one call of the control API, `client.<service>.<operation>` in the API's own names, except for a few
+diff --git a/sdk/python/src/virtax/__init__.py b/sdk/python/src/virtax/__init__.py
+index 7bd2d08bc..4bc8a45ec 100644
+--- a/sdk/python/src/virtax/__init__.py
++++ b/sdk/python/src/virtax/__init__.py
+@@ -28,6 +28,7 @@ from ._async.inside import AsyncTunnel as AsyncTunnel
+ from ._async.issuer import AsyncIssuers as AsyncIssuers
+ from ._async.license import AsyncLicenses as AsyncLicenses
+ from ._async.machine import AsyncMachines as AsyncMachines
++from ._async.machine import AsyncSkipping as AsyncSkipping
+ from ._async.network import AsyncNetworks as AsyncNetworks
+ from ._async.point import AsyncPoints as AsyncPoints
+ from ._async.port import AsyncPorts as AsyncPorts
+@@ -61,6 +62,7 @@ from ._sync.inside import Tunnel as Tunnel
+ from ._sync.issuer import Issuers as Issuers
+ from ._sync.license import Licenses as Licenses
+ from ._sync.machine import Machines as Machines
++from ._sync.machine import Skipping as Skipping
+ from ._sync.network import Networks as Networks
+ from ._sync.point import Points as Points
+ from ._sync.port import Ports as Ports
+diff --git a/sdk/python/src/virtax/_async/machine.py b/sdk/python/src/virtax/_async/machine.py
+index e3f40fa65..c6f130f7e 100644
+--- a/sdk/python/src/virtax/_async/machine.py
++++ b/sdk/python/src/virtax/_async/machine.py
+@@ -11,11 +11,11 @@ from typing import Literal, cast, overload
+ from virtax import _given
+ from virtax._common import GiB, describe, matching, ref
+ from virtax._convert import decode, given
+-from virtax._failures import raised
++from virtax._failures import VirtaxError, raised
+ from virtax._ids import DiskId, MachineId, NetworkId, NodeName, ServiceName
+ from virtax._proto.virtax.cluster import cluster_pb2
+ from virtax._proto.virtax.control import disk_pb2, machine_pb2, point_pb2
+-from virtax._proto.virtax.machine import model_pb2
++from virtax._proto.virtax.machine import model_pb2, skip_pb2
+ from virtax._types.arrival import Arrival, Arrived, CalledOff, Doing, Overtaken
+ from virtax._types.disk import Architecture, Disk
+ from virtax._types.inside import Chunk
+@@ -29,6 +29,7 @@ from virtax._types.machine import (
+     FromPoint,
+     InterruptController,
+     Kind,
++    Lived,
+     MostGiven,
+     MoveProgress,
+     NetDevice,
+@@ -51,7 +52,7 @@ from virtax._types.secret import SecretRef
+ from . import _waits
+ from . import disk as _disk
+ from . import point as _point
+-from ._wire import AsyncStream, AsyncWire, Method
++from ._wire import AsyncDuplex, AsyncStream, AsyncWire, Method
+ from .inside import AsyncChunks, AsyncInside
+ 
+ _MACHINE = "virtax.control.machine.Machine"
+@@ -76,10 +77,74 @@ EGRESS = Method(_MACHINE, "Egress", machine_pb2.EgressRequest, cluster_pb2.Place
+ NAMES = Method(_MACHINE, "Names", machine_pb2.NamesRequest, cluster_pb2.Placed)
+ CONSOLE = Method(_MACHINE, "Console", machine_pb2.ConsoleRequest, machine_pb2.Chunk)
+ MOVING = Method(_MACHINE, "Moving", machine_pb2.MovingRequest, machine_pb2.MoveProgress)
++SKIP = Method(_MACHINE, "Skip", skip_pb2.SkipRequest, skip_pb2.SkipAnswer)
+ 
+ MachineRef = Placed | str
+ """A machine, as the SDK gave it or by its id."""
+ 
++_FOR_EVER = 100 * 365 * 86_400 * 10**9
++"""Longer than anybody skips, in nanoseconds: a span that is ended by the next order."""
++
++
++def _span(nanos: int) -> timedelta:
++    return timedelta(microseconds=nanos // 1000)
++
++
++class AsyncSkipping:
++    """Machines that live without their waits, from the call that gave it until a `with` block over it is left or it is
++    closed. Each then goes on by itself in ordinary time, its date as far ahead as it got. `lived` is how far they are,
++    as it was heard last; read it after the block for all of it, or read this to hear it about once a second."""
++
++    def __init__(self, call: AsyncDuplex[skip_pb2.SkipRequest, skip_pb2.SkipAnswer]) -> None:
++        self._call = call
++        self._over = False
++        self.lived = Lived(lived=timedelta(0), took=timedelta(0), leaps=0, waited=timedelta(0))
++
++    def __aiter__(self) -> AsyncSkipping:
++        return self
++
++    async def __anext__(self) -> Lived:
++        if self._over:
++            raise StopAsyncIteration
++        try:
++            answer = await self._call.__anext__()
++        except BaseException:
++            self._over = True
++            raise
++        self._over = answer.done
++        self.lived = Lived(
++            lived=_span(answer.lived), took=_span(answer.took), leaps=answer.leaps, waited=_span(answer.waited)
++        )
++        return self.lived
++
++    async def finished(self) -> Lived:
++        """Waits until the machines have lived the span they were given, or somebody ended it, and answers how far they
++        came."""
++        async for _ in self:
++            pass
++        return self.lived
++
++    async def aclose(self) -> None:
++        """Ends the call: the machines go on in ordinary time, wherever they are."""
++        self._over = True
++        await self._call.aclose()
++
++    async def __aenter__(self) -> AsyncSkipping:
++        return self
++
++    async def __aexit__(self, kind: object, *_: object) -> None:
++        try:
++            if not self._over:
++                order = skip_pb2.SkipOrder(go_on=skip_pb2.GoOn())
++                await self._call.send(skip_pb2.SkipRequest(order=order))
++                # What ended the skipping before the block was over is said here, unless the block failed itself.
++                await self.finished()
++        except VirtaxError:
++            if kind is None:
++                raise
++        finally:
++            await self.aclose()
++
+ 
+ class AsyncMachines:
+     """The machines of the cluster."""
+@@ -748,6 +813,55 @@ class AsyncMachines:
+         request = machine_pb2.MovingRequest(machine=ref(machine, "machine"))
+         return await self._wire.stream(MOVING, request, lambda message: decode(MoveProgress, message))
+ 
++    async def _skipping(
++        self, machines: tuple[MachineRef, ...], nanos: int, patience: timedelta | None, whole_calls: bool
++    ) -> AsyncSkipping:
++        if not machines:
++            raise ValueError("no machine is named whose waits are to be skipped")
++        start = skip_pb2.SkipStart(
++            machines=[ref(one, f"machines[{index}]") for index, one in enumerate(machines)],
++            whole_calls=_given.flag("whole_calls", whole_calls),
++        )
++        if patience is not None:
++            start.patience = _given.nanos("patience", patience)
++        order = skip_pb2.SkipOrder(live=nanos)
++        call = await self._wire.duplex(SKIP, skip_pb2.SkipRequest(start=start), lambda answer: answer)
++        await call.send(skip_pb2.SkipRequest(order=order))
++        return AsyncSkipping(call)
++
++    async def skip(
++        self,
++        *machines: MachineRef,
++        length: timedelta,
++        patience: timedelta | None = None,
++        whole_calls: bool = False,
++    ) -> Lived:
++        """Has machines live LENGTH by their own clocks without their waits, and answers once they have. Whenever all of
++        them only wait, their clocks are taken straight to the next thing that is due: an hour in which nothing happens
++        takes a few seconds, and what they compute takes as long as ever. More than one share one time; they have to be
++        on one worker. Afterwards each goes on in ordinary time, its date ahead by what was skipped.
++
++        What they ask of the outside is answered in its own time, and is waited for: for 8 s, or as long as `patience`
++        says, before a question counts as one that gets no answer. With `whole_calls` a connection counts as one
++        question until somebody hangs up, as for a machine that calls a language model."""
++        span = _given.nanos("length", length)
++        async with await self._skipping(machines, span, patience, whole_calls) as skipping:
++            return await skipping.finished()
++
++    async def skipping(
++        self, *machines: MachineRef, patience: timedelta | None = None, whole_calls: bool = False
++    ) -> AsyncSkipping:
++        """Has machines live without their waits, as `skip` does, while the caller does something else, until the `with`
++        block over what this gives is left:
++
++            with client.machine.skipping(web, database) as skipping:
++                run_the_tests()
++            print(skipping.lived)
++
++        A machine that is paused, saved, moved or stopped meanwhile goes on in ordinary time, and leaving the block says
++        so."""
++        return await self._skipping(machines, _FOR_EVER, patience, whole_calls)
++
+     async def resize(self, machine: MachineRef, *, cpus: int | None = None, memory: int | None = None) -> Placed:
+         """Gives a running machine this many processors and this much memory from now on, more or fewer than before,
+         and never more than the limit it was given (OverMost). More memory is given only when its worker could take
+diff --git a/sdk/python/src/virtax/_given.py b/sdk/python/src/virtax/_given.py
+index 962d9f0e1..360b27959 100644
+--- a/sdk/python/src/virtax/_given.py
++++ b/sdk/python/src/virtax/_given.py
+@@ -44,6 +44,11 @@ def millis(field: str, value: object, most: int = UINT64) -> int:
+     return _span(field, value, timedelta(milliseconds=1), "milliseconds", most)
+ 
+ 
++def nanos(field: str, value: object, most: int = UINT64) -> int:
++    """A length of time as the nanoseconds FIELD counts in, of which a timedelta says none by itself."""
++    return whole(field, _span(field, value, timedelta(microseconds=1), "microseconds", most) * 1000, most)
++
++
+ def _span(field: str, value: object, unit: timedelta, units: str, most: int) -> int:
+     if not isinstance(value, timedelta):
+         raise TypeError(f"{field} must be a datetime.timedelta, not {value!r}")
+diff --git a/sdk/python/src/virtax/_types/machine.py b/sdk/python/src/virtax/_types/machine.py
+index 38f58008d..6c281311e 100644
+--- a/sdk/python/src/virtax/_types/machine.py
++++ b/sdk/python/src/virtax/_types/machine.py
+@@ -52,6 +52,7 @@ __all__ = [
+     "Kind",
+     "Lacking",
+     "LastCalledOff",
++    "Lived",
+     "MachineInside",
+     "Most",
+     "MostGiven",
+@@ -400,6 +401,20 @@ class Wanted:
+     ended."""
+ 
+ 
++@dataclass(frozen=True, slots=True, kw_only=True)
++class Lived:
++    """How far machines have come without their waits."""
++
++    lived: timedelta
++    """What has passed by their own clocks."""
++    took: timedelta
++    """How long that took."""
++    leaps: int
++    """How often their clocks were taken straight to the next thing that was due."""
++    waited: timedelta
++    """For how long only an answer from outside kept them: one of those comes in its own time."""
++
++
+ @dataclass(frozen=True, slots=True, kw_only=True)
+ class MoveProgress:
+     """How a move is going, as the worker the machine is leaving tells it.
+diff --git a/sdk/python/tests/test_readme.py b/sdk/python/tests/test_readme.py
+index 7aeb76df2..4ac2cba48 100644
+--- a/sdk/python/tests/test_readme.py
++++ b/sdk/python/tests/test_readme.py
+@@ -15,7 +15,7 @@ def _blocks() -> list[str]:
+ 
+ 
+ def test_the_readme_has_its_examples() -> None:
+-    assert len(_blocks()) == 3
++    assert len(_blocks()) == 4
+ 
+ 
+ @pytest.mark.parametrize("at", range(3))
+diff --git a/sdk/python/tests/test_skip.py b/sdk/python/tests/test_skip.py
+new file mode 100644
+index 000000000..2c17712a2
+--- /dev/null
++++ b/sdk/python/tests/test_skip.py
+@@ -0,0 +1,124 @@
++"""Machines live without their waits: a span of their own time, or for as long as a block of the caller's lasts."""
++
++from __future__ import annotations
++
++import asyncio
++from collections.abc import Iterator
++from datetime import timedelta
++
++import grpc
++import pytest
++
++import virtax
++from virtax._proto.virtax.machine import skip_pb2
++
++from .fake import serving
++from .test_readme import _blocks
++
++SKIP = "virtax.control.machine.Machine/Skip"
++HOUR = 3600 * 10**9
++
++
++class Heard:
++    def __init__(self) -> None:
++        self.start = skip_pb2.SkipStart()
++        self.orders: list[skip_pb2.SkipOrder] = []
++
++
++def _lives(heard: Heard, fails: str | None = None) -> object:
++    """A control whose machines live an hour in three seconds, or until they are told something else; or that says
++    how far they are once and then what FAILS says."""
++
++    def answering(requests: Iterator[bytes], context: grpc.ServicerContext) -> Iterator[object]:
++        context.send_initial_metadata(())
++        heard.start = skip_pb2.SkipRequest.FromString(next(requests)).start
++        for raw in requests:
++            order = skip_pb2.SkipRequest.FromString(raw).order
++            heard.orders.append(order)
++            yield skip_pb2.SkipAnswer(lived=HOUR // 4, took=10**9, leaps=250)
++            if fails is not None:
++                context.abort(grpc.StatusCode.FAILED_PRECONDITION, fails)
++            if order.live != HOUR:
++                heard.orders.append(skip_pb2.SkipRequest.FromString(next(requests)).order)
++            yield skip_pb2.SkipAnswer(lived=HOUR, took=3 * 10**9, leaps=1000, waited=5 * 10**8, done=True)
++
++    return answering
++
++
++ALL = virtax.Lived(lived=timedelta(hours=1), took=timedelta(seconds=3), leaps=1000, waited=timedelta(milliseconds=500))
++
++
++def test_a_machine_lives_an_hour_without_its_waits() -> None:
++    heard = Heard()
++    with serving() as (fake, at), virtax.Client(at) as client:
++        fake.both_ways(SKIP, _lives(heard))  # type: ignore[arg-type]
++        assert client.machine.skip("mch_1", length=timedelta(hours=1)) == ALL
++    assert list(heard.start.machines) == ["mch_1"]
++    assert not heard.start.HasField("patience")
++    assert not heard.start.whole_calls
++    assert [order.WhichOneof("order") for order in heard.orders] == ["live"]
++
++
++def test_two_machines_live_while_a_block_lasts() -> None:
++    heard = Heard()
++    with serving() as (fake, at), virtax.Client(at) as client:
++        fake.both_ways(SKIP, _lives(heard))  # type: ignore[arg-type]
++        with client.machine.skipping("mch_1", "mch_2", patience=timedelta(seconds=20), whole_calls=True) as skipping:
++            assert next(skipping).lived == timedelta(minutes=15)
++            assert skipping.lived.leaps == 250
++        assert skipping.lived == ALL
++        assert list(skipping) == []
++    assert list(heard.start.machines) == ["mch_1", "mch_2"]
++    assert heard.start.patience == 20 * 10**9
++    assert heard.start.whole_calls
++    assert [order.WhichOneof("order") for order in heard.orders] == ["live", "go_on"]
++
++
++def test_asyncio_machines_live_without_their_waits() -> None:
++    heard = Heard()
++
++    async def run() -> None:
++        with serving() as (fake, at):
++            fake.both_ways(SKIP, _lives(heard))  # type: ignore[arg-type]
++            async with virtax.AsyncClient(at) as client:
++                assert await client.machine.skip("mch_1", length=timedelta(hours=1)) == ALL
++                async with await client.machine.skipping("mch_1") as skipping:
++                    pass
++                assert skipping.lived == ALL
++
++    asyncio.run(run())
++    assert [order.WhichOneof("order") for order in heard.orders] == ["live", "live", "go_on"]
++
++
++def test_what_ended_the_skipping_is_said_when_the_block_is_left() -> None:
++    with serving() as (fake, at), virtax.Client(at) as client:
++        fake.both_ways(SKIP, _lives(Heard(), fails="the machine was paused"))  # type: ignore[arg-type]
++        with pytest.raises(virtax.VirtaxError, match="the machine was paused"):  # noqa: SIM117
++            with client.machine.skipping("mch_1") as skipping:
++                pass
++        assert skipping.lived.lived == timedelta(minutes=15)
++        with pytest.raises(ZeroDivisionError), client.machine.skipping("mch_1"):
++            raise ZeroDivisionError
++
++
++def test_what_cannot_be_asked_is_refused_before_anything_is_sent() -> None:
++    with serving() as (fake, at), virtax.Client(at) as client:
++        fake.both_ways(SKIP, _lives(Heard()))  # type: ignore[arg-type]
++        with pytest.raises(ValueError, match="no machine"):
++            client.machine.skip(length=timedelta(hours=1))
++        with pytest.raises(TypeError, match="length"):
++            client.machine.skip("mch_1", length=3600)  # type: ignore[arg-type]
++        with pytest.raises(ValueError, match="patience"):
++            client.machine.skip("mch_1", length=timedelta(hours=1), patience=timedelta(seconds=-1))
++        assert fake.called(SKIP) == []
++
++
++def test_the_readme_s_example_runs(
++    control: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
++) -> None:
++    monkeypatch.setenv("VIRTAX_API", control)
++    monkeypatch.setenv("VIRTAX_API_KEY", "vk_readme")
++    exec(compile(_blocks()[3], "README block 3", "exec"), {"__name__": "__readme__"})
++    said = capsys.readouterr().out
++    assert "1 day, 0:00:00 of its life in 0:01:26" in said
++    assert "the work took it 1:00:00" in said
+diff --git a/sdk/rust/README.md b/sdk/rust/README.md
+index 6272470f9..31e0f756a 100644
+--- a/sdk/rust/README.md
++++ b/sdk/rust/README.md
+@@ -59,6 +59,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+ - [Hibernate a machine and wake it](https://docs.virtax.dev/build/hibernate).
+ - [Move a running machine to another worker](https://docs.virtax.dev/build/move).
+ - Capture a point and [start machines from it](https://docs.virtax.dev/build/fork).
++- Skip a machine's waits: `client.machine(&machine).skip().live(span)` has it live so long by its own clock, and takes
++  only as long as what it does in it.
+ - [Public ports and hosts](https://docs.virtax.dev/concepts/reaching-machines).
+ 
+ ## How it maps to the API
+diff --git a/sdk/rust/src/lib.rs b/sdk/rust/src/lib.rs
+index 676e9b579..5932b4333 100644
+--- a/sdk/rust/src/lib.rs
++++ b/sdk/rust/src/lib.rs
+@@ -27,6 +27,7 @@ mod ports;
+ mod registry;
+ mod secrets;
+ mod services;
++mod skipping;
+ mod units;
+ mod usage_reports;
+ mod wait;
+@@ -105,6 +106,7 @@ pub use secrets::{
+     CreateStore, ListStores, Secret, SecretStore, Secrets, StoreHandle, UpdateStore,
+ };
+ pub use services::{GuestService, GuestServices, Hook, HostService, HostServices};
++pub use skipping::{Lived, Skip, Skipping};
+ pub use units::Bytes;
+ pub use usage_reports::{
+     Because, NodeKind, NodeSize, ReportLicense, Reporting, UsageReport, UsageReports,
+diff --git a/sdk/rust/src/machines.rs b/sdk/rust/src/machines.rs
+index 380c57c60..3d6047075 100644
+--- a/sdk/rust/src/machines.rs
++++ b/sdk/rust/src/machines.rs
+@@ -121,6 +121,15 @@ impl Machines {
+             matching: Matching::default(),
+         }
+     }
++
++    /// Has machines live without their waits, with one time for all of them, for a span of it or until that is ended:
++    /// see [`Skip`](crate::Skip). They have to be on one worker.
++    pub fn skip<I: Into<MachineId>>(&self, machines: impl IntoIterator<Item = I>) -> crate::Skip {
++        crate::Skip::new(
++            self.client.clone(),
++            machines.into_iter().map(Into::into).collect(),
++        )
++    }
+ }
+ 
+ /// One machine, to change it or ask about it: [`Client::machine`].
+@@ -391,6 +400,12 @@ impl MachineHandle {
+         })))
+     }
+ 
++    /// Has the machine live without its waits, for a span of its own time or until that is ended: see
++    /// [`Skip`](crate::Skip).
++    pub fn skip(&self) -> crate::Skip {
++        crate::Skip::new(self.client.clone(), vec![self.id.clone()])
++    }
++
+     /// The files inside the machine, an oci machine, as its user sees them.
+     #[must_use]
+     pub fn fs(&self) -> crate::Fs {
+diff --git a/sdk/rust/src/skipping.rs b/sdk/rust/src/skipping.rs
+new file mode 100644
+index 000000000..29c9913e5
+--- /dev/null
++++ b/sdk/rust/src/skipping.rs
+@@ -0,0 +1,219 @@
++//! Machines that live without their waits.
++
++use std::time::Duration;
++
++use tokio::sync::{mpsc, watch};
++use tokio::task::JoinSet;
++use tokio_stream::wrappers::ReceiverStream;
++use virtax_machine::proto::{
++    GoOn, SkipAnswer, SkipOrder, SkipRequest, SkipStart, skip_order, skip_request,
++};
++
++use crate::Error;
++use crate::client::Client;
++use crate::ids::MachineId;
++use crate::wire::{Carried, as_given};
++
++/// Longer than anybody skips, in nanoseconds: a span that is ended by the next order.
++const FOR_EVER: u64 = 100 * 365 * 86_400 * 1_000_000_000;
++
++/// How far machines have come without their waits: [`Skip::live`] and [`Skipping::lived`].
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++#[non_exhaustive]
++pub struct Lived {
++    /// What has passed by their own clocks.
++    pub lived: Duration,
++    /// How long that took.
++    pub took: Duration,
++    /// How often their clocks were taken straight to the next thing that was due.
++    pub leaps: u64,
++    /// For how long only an answer from outside kept them: one of those comes in its own time.
++    pub waited: Duration,
++}
++
++impl Lived {
++    fn from_wire(answer: SkipAnswer) -> Self {
++        Self {
++            lived: Duration::from_nanos(answer.lived),
++            took: Duration::from_nanos(answer.took),
++            leaps: answer.leaps,
++            waited: Duration::from_nanos(answer.waited),
++        }
++    }
++}
++
++/// Machines that are about to live without their waits: [`MachineHandle::skip`](crate::MachineHandle::skip) for one,
++/// and [`Machines::skip`](crate::Machines::skip) for several that share one time.
++///
++/// Whenever all of them only wait, their clocks are taken straight to the next thing that is due: an hour in which
++/// nothing happens takes a few seconds, and what they compute takes as long as ever. What they ask of the outside is
++/// answered in its own time, and waited for. Afterwards each goes on in ordinary time, its date ahead by what was
++/// skipped.
++///
++/// ```no_run
++/// # async fn example(client: virtax::Client) -> Result<(), virtax::Error> {
++/// use std::time::Duration;
++///
++/// // A day of its life.
++/// let lived = client.machine("mch_1").skip().live(Duration::from_secs(86_400)).await?;
++/// println!("{:?} in {:?}", lived.lived, lived.took);
++///
++/// // For as long as something else takes, with one time for both.
++/// let skipping = client.machines().skip(["mch_1", "mch_2"]).start().await?;
++/// // ... the tests ...
++/// let lived = skipping.end().await?;
++/// # Ok(())
++/// # }
++/// ```
++#[derive(Clone, Debug)]
++#[must_use = "nothing is skipped until `live` or `start` is awaited"]
++pub struct Skip {
++    client: Client,
++    machines: Vec<MachineId>,
++    patience: Option<Duration>,
++    whole_calls: bool,
++}
++
++impl Skip {
++    pub(crate) fn new(client: Client, machines: Vec<MachineId>) -> Self {
++        Self {
++            client,
++            machines,
++            patience: None,
++            whole_calls: false,
++        }
++    }
++
++    /// Waits this long for an answer from outside before its question counts as one that gets none; eight seconds
++    /// unless said.
++    pub fn patience(mut self, patience: Duration) -> Self {
++        self.patience = Some(patience);
++        self
++    }
++
++    /// Counts a connection as one question until somebody hangs up, as for a machine that calls a language model.
++    pub fn whole_calls(mut self) -> Self {
++        self.whole_calls = true;
++        self
++    }
++
++    /// Has the machines live so long by their own clocks, and answers once they have.
++    ///
++    /// # Errors
++    ///
++    /// [`Missing::NoSuchMachine`](crate::Missing::NoSuchMachine), [`Conflict::WrongPhase`](crate::Conflict::WrongPhase)
++    /// for a machine that does not run, and an error that says so when one was paused, saved, moved or stopped before
++    /// the end: they go on in ordinary time then.
++    pub async fn live(self, length: Duration) -> Result<Lived, Error> {
++        let (_orders, answers) = self
++            .ask(as_given("length", Carried::Nanos(length))?)
++            .await?;
++        followed(answers, watch::channel(Lived::default()).0).await
++    }
++
++    /// Has the machines live without their waits until what this gives is ended or dropped.
++    ///
++    /// # Errors
++    ///
++    /// As [`live`](Self::live) has them, but for what happens later, which [`Skipping::end`] says.
++    pub async fn start(self) -> Result<Skipping, Error> {
++        let (orders, answers) = self.ask(FOR_EVER).await?;
++        let (tell, lived) = watch::channel(Lived::default());
++        let mut over = JoinSet::new();
++        over.spawn(followed(answers, tell));
++        Ok(Skipping {
++            orders,
++            lived,
++            over,
++        })
++    }
++
++    async fn ask(
++        self,
++        live: u64,
++    ) -> Result<(mpsc::Sender<SkipRequest>, tonic::Streaming<SkipAnswer>), Error> {
++        let start = SkipStart {
++            machines: self.machines.into_iter().map(String::from).collect(),
++            patience: self
++                .patience
++                .map(|patience| as_given("patience", Carried::Nanos(patience)))
++                .transpose()?,
++            whole_calls: self.whole_calls,
++        };
++        let (orders, receiver) = mpsc::channel(4);
++        // There is room for both, and nobody has hung up yet.
++        let _ = orders.try_send(SkipRequest {
++            request: Some(skip_request::Request::Start(start)),
++        });
++        let _ = orders.try_send(order(skip_order::Order::Live(live)));
++        let answers = self
++            .client
++            .services
++            .machine
++            .clone()
++            .skip(ReceiverStream::new(receiver))
++            .await?;
++        Ok((orders, answers.into_inner()))
++    }
++}
++
++fn order(order: skip_order::Order) -> SkipRequest {
++    SkipRequest {
++        request: Some(skip_request::Request::Order(SkipOrder {
++            order: Some(order),
++        })),
++    }
++}
++
++/// Reads how far the machines are until the span they live is over, and answers all of it.
++async fn followed(
++    mut answers: tonic::Streaming<SkipAnswer>,
++    tell: watch::Sender<Lived>,
++) -> Result<Lived, Error> {
++    while let Some(answer) = answers.message().await? {
++        let done = answer.done;
++        tell.send_replace(Lived::from_wire(answer));
++        if done {
++            break;
++        }
++    }
++    let lived = *tell.borrow();
++    Ok(lived)
++}
++
++/// Machines that live without their waits, until this is ended or dropped: [`Skip::start`]. Each then goes on by
++/// itself in ordinary time, its date as far ahead as it got.
++#[derive(Debug)]
++pub struct Skipping {
++    orders: mpsc::Sender<SkipRequest>,
++    lived: watch::Receiver<Lived>,
++    over: JoinSet<Result<Lived, Error>>,
++}
++
++impl Skipping {
++    /// How far they are, as it was heard last: it is told about once a second.
++    #[must_use]
++    pub fn lived(&self) -> Lived {
++        *self.lived.borrow()
++    }
++
++    /// Whether something else has ended it already, which [`end`](Self::end) then says.
++    #[must_use]
++    pub fn is_over(&self) -> bool {
++        self.lived.has_changed().is_err()
++    }
++
++    /// Ends it, and answers how far they came.
++    ///
++    /// # Errors
++    ///
++    /// What ended it before: a machine that is paused, saved, moved or stopped goes on in ordinary time, and those that
++    /// shared its time with it.
++    pub async fn end(mut self) -> Result<Lived, Error> {
++        let _ = self.orders.send(order(skip_order::Order::GoOn(GoOn {}))).await;
++        match self.over.join_next().await {
++            Some(Ok(lived)) => lived,
++            _ => Ok(self.lived()),
++        }
++    }
++}
+diff --git a/sdk/rust/src/wire.rs b/sdk/rust/src/wire.rs
+index 35c8986d4..66ae3163d 100644
+--- a/sdk/rust/src/wire.rs
++++ b/sdk/rust/src/wire.rs
+@@ -12,6 +12,8 @@ pub(crate) enum Carried {
+     Seconds(Duration),
+     /// A length of time, in whole milliseconds.
+     Millis(Duration),
++    /// A length of time, in nanoseconds.
++    Nanos(Duration),
+     /// A number worked out from what the caller gave, such as a total.
+     Total(u128),
+ }
+@@ -23,7 +25,9 @@ pub(crate) fn as_given<T: TryFrom<u128>>(field: &str, carried: Carried) -> Resul
+         Error::Invalid(Invalid::NotAsGiven {
+             field: field.to_owned(),
+             given: match carried {
+-                Carried::Seconds(span) | Carried::Millis(span) => Given::Span(span),
++                Carried::Seconds(span) | Carried::Millis(span) | Carried::Nanos(span) => {
++                    Given::Span(span)
++                }
+                 Carried::Total(total) => Given::Total(total),
+             },
+         })
+@@ -32,6 +36,7 @@ pub(crate) fn as_given<T: TryFrom<u128>>(field: &str, carried: Carried) -> Resul
+         Carried::Seconds(span) if span.subsec_nanos() == 0 => u128::from(span.as_secs()),
+         Carried::Millis(span) if span.subsec_nanos() % 1_000_000 == 0 => span.as_millis(),
+         Carried::Seconds(_) | Carried::Millis(_) => return Err(refused()),
++        Carried::Nanos(span) => span.as_nanos(),
+         Carried::Total(total) => total,
+     };
+     T::try_from(count).map_err(|_| refused())
+diff --git a/sdk/rust/tests/fake/mod.rs b/sdk/rust/tests/fake/mod.rs
+index 2ed58323d..5f3bc1cc3 100644
+--- a/sdk/rust/tests/fake/mod.rs
++++ b/sdk/rust/tests/fake/mod.rs
+@@ -627,6 +627,45 @@ impl m::machine_server::Machine for Fake {
+         Ok(Response::new(self.streamed("Machine.Moving")))
+     }
+ 
++    /// The answers a test has set, and the last of them to a span of more than ten years only once the next order came.
++    async fn skip(
++        &self,
++        request: Request<tonic::Streaming<model::SkipRequest>>,
++    ) -> Result<Response<BoxStream<model::SkipAnswer>>, Status> {
++        use model::{skip_order::Order, skip_request::Request as Said};
++        const TEN_YEARS: u64 = 10 * 365 * 86_400 * 1_000_000_000;
++        let mut incoming = request.into_inner();
++        let mut long = false;
++        for _ in 0..2 {
++            let Some(message) = incoming.message().await? else {
++                break;
++            };
++            self.state.asked("Machine.Skip", &message)?;
++            if let Some(Said::Order(order)) = &message.request {
++                long = matches!(order.order, Some(Order::Live(span)) if span > TEN_YEARS);
++            }
++        }
++        let state = self.state.clone();
++        let mut answers = self.streamed::<model::SkipAnswer>("Machine.Skip");
++        let (told, heard) = tokio::sync::mpsc::channel(8);
++        tokio::spawn(async move {
++            while let Some(answer) = answers.next().await {
++                if long && answer.as_ref().is_ok_and(|answer| answer.done) {
++                    let Ok(Some(message)) = incoming.message().await else {
++                        return;
++                    };
++                    let _ = state.asked("Machine.Skip", &message);
++                }
++                if told.send(answer).await.is_err() {
++                    return;
++                }
++            }
++        });
++        Ok(Response::new(Box::pin(
++            tokio_stream::wrappers::ReceiverStream::new(heard),
++        )))
++    }
++
+     async fn console(
+         &self,
+         request: Request<tonic::Streaming<m::ConsoleRequest>>,
+diff --git a/sdk/rust/tests/skip.rs b/sdk/rust/tests/skip.rs
+new file mode 100644
+index 000000000..dfb56d4fd
+--- /dev/null
++++ b/sdk/rust/tests/skip.rs
+@@ -0,0 +1,113 @@
++#![allow(clippy::unwrap_used, clippy::expect_used)]
++
++mod fake;
++
++use std::time::Duration;
++
++use fake::Fake;
++use tonic::{Code, Status};
++use virtax::{Error, Invalid, Lived};
++use virtax_machine::proto::{SkipAnswer, SkipRequest, skip_order::Order, skip_request::Request};
++
++fn quarter() -> SkipAnswer {
++    SkipAnswer {
++        lived: 900_000_000_000,
++        took: 1_000_000_000,
++        leaps: 250,
++        ..SkipAnswer::default()
++    }
++}
++
++fn hour() -> SkipAnswer {
++    SkipAnswer {
++        lived: 3_600_000_000_000,
++        took: 3_000_000_000,
++        leaps: 1000,
++        waited: 500_000_000,
++        done: true,
++    }
++}
++
++fn is_an_hour(lived: Lived) -> bool {
++    (lived.lived, lived.took) == (Duration::from_hours(1), Duration::from_secs(3))
++        && (lived.leaps, lived.waited) == (1000, Duration::from_millis(500))
++}
++
++fn orders(fake: &Fake) -> Vec<Option<Order>> {
++    fake.asked::<SkipRequest>("Machine.Skip")
++        .into_iter()
++        .filter_map(|asked| match asked.request {
++            Some(Request::Order(order)) => Some(order.order),
++            _ => None,
++        })
++        .collect()
++}
++
++#[tokio::test]
++async fn a_machine_lives_an_hour_without_its_waits() {
++    let (fake, client) = Fake::start().await;
++    fake.stream("Machine.Skip", &[quarter(), hour()]);
++    let lived = client.machine("mch_1").skip().live(Duration::from_hours(1));
++    assert!(is_an_hour(lived.await.unwrap()));
++    let asked = fake.asked::<SkipRequest>("Machine.Skip");
++    let Some(Request::Start(start)) = &asked[0].request else {
++        panic!("the machines are named first");
++    };
++    assert_eq!(start.machines, ["mch_1"]);
++    assert_eq!((start.patience, start.whole_calls), (None, false));
++    assert_eq!(orders(&fake), [Some(Order::Live(3_600_000_000_000))]);
++}
++
++#[tokio::test]
++async fn two_machines_live_without_their_waits_until_it_is_ended() {
++    let (fake, client) = Fake::start().await;
++    fake.stream("Machine.Skip", &[quarter(), hour()]);
++    let skipping = client
++        .machines()
++        .skip(["mch_1", "mch_2"])
++        .patience(Duration::from_millis(500))
++        .whole_calls()
++        .start()
++        .await
++        .unwrap();
++    while skipping.lived().leaps == 0 {
++        tokio::time::sleep(Duration::from_millis(5)).await;
++    }
++    assert_eq!(skipping.lived().lived, Duration::from_mins(15));
++    assert!(!skipping.is_over());
++    assert!(is_an_hour(skipping.end().await.unwrap()));
++    let asked = fake.asked::<SkipRequest>("Machine.Skip");
++    let Some(Request::Start(start)) = &asked[0].request else {
++        panic!("the machines are named first");
++    };
++    assert_eq!(start.machines, ["mch_1", "mch_2"]);
++    assert_eq!((start.patience, start.whole_calls), (Some(500_000_000), true));
++    assert!(matches!(orders(&fake)[..], [Some(Order::Live(_)), Some(Order::GoOn(_))]));
++}
++
++#[tokio::test]
++async fn what_ended_it_before_is_said_at_the_end() {
++    let (fake, client) = Fake::start().await;
++    fake.stream("Machine.Skip", &[quarter()]);
++    fake.end_with("Machine.Skip", || {
++        Status::new(Code::FailedPrecondition, "the machine was paused")
++    });
++    let skipping = client.machine("mch_1").skip().start().await.unwrap();
++    while !skipping.is_over() {
++        tokio::time::sleep(Duration::from_millis(5)).await;
++    }
++    assert_eq!(skipping.lived().lived, Duration::from_mins(15));
++    let error = skipping.end().await.unwrap_err();
++    assert!(error.to_string().contains("the machine was paused"), "{error}");
++}
++
++#[tokio::test]
++async fn a_span_that_no_number_holds_is_refused_before_anything_is_sent() {
++    let (fake, client) = Fake::start().await;
++    let lived = client.machine("mch_1").skip().live(Duration::MAX).await;
++    assert!(matches!(
++        lived.unwrap_err(),
++        Error::Invalid(Invalid::NotAsGiven { field, .. }) if field == "length"
++    ));
++    assert!(fake.asked::<SkipRequest>("Machine.Skip").is_empty());
++}
+diff --git a/sdk/typescript/README.md b/sdk/typescript/README.md
+index a73958ce9..d707cd5cd 100644
+--- a/sdk/typescript/README.md
++++ b/sdk/typescript/README.md
+@@ -48,6 +48,7 @@ await client.close();
+ - [Hibernate and wake](https://docs.virtax.dev/build/hibernate) a machine
+ - [Move a running machine](https://docs.virtax.dev/build/move) to another worker
+ - Capture a point and [start machines from it](https://docs.virtax.dev/build/fork)
++- Skip a machine's waits: `client.machine.skip(machine, 3600)` has it live an hour, and takes only as long as what it does in it
+ - [Public ports and hosts](https://docs.virtax.dev/concepts/reaching-machines)
+ - `virtax/testing`, a fake control plane that answers at the wire, for your program's own tests
+ 
+diff --git a/sdk/typescript/src/internal/machines.ts b/sdk/typescript/src/internal/machines.ts
+index ea5e9c6b4..98a273a81 100644
+--- a/sdk/typescript/src/internal/machines.ts
++++ b/sdk/typescript/src/internal/machines.ts
+@@ -19,6 +19,7 @@ import type {
+   Environment,
+   ExecOptions,
+   Kind,
++  Lived,
+   Machine,
+   Machines,
+   MoveProgress,
+@@ -27,6 +28,8 @@ import type {
+   Phase,
+   Process,
+   Shape,
++  SkipOptions,
++  Skipping,
+   UsesService,
+   Wanted,
+ } from "../machine.js";
+@@ -57,6 +60,20 @@ function progressOut(wire: W): MoveProgress {
+   };
+ }
+ 
++/** Longer than anybody skips, in seconds: a span that is ended by the next order. */
++const forEver = 100 * 365 * 86_400;
++
++/** Seconds as the whole nanoseconds the wire counts in. */
++function nanos(field: string, seconds: unknown): number {
++  if (typeof seconds !== "number") throw notANumber(field, seconds);
++  return Math.round(seconds * 1e9);
++}
++
++function livedOut(wire: W): Lived {
++  const seconds = (field: string) => Number(wire[field] ?? 0) / 1e9;
++  return { lived: seconds("lived"), took: seconds("took"), leaps: Number(wire["leaps"] ?? 0), waited: seconds("waited") };
++}
++
+ export function phaseOut(wire: unknown): Phase {
+   return word(wire, "phase") as Phase;
+ }
+@@ -704,6 +721,50 @@ export class Machines$ implements Machines {
+     for await (const progress of this.wire.stream("Machine", "Moving", { machine: inward("machine", ref(machine)) }, options)) yield progressOut(progress);
+   }
+ 
++  async skip(machines: Ref<Machine> | readonly Ref<Machine>[], length: Seconds, options: SkipOptions = {}): Promise<Lived> {
++    return (await this.#skipping(machines, nanos("length", length), options)).over;
++  }
++
++  skipping(machines: Ref<Machine> | readonly Ref<Machine>[], options: SkipOptions = {}): Promise<Skipping> {
++    return this.#skipping(machines, nanos("length", forEver), options);
++  }
++
++  async #skipping(machines: Ref<Machine> | readonly Ref<Machine>[], live: number, options: SkipOptions): Promise<Skipping> {
++    const named = (Array.isArray(machines) ? machines : [machines]) as readonly Ref<Machine>[];
++    const start: W = { machines: named.map((machine) => inward("machine", ref(machine))) };
++    if (options.patience !== undefined) start["patience"] = nanos("patience", options.patience);
++    if (options.wholeCalls !== undefined) start["whole_calls"] = options.wholeCalls;
++    const call = this.wire.duplex("Machine", "Skip", options);
++    let far = livedOut({});
++    let ended = false;
++    const read = async (): Promise<Lived> => {
++      try {
++        for await (const answer of call.answers) {
++          far = livedOut(answer);
++          // Every order is answered once it is done, and the only one before the end is the span they live.
++          if (answer["done"]) break;
++        }
++        return far;
++      } finally {
++        ended = true;
++      }
++    };
++    await call.send({ start });
++    await call.send({ order: { live } });
++    const over = read();
++    // Whoever never asks how it ended is not to be ended by it.
++    over.catch(() => {});
++    await Promise.race([call.answered, over]);
++    return {
++      lived: () => far,
++      over,
++      end: async () => {
++        if (!ended) await call.send({ order: { go_on: {} } });
++        return over;
++      },
++    };
++  }
++
+   async addDevice(machine: Ref<Machine>, device: Device): Promise<Machine> {
+     const id = ref(machine);
+     const named = device.name === "" ? { ...device, name: await this.#nextName(id, device.kind) } : device;
+diff --git a/sdk/typescript/src/internal/protocol.ts b/sdk/typescript/src/internal/protocol.ts
+index 3ba4223de..153c01d8d 100644
+--- a/sdk/typescript/src/internal/protocol.ts
++++ b/sdk/typescript/src/internal/protocol.ts
+@@ -2,7 +2,7 @@
+ // repository's .proto files, not by hand. src/internal/codec.ts writes and reads by them.
+ import type { EnumTable, MessageTable, ServiceTable } from "./codec.js";
+ 
+-export const sets: Record<string, { messages: string[]; enums: string[]; services: string[] }> = {"control":{"messages":["virtax.control.access.Session","virtax.control.access.ProviderRequest","virtax.control.access.ProviderAnswer","virtax.control.access.BeginRequest","virtax.control.access.BeginAnswer","virtax.control.access.FinishRequest","virtax.control.access.PairRequest","virtax.control.access.PairAnswer","virtax.control.access.PairingRequest","virtax.control.access.PairingAnswer","virtax.control.access.ApproveRequest","virtax.control.access.ApproveAnswer","virtax.control.access.PairedRequest","virtax.control.access.MeRequest","virtax.control.access.MeAnswer","virtax.control.access.SignOutRequest","virtax.control.access.SignOutAnswer","virtax.control.access.CreateKeyRequest","virtax.control.access.CreateKeyAnswer","virtax.control.access.GetKeyRequest","virtax.control.access.ListKeysRequest","virtax.control.access.ListKeysAnswer","virtax.control.access.UpdateKeyRequest","virtax.control.access.RevokeKeyRequest","virtax.control.access.RevokeKeyAnswer","virtax.control.access.Unproven","virtax.control.access.NeedsPerson","virtax.control.access.Refused","virtax.control.access.NoProvider","virtax.control.access.IssuerNotHttps","virtax.control.access.NoSuchAttempt","virtax.control.access.TooManyWaiting","virtax.control.access.NotAdmitted","virtax.control.access.NoSuchPairing","virtax.control.access.NoSuchKey","virtax.control.certificate.GivenRequest","virtax.control.certificate.IssueRequest","virtax.control.certificate.GetRequest","virtax.control.certificate.ListRequest","virtax.control.certificate.ListAnswer","virtax.control.certificate.UpdateRequest","virtax.control.certificate.ReadyRequest","virtax.control.certificate.RenewRequest","virtax.control.certificate.RemoveRequest","virtax.control.certificate.RemoveAnswer","virtax.control.cluster.NoSuchNode","virtax.control.cluster.NotDrained","virtax.control.cluster.NotWorker","virtax.control.cluster.JoinRequest","virtax.control.cluster.DrainRequest","virtax.control.cluster.ExcludeRequest","virtax.control.cluster.IncludeRequest","virtax.control.cluster.LeaveRequest","virtax.control.cluster.LeaveAnswer","virtax.control.cluster.NodesRequest","virtax.control.cluster.NodesAnswer","virtax.control.cluster.NodeRequest","virtax.control.cluster.NodeAnswer","virtax.control.cluster.UndrainRequest","virtax.control.cluster.VersionRequest","virtax.control.cluster.VersionAnswer","virtax.control.cluster.Raise","virtax.control.cluster.RaiseWaitsFor","virtax.control.cluster.LeadershipRequest","virtax.control.cluster.LeadershipAnswer","virtax.control.cluster.EventsRequest","virtax.control.cluster.Event","virtax.control.cluster.MachineCreated","virtax.control.cluster.MachineRemoved","virtax.control.cluster.MachinePhase","virtax.control.cluster.PointFailed","virtax.control.cluster.MachineCalledOff","virtax.control.cluster.MachineMoved","virtax.control.cluster.DiskCreated","virtax.control.cluster.DiskReady","virtax.control.cluster.DiskRemoved","virtax.control.cluster.PointCaptured","virtax.control.cluster.PointReady","virtax.control.cluster.PointRemoved","virtax.control.cluster.NetworkCreated","virtax.control.cluster.NetworkRemoved","virtax.control.cluster.NodeJoined","virtax.control.cluster.NodeLeft","virtax.control.cluster.NodeMembership","virtax.control.cluster.NodeHealth","virtax.control.cluster.NodePlacement","virtax.control.cluster.LeaderElected","virtax.control.cluster.Changed","virtax.control.cluster.PoolRequest","virtax.control.cluster.PoolAnswer","virtax.control.cluster.PoolVolumeSeen","virtax.control.cluster.PoolHandedTo","virtax.control.cluster.TotalsRequest","virtax.control.cluster.Totals","virtax.control.cluster.ArchitectureTotals","virtax.control.disk.CreateRequest","virtax.control.disk.Credentials","virtax.control.disk.FromImageRequest","virtax.control.disk.FromUrlRequest","virtax.control.disk.CopyRequest","virtax.control.disk.GrowRequest","virtax.control.disk.GetRequest","virtax.control.disk.ListRequest","virtax.control.disk.ListAnswer","virtax.control.disk.UpdateRequest","virtax.control.disk.ReadyRequest","virtax.control.disk.RemoveRequest","virtax.control.disk.RemoveAnswer","virtax.control.disk.PinRequest","virtax.control.disk.UnpinRequest","virtax.control.fs.Entry","virtax.control.fs.End","virtax.control.fs.Read","virtax.control.fs.Chunk","virtax.control.fs.ReadRequest","virtax.control.fs.WriteStart","virtax.control.fs.WriteRequest","virtax.control.fs.StatRequest","virtax.control.fs.ListRequest","virtax.control.fs.MkdirRequest","virtax.control.fs.RemoveRequest","virtax.control.fs.RemoveAnswer","virtax.control.fs.RenameRequest","virtax.control.fs.RealpathRequest","virtax.control.fs.RealpathAnswer","virtax.control.fs.NotFound","virtax.control.fs.Denied","virtax.control.fs.Exists","virtax.control.fs.IsDirectory","virtax.control.fs.NotDirectory","virtax.control.fs.NotEmpty","virtax.control.fs.NotRegular","virtax.control.fs.Busy","virtax.control.fs.CrossDevice","virtax.control.fs.ReadOnly","virtax.control.fs.Loop","virtax.control.fs.TooLong","virtax.control.fs.BadPath","virtax.control.fs.SizeMismatch","virtax.control.fs.NoSpace","virtax.control.fs.IoError","virtax.control.fs.NoSuchUser","virtax.control.gateway.GatewayKey","virtax.control.gateway.CreateRequest","virtax.control.gateway.GetRequest","virtax.control.gateway.ListRequest","virtax.control.gateway.ListAnswer","virtax.control.gateway.UpdateRequest","virtax.control.gateway.PointRequest","virtax.control.gateway.AllowRequest","virtax.control.gateway.AuthorizeRequest","virtax.control.gateway.RevokeRequest","virtax.control.gateway.RevokeAnswer","virtax.control.gateway.RemoveRequest","virtax.control.gateway.RemoveAnswer","virtax.control.guest_service.GetRequest","virtax.control.guest_service.ListRequest","virtax.control.guest_service.ListAnswer","virtax.control.host.CertificateChoice","virtax.control.host.CreateRequest","virtax.control.host.GetRequest","virtax.control.host.ListRequest","virtax.control.host.ListAnswer","virtax.control.host.UpdateRequest","virtax.control.host.PointRequest","virtax.control.host.CertifyRequest","virtax.control.host.AllowRequest","virtax.control.host.ProxyProtocolRequest","virtax.control.host.ReadyRequest","virtax.control.host.RemoveRequest","virtax.control.host.RemoveAnswer","virtax.control.host_service.GetRequest","virtax.control.host_service.ListRequest","virtax.control.host_service.ListAnswer","virtax.control.inside.Chunk","virtax.control.inside.Terminal","virtax.control.inside.Exec","virtax.control.inside.Resize","virtax.control.inside.Typed","virtax.control.inside.Exited","virtax.control.inside.Written","virtax.control.inside.Taken","virtax.control.inside.Joined","virtax.control.inside.Line","virtax.control.inside.ExecStart","virtax.control.inside.ExecRequest","virtax.control.inside.JoinStart","virtax.control.inside.JoinRequest","virtax.control.inside.ExecNameTaken","virtax.control.inside.NoSuchExec","virtax.control.inside.Port","virtax.control.inside.TunnelStart","virtax.control.inside.TunnelRequest","virtax.control.inside.LogsRequest","virtax.control.inside.CallStart","virtax.control.inside.CallRequest","virtax.control.inside.EnvironmentRequest","virtax.control.inside.ServicesRequest","virtax.control.inside.Unreachable","virtax.control.inside.NoSuchUser","virtax.control.inside.NothingListens","virtax.control.inside.NoSuchService","virtax.control.issuer.GetRequest","virtax.control.issuer.GetAnswer","virtax.control.issuer.ListRequest","virtax.control.issuer.ListAnswer","virtax.control.license.LicenseNamed","virtax.control.license.LicenseSeen","virtax.control.license.LicenseSeen.Unheld","virtax.control.license.LicenseSeen.Held","virtax.control.license.LicenseSeen.Refused","virtax.control.license.InstallRequest","virtax.control.license.GetRequest","virtax.control.license.RemoveRequest","virtax.control.license.NotTaken","virtax.control.license.NoLicense","virtax.control.machine.Chunk","virtax.control.machine.CreateRequest","virtax.control.machine.GetRequest","virtax.control.machine.ListRequest","virtax.control.machine.ListAnswer","virtax.control.machine.UpdateRequest","virtax.control.machine.RemoveRequest","virtax.control.machine.RemoveAnswer","virtax.control.machine.StartRequest","virtax.control.machine.StopRequest","virtax.control.machine.PauseRequest","virtax.control.machine.ResumeRequest","virtax.control.machine.HibernateRequest","virtax.control.machine.WakeRequest","virtax.control.machine.NotBuilt","virtax.control.machine.CaptureRequest","virtax.control.machine.MoveRequest","virtax.control.machine.ResizeRequest","virtax.control.machine.PlugRequest","virtax.control.machine.UnplugRequest","virtax.control.machine.NamesRequest","virtax.control.machine.EgressRequest","virtax.control.machine.ConsoleRequest","virtax.control.machine.NotASpan","virtax.control.machine.BackRequest","virtax.control.machine.NotArriving","virtax.control.machine.NotHeard","virtax.control.machine.NotSettled","virtax.control.machine.RulesNotAgreed","virtax.control.machine.MovingRequest","virtax.control.machine.MoveProgress","virtax.control.network.CreateRequest","virtax.control.network.GetRequest","virtax.control.network.ListRequest","virtax.control.network.ListAnswer","virtax.control.network.UpdateRequest","virtax.control.network.RemoveRequest","virtax.control.network.RemoveAnswer","virtax.control.point.GetRequest","virtax.control.point.ListRequest","virtax.control.point.ListAnswer","virtax.control.point.UpdateRequest","virtax.control.point.ReadyRequest","virtax.control.point.RemoveRequest","virtax.control.point.RemoveAnswer","virtax.control.point.PinRequest","virtax.control.point.UnpinRequest","virtax.control.port.AllocateRequest","virtax.control.port.GetRequest","virtax.control.port.ListRequest","virtax.control.port.ListAnswer","virtax.control.port.UpdateRequest","virtax.control.port.PointRequest","virtax.control.port.AllowRequest","virtax.control.port.ReleaseRequest","virtax.control.port.ReleaseAnswer","virtax.control.port.NotAPort","virtax.control.range.GetRequest","virtax.control.range.ListRequest","virtax.control.range.ListAnswer","virtax.control.registry.CreateRequest","virtax.control.registry.GetRequest","virtax.control.registry.ListRequest","virtax.control.registry.ListAnswer","virtax.control.registry.UpdateRequest","virtax.control.registry.RemoveRequest","virtax.control.registry.RemoveAnswer","virtax.control.secret.CreateStoreRequest","virtax.control.secret.GetStoreRequest","virtax.control.secret.ListStoresRequest","virtax.control.secret.ListStoresAnswer","virtax.control.secret.UpdateStoreRequest","virtax.control.secret.SetRequest","virtax.control.secret.SetAllRequest","virtax.control.secret.RemoveRequest","virtax.control.secret.RemoveStoreRequest","virtax.control.secret.RemoveStoreAnswer","virtax.control.secret.GetRequest","virtax.control.secret.ListRequest","virtax.control.secret.ListAnswer","virtax.control.secret.SecretSeen","virtax.control.usage_reports.GetRequest","virtax.control.usage_reports.NodeSize","virtax.control.usage_reports.ReportLicense","virtax.control.usage_reports.ReportLicense.Unheld","virtax.control.usage_reports.ReportLicense.Held","virtax.control.usage_reports.UsageReport","virtax.control.usage_reports.Reporting","virtax.control.zone.CreateRequest","virtax.control.zone.GetRequest","virtax.control.zone.ListRequest","virtax.control.zone.ListAnswer","virtax.control.zone.UpdateRequest","virtax.control.zone.SetRequest","virtax.control.zone.UnsetRequest","virtax.control.zone.RemoveRequest","virtax.control.zone.RemoveAnswer","virtax.machine.Labels","virtax.machine.Tags","virtax.machine.Described","virtax.machine.Made","virtax.machine.Matching","virtax.machine.OverLimit","virtax.machine.NotAName","virtax.machine.RuleNotRead","virtax.machine.Network","virtax.machine.Extern","virtax.machine.Evpn","virtax.machine.ExternChange","virtax.machine.EvpnChange","virtax.machine.Targets","virtax.machine.ExternSeen","virtax.machine.EvpnSeen","virtax.machine.Routes","virtax.machine.Sessions","virtax.machine.NotAVni","virtax.machine.NotATarget","virtax.machine.NoTargets","virtax.machine.NoRangeGiven","virtax.machine.InOwnAddresses","virtax.machine.NotConnected","virtax.machine.NetConnected","virtax.machine.NoEndpointThere","virtax.machine.ReservedInTheFabric","virtax.machine.NotOfTheNetwork","virtax.machine.RangeTaken","virtax.machine.NotInAddresses","virtax.machine.ImageSays","virtax.machine.Disk","virtax.machine.Pinned","virtax.machine.PortRange","virtax.machine.PortOrRange","virtax.machine.Rule","virtax.machine.Rules","virtax.machine.Egress","virtax.machine.BlockDevice","virtax.machine.NetDevice","virtax.machine.Device","virtax.machine.Size","virtax.machine.MostGiven","virtax.machine.Shape","virtax.machine.Run","virtax.machine.SecretRef","virtax.machine.EnvValue","virtax.machine.SecretFile","virtax.machine.Environment","virtax.machine.UsesService","virtax.machine.Inside","virtax.machine.FromOci","virtax.machine.FromEfi","virtax.machine.Needs","virtax.machine.Has","virtax.machine.FromPoint","virtax.machine.Start","virtax.machine.PointDisk","virtax.machine.Point","virtax.machine.PointFailed","virtax.machine.NoSuchNetwork","virtax.machine.NoSuchDisk","virtax.machine.NoSuchPoint","virtax.machine.NetworkInUse","virtax.machine.DiskInUse","virtax.machine.DiskFrozen","virtax.machine.DiskHeld","virtax.machine.DiskNotLetGo","virtax.machine.DiskLost","virtax.machine.DiskNotWhole","virtax.machine.NeverReady","virtax.machine.NotMoving","virtax.machine.NotReady","virtax.machine.NameTwice","virtax.machine.NothingToRun","virtax.machine.NotSmaller","virtax.machine.Mismatch","virtax.machine.AddressTaken","virtax.machine.NoInit","virtax.machine.WorkerOtherArchitecture","virtax.machine.NoRoomToPin","virtax.machine.NoRoom","virtax.machine.Lacking","virtax.machine.InterruptControllerLacking","virtax.machine.GicV2Processors","virtax.machine.NoInterruptControllerThere","virtax.machine.ArchitectureLacking","virtax.machine.NoFirmwareThere","virtax.machine.NoPlugThere","virtax.machine.OtherArchitecture","virtax.machine.SecretStore","virtax.machine.NoSuchStore","virtax.machine.RegistryCredential","virtax.machine.NoSuchCredential","virtax.machine.OtherRegistry","virtax.machine.NoSuchSecret","virtax.machine.SecretInUse","virtax.machine.StoreInUse","virtax.machine.AddressBlocks","virtax.machine.Block","virtax.machine.Net","virtax.machine.Boot","virtax.machine.Most","virtax.machine.Machine","virtax.machine.NoBootBlock","virtax.machine.NoSuchMachine","virtax.machine.WrongPhase","virtax.machine.NameInUse","virtax.machine.NoSuchDevice","virtax.machine.NotAStep","virtax.machine.NotASignal","virtax.machine.OverMost","virtax.machine.WrongFittings","virtax.machine.NoTap","virtax.machine.BootBlockStays","virtax.machine.CannotStart","virtax.machine.CannotSave","virtax.cluster.Provider","virtax.cluster.Person","virtax.cluster.ApiKey","virtax.cluster.SignInAttempt","virtax.cluster.ApprovedPairing","virtax.cluster.WaitingPairing","virtax.cluster.NotWaiting","virtax.cluster.TooManyWaiting","virtax.cluster.NoAddressFree","virtax.cluster.RangeConfig","virtax.cluster.Dns","virtax.cluster.IngressConfig","virtax.cluster.Range","virtax.cluster.Range.Held","virtax.cluster.Target","virtax.cluster.PublicPort","virtax.cluster.NoSuchRange","virtax.cluster.NoSuchPort","virtax.cluster.NotInRange","virtax.cluster.NotForPorts","virtax.cluster.PortNotGiven","virtax.cluster.PortTaken","virtax.cluster.NoFreePort","virtax.cluster.HostTarget","virtax.cluster.Host","virtax.cluster.Host.ByCluster","virtax.cluster.Host.ByOwner","virtax.cluster.NoSuchHost","virtax.cluster.HostNameTaken","virtax.cluster.Unneeded","virtax.cluster.DnsRecord","virtax.cluster.Zone","virtax.cluster.NoSuchZone","virtax.cluster.NoSuchRecord","virtax.cluster.ZoneTaken","virtax.cluster.NotInZone","virtax.cluster.MadeByCluster","virtax.cluster.AliasAlone","virtax.cluster.ZoneInUse","virtax.cluster.SshKey","virtax.cluster.Gateway","virtax.cluster.Gateway.HostKey","virtax.cluster.KeptGateway","virtax.cluster.NoSuchGateway","virtax.cluster.NoSuchSshKey","virtax.cluster.NotAKey","virtax.cluster.NotABlock","virtax.cluster.KeyTwice","virtax.cluster.Ca","virtax.cluster.Acme","virtax.cluster.Acme.Account","virtax.cluster.Issuer","virtax.cluster.IssuerSeen","virtax.cluster.IssuerSeen.Ca","virtax.cluster.IssuerSeen.Acme","virtax.cluster.IssuerSeen.Acme.Account","virtax.cluster.Certificate","virtax.cluster.Certificate.FromSecrets","virtax.cluster.Certificate.FromIssuer","virtax.cluster.KeptCertificate","virtax.cluster.ShownPair","virtax.cluster.Ordered","virtax.cluster.OwnName","virtax.cluster.Http01","virtax.cluster.AcmeAccount","virtax.cluster.DnsProof","virtax.cluster.NoSuchIssuer","virtax.cluster.NoSuchCertificate","virtax.cluster.NoIssuer","virtax.cluster.OutsideZones","virtax.cluster.NotCovered","virtax.cluster.CannotProveWildcard","virtax.cluster.NotACertificate","virtax.cluster.NotIssued","virtax.cluster.CertificateInUse","virtax.cluster.JoinNode","virtax.cluster.CannotFollow","virtax.cluster.NodeNameTaken","virtax.cluster.DrainNode","virtax.cluster.ExcludeNode","virtax.cluster.IncludeNode","virtax.cluster.LeaveNode","virtax.cluster.UndrainNode","virtax.cluster.FoundHealth","virtax.cluster.LeaderElected","virtax.cluster.CreateNetwork","virtax.cluster.UpdateNetwork","virtax.cluster.RemoveNetwork","virtax.cluster.CreateDisk","virtax.cluster.ImageCredentials","virtax.cluster.DiskFromImage","virtax.cluster.KeptCredential","virtax.cluster.CreateCredential","virtax.cluster.UpdateCredential","virtax.cluster.NodeHeld","virtax.cluster.RemoveCredential","virtax.cluster.DiskFromUrl","virtax.cluster.CopyDisk","virtax.cluster.GrowDisk","virtax.cluster.UpdateDisk","virtax.cluster.RemoveDisk","virtax.cluster.NewNet","virtax.cluster.SetNames","virtax.cluster.NewDevice","virtax.cluster.CreateMachine","virtax.cluster.UpdateMachine","virtax.cluster.RemoveMachine","virtax.cluster.StartMachine","virtax.cluster.StopMachine","virtax.cluster.PauseMachine","virtax.cluster.ResumeMachine","virtax.cluster.HibernateMachine","virtax.cluster.WakeMachine","virtax.cluster.CapturedDisk","virtax.cluster.CaptureMachine","virtax.cluster.MoveMachine","virtax.cluster.ResizeMachine","virtax.cluster.PlugDevice","virtax.cluster.UnplugDevice","virtax.cluster.SetEgress","virtax.cluster.SetEnvironment","virtax.cluster.SetServices","virtax.cluster.UpdatePoint","virtax.cluster.RemovePoint","virtax.cluster.CreateStore","virtax.cluster.UpdateStore","virtax.cluster.SetSecret","virtax.cluster.SetAllSecrets","virtax.cluster.JudgeCertificates","virtax.cluster.CertificateJudged","virtax.cluster.RemoveSecret","virtax.cluster.RemoveStore","virtax.cluster.CreateKey","virtax.cluster.UpdateKey","virtax.cluster.RevokeKey","virtax.cluster.BeginSignIn","virtax.cluster.TakeSignIn","virtax.cluster.Pair","virtax.cluster.ApprovePairing","virtax.cluster.TakePairing","virtax.cluster.StartSession","virtax.cluster.SignOut","virtax.cluster.Removed","virtax.cluster.Left","virtax.cluster.Revoked","virtax.cluster.SignedOut","virtax.cluster.Started","virtax.cluster.Noted","virtax.cluster.Repeated","virtax.cluster.NoSuchNode","virtax.cluster.NotDrained","virtax.cluster.NotWorker","virtax.cluster.NotItsWorker","virtax.cluster.Switch","virtax.cluster.Switch.Volume","virtax.cluster.NotArriving","virtax.cluster.RunsThere","virtax.cluster.NotSwitched","virtax.cluster.NoSuchKey","virtax.cluster.Malformed","virtax.cluster.Allocation","virtax.cluster.AllocatePort","virtax.cluster.UpdatePort","virtax.cluster.PointPort","virtax.cluster.AllowPort","virtax.cluster.ReleasePort","virtax.cluster.NewSshKey","virtax.cluster.CreateGateway","virtax.cluster.UpdateGateway","virtax.cluster.PointGateway","virtax.cluster.AllowGateway","virtax.cluster.AuthorizeSshKey","virtax.cluster.RevokeSshKey","virtax.cluster.RemoveGateway","virtax.cluster.IssuerChosen","virtax.cluster.IssuedFor","virtax.cluster.HostCertificate","virtax.cluster.CreateHost","virtax.cluster.UpdateHost","virtax.cluster.PointHost","virtax.cluster.CertifyHost","virtax.cluster.AllowHost","virtax.cluster.ProxyHost","virtax.cluster.RemoveHost","virtax.cluster.CreateZone","virtax.cluster.HostResolved","virtax.cluster.ZoneDelegated","virtax.cluster.SetOwnNames","virtax.cluster.SetOwnNames.Named","virtax.cluster.UpdateZone","virtax.cluster.SetRecord","virtax.cluster.UnsetRecord","virtax.cluster.RemoveZone","virtax.cluster.GivenCertificate","virtax.cluster.IssueCertificate","virtax.cluster.UpdateCertificate","virtax.cluster.RenewCertificate","virtax.cluster.RemoveCertificate","virtax.cluster.SegmentTaken","virtax.cluster.RangeHeld","virtax.cluster.Applies","virtax.cluster.BringBack","virtax.cluster.RaiseRules","virtax.cluster.Built","virtax.cluster.Sized","virtax.cluster.HasSaid","virtax.cluster.EndpointSaid","virtax.cluster.EndpointSeen","virtax.cluster.LinkSeen","virtax.cluster.Identify","virtax.cluster.SetLicense","virtax.cluster.Capacity","virtax.cluster.PoolSeen","virtax.cluster.RoomHanded","virtax.cluster.PoolFull","virtax.cluster.SegmentAt","virtax.cluster.PlaceRun","virtax.cluster.PoolStretch","virtax.cluster.Overcommit","virtax.cluster.HoldAddresses","virtax.cluster.CertificateIssued","virtax.cluster.CertificateFailed","virtax.cluster.CertificateOrdered","virtax.cluster.Prove","virtax.cluster.Proved","virtax.cluster.WakeForHost","virtax.cluster.DiskInDoubt","virtax.cluster.NotHibernated","virtax.cluster.HostDoesNotWake","virtax.cluster.NotItsVolume","virtax.cluster.Pin","virtax.cluster.PinnedSaid","virtax.cluster.PinLacking","virtax.cluster.StoredLayerName","virtax.cluster.ChainLayer","virtax.cluster.Volume","virtax.cluster.HeldCapture","virtax.cluster.LeftLayer","virtax.cluster.LiveLeft","virtax.cluster.Segment","virtax.cluster.Segment.Free","virtax.cluster.Segment.Held","virtax.cluster.Segment.Sealed","virtax.cluster.StoredLayer","virtax.cluster.MemoryRegion","virtax.cluster.TakenDisk","virtax.cluster.Taken","virtax.cluster.PointTaken","virtax.cluster.MachineRegion","virtax.cluster.Control","virtax.cluster.Ingress","virtax.cluster.Worker","virtax.cluster.Learner","virtax.cluster.Node","virtax.cluster.Member","virtax.cluster.Holding","virtax.cluster.WorkerPool","virtax.cluster.Change","virtax.cluster.TraceContext","virtax.cluster.Agreed","virtax.cluster.Arriving","virtax.cluster.Placed","virtax.cluster.LastCalledOff","virtax.cluster.CalledOff","virtax.cluster.Wanted","virtax.cluster.Transition","virtax.cluster.State","virtax.cluster.WaitingSaid","virtax.cluster.WaitingWords","virtax.cluster.TakenIn","virtax.cluster.Counter","virtax.cluster.Listener","virtax.cluster.ImageLayer","virtax.cluster.KeptStore","virtax.cluster.KeptKey","virtax.cluster.KeptSession","virtax.cluster.Making","virtax.cluster.ReadyDisk","virtax.cluster.TakenHere","virtax.cluster.Regions","virtax.cluster.Ended","virtax.cluster.Reported","virtax.cluster.Reported.Granted","virtax.cluster.Reported.Frozen","virtax.cluster.Reported.Here","virtax.cluster.Reported.Gone","virtax.cluster.Reported.Failed","virtax.cluster.Reported.Resolved","virtax.cluster.Reported.Unreadable","virtax.cluster.Reported.Moved","virtax.cluster.Reported.Stayed","virtax.cluster.Reported.Dropped","virtax.cluster.Reported.GivenBack","virtax.cluster.Reported.Local","virtax.cluster.Reported.RoomWanted","virtax.cluster.Reported.RoomGiven","virtax.cluster.Reported.DiskWaiting","virtax.cluster.Reported.Waiting","virtax.cluster.Reported.Reached","virtax.cluster.Reported.Lost","virtax.cluster.Reported.Found","virtax.cluster.Places","virtax.cluster.ReportsUpTo","virtax.cluster.ReportedMany","virtax.cluster.ReportOutcomes","virtax.cluster.ReportOutcomes.Answered","virtax.cluster.ReportOutcomes.Refused","virtax.cluster.ReportOutcomes.Outcome","virtax.cluster.KeptNetwork","virtax.cluster.NodeNameTooLong","virtax.cluster.WorkerNotAtAnIpv4Address","virtax.cluster.HostService","virtax.cluster.HostService.Variable","virtax.cluster.GuestService","virtax.cluster.NoSuchHostService","virtax.cluster.NoSuchGuestService","virtax.cluster.NoSuchCaller","virtax.NotGiven","google.protobuf.Timestamp"],"enums":["virtax.control.cluster.MachineCalledOff.Doing","virtax.control.cluster.NodeMembership.To","virtax.control.cluster.NodeHealth.To","virtax.control.cluster.NodePlacement.To","virtax.control.cluster.Changed.Of","virtax.control.fs.EntryType","virtax.control.inside.Signal","virtax.control.inside.Line.Stream","virtax.control.license.Feature","virtax.control.license.Terms","virtax.control.license.Rejection","virtax.control.machine.MoveProgress.Step","virtax.control.usage_reports.NodeKind","virtax.control.usage_reports.Because","virtax.machine.OverLimit.What","virtax.machine.RuleNotRead.What","virtax.machine.NoTargets.Missing","virtax.machine.Kind","virtax.machine.Rule.Action","virtax.machine.Rule.Protocol","virtax.machine.WhenItEnds","virtax.machine.Boot.By","virtax.machine.Architecture","virtax.machine.InterruptController","virtax.machine.Phase","virtax.cluster.Protocol","virtax.cluster.RangeUse","virtax.cluster.Mode","virtax.cluster.RecordKind","virtax.cluster.DnsRecord.By","virtax.cluster.Challenge","virtax.cluster.Certificate.State","virtax.cluster.OwnName.Program","virtax.cluster.NodeKind","virtax.cluster.Found","virtax.cluster.Proof","virtax.cluster.ChainLayer.Is","virtax.cluster.Membership","virtax.cluster.Placement","virtax.cluster.Health","virtax.cluster.Doing","virtax.cluster.Hook"],"services":["virtax.control.access.Access","virtax.control.certificate.Certificate","virtax.control.cluster.Cluster","virtax.control.disk.Disk","virtax.control.fs.Fs","virtax.control.gateway.Gateway","virtax.control.guest_service.GuestService","virtax.control.host.Host","virtax.control.host_service.HostService","virtax.control.inside.Inside","virtax.control.issuer.Issuer","virtax.control.license.License","virtax.control.machine.Machine","virtax.control.network.Network","virtax.control.point.Point","virtax.control.port.Port","virtax.control.range.Range","virtax.control.registry.RegistryCredential","virtax.control.secret.Secret","virtax.control.usage_reports.UsageReports","virtax.control.zone.Zone"]},"hosted":{"messages":["virtax.cluster.WhoIsRequest","virtax.cluster.HostedCallStart","virtax.cluster.HostedChunk","virtax.cluster.HostedCallRequest","virtax.cluster.Control","virtax.cluster.Ingress","virtax.cluster.Worker","virtax.cluster.Learner","virtax.cluster.Node","virtax.cluster.Member","virtax.cluster.Holding","virtax.cluster.WorkerPool","virtax.cluster.Change","virtax.cluster.TraceContext","virtax.cluster.Agreed","virtax.cluster.Arriving","virtax.cluster.Placed","virtax.cluster.LastCalledOff","virtax.cluster.CalledOff","virtax.cluster.Wanted","virtax.cluster.Transition","virtax.cluster.State","virtax.cluster.WaitingSaid","virtax.cluster.WaitingWords","virtax.cluster.TakenIn","virtax.cluster.Counter","virtax.cluster.Listener","virtax.cluster.ImageLayer","virtax.cluster.KeptStore","virtax.cluster.KeptKey","virtax.cluster.KeptSession","virtax.cluster.Making","virtax.cluster.ReadyDisk","virtax.cluster.TakenHere","virtax.cluster.Regions","virtax.cluster.Ended","virtax.cluster.Reported","virtax.cluster.Reported.Granted","virtax.cluster.Reported.Frozen","virtax.cluster.Reported.Here","virtax.cluster.Reported.Gone","virtax.cluster.Reported.Failed","virtax.cluster.Reported.Resolved","virtax.cluster.Reported.Unreadable","virtax.cluster.Reported.Moved","virtax.cluster.Reported.Stayed","virtax.cluster.Reported.Dropped","virtax.cluster.Reported.GivenBack","virtax.cluster.Reported.Local","virtax.cluster.Reported.RoomWanted","virtax.cluster.Reported.RoomGiven","virtax.cluster.Reported.DiskWaiting","virtax.cluster.Reported.Waiting","virtax.cluster.Reported.Reached","virtax.cluster.Reported.Lost","virtax.cluster.Reported.Found","virtax.cluster.Places","virtax.cluster.ReportsUpTo","virtax.cluster.ReportedMany","virtax.cluster.ReportOutcomes","virtax.cluster.ReportOutcomes.Answered","virtax.cluster.ReportOutcomes.Refused","virtax.cluster.ReportOutcomes.Outcome","virtax.cluster.KeptNetwork","virtax.cluster.NodeNameTooLong","virtax.cluster.WorkerNotAtAnIpv4Address","virtax.cluster.RangeConfig","virtax.cluster.Dns","virtax.cluster.IngressConfig","virtax.cluster.Range","virtax.cluster.Range.Held","virtax.cluster.Target","virtax.cluster.PublicPort","virtax.cluster.NoSuchRange","virtax.cluster.NoSuchPort","virtax.cluster.NotInRange","virtax.cluster.NotForPorts","virtax.cluster.PortNotGiven","virtax.cluster.PortTaken","virtax.cluster.NoFreePort","virtax.cluster.HostTarget","virtax.cluster.Host","virtax.cluster.Host.ByCluster","virtax.cluster.Host.ByOwner","virtax.cluster.NoSuchHost","virtax.cluster.HostNameTaken","virtax.cluster.Unneeded","virtax.cluster.DnsRecord","virtax.cluster.Zone","virtax.cluster.NoSuchZone","virtax.cluster.NoSuchRecord","virtax.cluster.ZoneTaken","virtax.cluster.NotInZone","virtax.cluster.MadeByCluster","virtax.cluster.AliasAlone","virtax.cluster.ZoneInUse","virtax.cluster.SshKey","virtax.cluster.Gateway","virtax.cluster.Gateway.HostKey","virtax.cluster.KeptGateway","virtax.cluster.NoSuchGateway","virtax.cluster.NoSuchSshKey","virtax.cluster.NotAKey","virtax.cluster.NotABlock","virtax.cluster.KeyTwice","virtax.cluster.Ca","virtax.cluster.Acme","virtax.cluster.Acme.Account","virtax.cluster.Issuer","virtax.cluster.IssuerSeen","virtax.cluster.IssuerSeen.Ca","virtax.cluster.IssuerSeen.Acme","virtax.cluster.IssuerSeen.Acme.Account","virtax.cluster.Certificate","virtax.cluster.Certificate.FromSecrets","virtax.cluster.Certificate.FromIssuer","virtax.cluster.KeptCertificate","virtax.cluster.ShownPair","virtax.cluster.Ordered","virtax.cluster.OwnName","virtax.cluster.Http01","virtax.cluster.AcmeAccount","virtax.cluster.DnsProof","virtax.cluster.NoSuchIssuer","virtax.cluster.NoSuchCertificate","virtax.cluster.NoIssuer","virtax.cluster.OutsideZones","virtax.cluster.NotCovered","virtax.cluster.CannotProveWildcard","virtax.cluster.NotACertificate","virtax.cluster.NotIssued","virtax.cluster.CertificateInUse","virtax.cluster.Provider","virtax.cluster.Person","virtax.cluster.ApiKey","virtax.cluster.SignInAttempt","virtax.cluster.ApprovedPairing","virtax.cluster.WaitingPairing","virtax.cluster.NotWaiting","virtax.cluster.TooManyWaiting","virtax.cluster.NoAddressFree","virtax.cluster.StoredLayerName","virtax.cluster.ChainLayer","virtax.cluster.Volume","virtax.cluster.HeldCapture","virtax.cluster.LeftLayer","virtax.cluster.LiveLeft","virtax.cluster.Segment","virtax.cluster.Segment.Free","virtax.cluster.Segment.Held","virtax.cluster.Segment.Sealed","virtax.cluster.StoredLayer","virtax.cluster.MemoryRegion","virtax.cluster.TakenDisk","virtax.cluster.Taken","virtax.cluster.PointTaken","virtax.cluster.MachineRegion","virtax.cluster.JoinNode","virtax.cluster.CannotFollow","virtax.cluster.NodeNameTaken","virtax.cluster.DrainNode","virtax.cluster.ExcludeNode","virtax.cluster.IncludeNode","virtax.cluster.LeaveNode","virtax.cluster.UndrainNode","virtax.cluster.FoundHealth","virtax.cluster.LeaderElected","virtax.cluster.CreateNetwork","virtax.cluster.UpdateNetwork","virtax.cluster.RemoveNetwork","virtax.cluster.CreateDisk","virtax.cluster.ImageCredentials","virtax.cluster.DiskFromImage","virtax.cluster.KeptCredential","virtax.cluster.CreateCredential","virtax.cluster.UpdateCredential","virtax.cluster.NodeHeld","virtax.cluster.RemoveCredential","virtax.cluster.DiskFromUrl","virtax.cluster.CopyDisk","virtax.cluster.GrowDisk","virtax.cluster.UpdateDisk","virtax.cluster.RemoveDisk","virtax.cluster.NewNet","virtax.cluster.SetNames","virtax.cluster.NewDevice","virtax.cluster.CreateMachine","virtax.cluster.UpdateMachine","virtax.cluster.RemoveMachine","virtax.cluster.StartMachine","virtax.cluster.StopMachine","virtax.cluster.PauseMachine","virtax.cluster.ResumeMachine","virtax.cluster.HibernateMachine","virtax.cluster.WakeMachine","virtax.cluster.CapturedDisk","virtax.cluster.CaptureMachine","virtax.cluster.MoveMachine","virtax.cluster.ResizeMachine","virtax.cluster.PlugDevice","virtax.cluster.UnplugDevice","virtax.cluster.SetEgress","virtax.cluster.SetEnvironment","virtax.cluster.SetServices","virtax.cluster.UpdatePoint","virtax.cluster.RemovePoint","virtax.cluster.CreateStore","virtax.cluster.UpdateStore","virtax.cluster.SetSecret","virtax.cluster.SetAllSecrets","virtax.cluster.JudgeCertificates","virtax.cluster.CertificateJudged","virtax.cluster.RemoveSecret","virtax.cluster.RemoveStore","virtax.cluster.CreateKey","virtax.cluster.UpdateKey","virtax.cluster.RevokeKey","virtax.cluster.BeginSignIn","virtax.cluster.TakeSignIn","virtax.cluster.Pair","virtax.cluster.ApprovePairing","virtax.cluster.TakePairing","virtax.cluster.StartSession","virtax.cluster.SignOut","virtax.cluster.Removed","virtax.cluster.Left","virtax.cluster.Revoked","virtax.cluster.SignedOut","virtax.cluster.Started","virtax.cluster.Noted","virtax.cluster.Repeated","virtax.cluster.NoSuchNode","virtax.cluster.NotDrained","virtax.cluster.NotWorker","virtax.cluster.NotItsWorker","virtax.cluster.Switch","virtax.cluster.Switch.Volume","virtax.cluster.NotArriving","virtax.cluster.RunsThere","virtax.cluster.NotSwitched","virtax.cluster.NoSuchKey","virtax.cluster.Malformed","virtax.cluster.Allocation","virtax.cluster.AllocatePort","virtax.cluster.UpdatePort","virtax.cluster.PointPort","virtax.cluster.AllowPort","virtax.cluster.ReleasePort","virtax.cluster.NewSshKey","virtax.cluster.CreateGateway","virtax.cluster.UpdateGateway","virtax.cluster.PointGateway","virtax.cluster.AllowGateway","virtax.cluster.AuthorizeSshKey","virtax.cluster.RevokeSshKey","virtax.cluster.RemoveGateway","virtax.cluster.IssuerChosen","virtax.cluster.IssuedFor","virtax.cluster.HostCertificate","virtax.cluster.CreateHost","virtax.cluster.UpdateHost","virtax.cluster.PointHost","virtax.cluster.CertifyHost","virtax.cluster.AllowHost","virtax.cluster.ProxyHost","virtax.cluster.RemoveHost","virtax.cluster.CreateZone","virtax.cluster.HostResolved","virtax.cluster.ZoneDelegated","virtax.cluster.SetOwnNames","virtax.cluster.SetOwnNames.Named","virtax.cluster.UpdateZone","virtax.cluster.SetRecord","virtax.cluster.UnsetRecord","virtax.cluster.RemoveZone","virtax.cluster.GivenCertificate","virtax.cluster.IssueCertificate","virtax.cluster.UpdateCertificate","virtax.cluster.RenewCertificate","virtax.cluster.RemoveCertificate","virtax.cluster.SegmentTaken","virtax.cluster.RangeHeld","virtax.cluster.Applies","virtax.cluster.BringBack","virtax.cluster.RaiseRules","virtax.cluster.Built","virtax.cluster.Sized","virtax.cluster.HasSaid","virtax.cluster.EndpointSaid","virtax.cluster.EndpointSeen","virtax.cluster.LinkSeen","virtax.cluster.Identify","virtax.cluster.SetLicense","virtax.cluster.Capacity","virtax.cluster.PoolSeen","virtax.cluster.RoomHanded","virtax.cluster.PoolFull","virtax.cluster.SegmentAt","virtax.cluster.PlaceRun","virtax.cluster.PoolStretch","virtax.cluster.Overcommit","virtax.cluster.HoldAddresses","virtax.cluster.CertificateIssued","virtax.cluster.CertificateFailed","virtax.cluster.CertificateOrdered","virtax.cluster.Prove","virtax.cluster.Proved","virtax.cluster.WakeForHost","virtax.cluster.DiskInDoubt","virtax.cluster.NotHibernated","virtax.cluster.HostDoesNotWake","virtax.cluster.NotItsVolume","virtax.cluster.Pin","virtax.cluster.PinnedSaid","virtax.cluster.PinLacking","virtax.machine.Block","virtax.machine.Net","virtax.machine.Boot","virtax.machine.Most","virtax.machine.Machine","virtax.machine.NoBootBlock","virtax.machine.NoSuchMachine","virtax.machine.WrongPhase","virtax.machine.NameInUse","virtax.machine.NoSuchDevice","virtax.machine.NotAStep","virtax.machine.NotASignal","virtax.machine.OverMost","virtax.machine.WrongFittings","virtax.machine.NoTap","virtax.machine.BootBlockStays","virtax.machine.CannotStart","virtax.machine.CannotSave","virtax.machine.Labels","virtax.machine.Tags","virtax.machine.Described","virtax.machine.Made","virtax.machine.Matching","virtax.machine.OverLimit","virtax.machine.NotAName","virtax.machine.RuleNotRead","virtax.machine.Network","virtax.machine.Extern","virtax.machine.Evpn","virtax.machine.ExternChange","virtax.machine.EvpnChange","virtax.machine.Targets","virtax.machine.ExternSeen","virtax.machine.EvpnSeen","virtax.machine.Routes","virtax.machine.Sessions","virtax.machine.NotAVni","virtax.machine.NotATarget","virtax.machine.NoTargets","virtax.machine.NoRangeGiven","virtax.machine.InOwnAddresses","virtax.machine.NotConnected","virtax.machine.NetConnected","virtax.machine.NoEndpointThere","virtax.machine.ReservedInTheFabric","virtax.machine.NotOfTheNetwork","virtax.machine.RangeTaken","virtax.machine.NotInAddresses","virtax.machine.ImageSays","virtax.machine.Disk","virtax.machine.Pinned","virtax.machine.PortRange","virtax.machine.PortOrRange","virtax.machine.Rule","virtax.machine.Rules","virtax.machine.Egress","virtax.machine.BlockDevice","virtax.machine.NetDevice","virtax.machine.Device","virtax.machine.Size","virtax.machine.MostGiven","virtax.machine.Shape","virtax.machine.Run","virtax.machine.SecretRef","virtax.machine.EnvValue","virtax.machine.SecretFile","virtax.machine.Environment","virtax.machine.UsesService","virtax.machine.Inside","virtax.machine.FromOci","virtax.machine.FromEfi","virtax.machine.Needs","virtax.machine.Has","virtax.machine.FromPoint","virtax.machine.Start","virtax.machine.PointDisk","virtax.machine.Point","virtax.machine.PointFailed","virtax.machine.NoSuchNetwork","virtax.machine.NoSuchDisk","virtax.machine.NoSuchPoint","virtax.machine.NetworkInUse","virtax.machine.DiskInUse","virtax.machine.DiskFrozen","virtax.machine.DiskHeld","virtax.machine.DiskNotLetGo","virtax.machine.DiskLost","virtax.machine.DiskNotWhole","virtax.machine.NeverReady","virtax.machine.NotMoving","virtax.machine.NotReady","virtax.machine.NameTwice","virtax.machine.NothingToRun","virtax.machine.NotSmaller","virtax.machine.Mismatch","virtax.machine.AddressTaken","virtax.machine.NoInit","virtax.machine.WorkerOtherArchitecture","virtax.machine.NoRoomToPin","virtax.machine.NoRoom","virtax.machine.Lacking","virtax.machine.InterruptControllerLacking","virtax.machine.GicV2Processors","virtax.machine.NoInterruptControllerThere","virtax.machine.ArchitectureLacking","virtax.machine.NoFirmwareThere","virtax.machine.NoPlugThere","virtax.machine.OtherArchitecture","virtax.machine.SecretStore","virtax.machine.NoSuchStore","virtax.machine.RegistryCredential","virtax.machine.NoSuchCredential","virtax.machine.OtherRegistry","virtax.machine.NoSuchSecret","virtax.machine.SecretInUse","virtax.machine.StoreInUse","virtax.machine.AddressBlocks","google.protobuf.Timestamp"],"enums":["virtax.cluster.Membership","virtax.cluster.Placement","virtax.cluster.Health","virtax.cluster.Doing","virtax.cluster.Protocol","virtax.cluster.RangeUse","virtax.cluster.Mode","virtax.cluster.RecordKind","virtax.cluster.DnsRecord.By","virtax.cluster.Challenge","virtax.cluster.Certificate.State","virtax.cluster.OwnName.Program","virtax.cluster.ChainLayer.Is","virtax.cluster.NodeKind","virtax.cluster.Found","virtax.cluster.Proof","virtax.machine.Boot.By","virtax.machine.Architecture","virtax.machine.InterruptController","virtax.machine.Phase","virtax.machine.OverLimit.What","virtax.machine.RuleNotRead.What","virtax.machine.NoTargets.Missing","virtax.machine.Kind","virtax.machine.Rule.Action","virtax.machine.Rule.Protocol","virtax.machine.WhenItEnds"],"services":["virtax.cluster.Hosted"]},"guest":{"messages":["virtax.init.ConfigureRequest","virtax.init.ConfigureAnswer","virtax.init.HookRequest","virtax.init.HookAnswer","virtax.init.Chunk","virtax.init.Run","virtax.init.File","virtax.init.Mount","virtax.init.UsesService","virtax.init.NetSettings","virtax.init.BeginRequest","virtax.init.BeginAnswer","virtax.init.Terminal","virtax.init.Resize","virtax.init.Typed","virtax.init.ExecRequest","virtax.init.JoinRequest","virtax.init.ExecNameTaken","virtax.init.NoSuchExec","virtax.init.ForgetRequest","virtax.init.ForgetAnswer","virtax.init.Taken","virtax.init.Joined","virtax.init.Exited","virtax.init.Written","virtax.init.Port","virtax.init.Place","virtax.init.TunnelRequest","virtax.init.ListenRequest","virtax.init.ListenAnswer","virtax.init.AcceptRequest","virtax.init.LogsRequest","virtax.init.Line","virtax.init.CallRequest","virtax.init.ToldRequest","virtax.init.ToldAnswer","virtax.init.EndedRequest","virtax.init.EndedAnswer","virtax.init.End","virtax.init.StopRequest","virtax.init.StopAnswer","virtax.init.NoSuchService","virtax.init.NoSuchUser","virtax.init.InUse","virtax.init.NotAllowed","virtax.init.NoUserSaid","virtax.init.NoSuchConnection","virtax.init.NothingListens","virtax.init.DiskBusy","google.protobuf.Timestamp"],"enums":["virtax.init.Why","virtax.init.WhenItEnds","virtax.init.Signal","virtax.init.Stream","virtax.init.Hook"],"services":["virtax.init.Guest","virtax.init.Init"]},"status":{"messages":["google.rpc.Status","google.rpc.Any"],"enums":[],"services":[]}};
++export const sets: Record<string, { messages: string[]; enums: string[]; services: string[] }> = {"control":{"messages":["virtax.control.access.Session","virtax.control.access.ProviderRequest","virtax.control.access.ProviderAnswer","virtax.control.access.BeginRequest","virtax.control.access.BeginAnswer","virtax.control.access.FinishRequest","virtax.control.access.PairRequest","virtax.control.access.PairAnswer","virtax.control.access.PairingRequest","virtax.control.access.PairingAnswer","virtax.control.access.ApproveRequest","virtax.control.access.ApproveAnswer","virtax.control.access.PairedRequest","virtax.control.access.MeRequest","virtax.control.access.MeAnswer","virtax.control.access.SignOutRequest","virtax.control.access.SignOutAnswer","virtax.control.access.CreateKeyRequest","virtax.control.access.CreateKeyAnswer","virtax.control.access.GetKeyRequest","virtax.control.access.ListKeysRequest","virtax.control.access.ListKeysAnswer","virtax.control.access.UpdateKeyRequest","virtax.control.access.RevokeKeyRequest","virtax.control.access.RevokeKeyAnswer","virtax.control.access.Unproven","virtax.control.access.NeedsPerson","virtax.control.access.Refused","virtax.control.access.NoProvider","virtax.control.access.IssuerNotHttps","virtax.control.access.NoSuchAttempt","virtax.control.access.TooManyWaiting","virtax.control.access.NotAdmitted","virtax.control.access.NoSuchPairing","virtax.control.access.NoSuchKey","virtax.control.certificate.GivenRequest","virtax.control.certificate.IssueRequest","virtax.control.certificate.GetRequest","virtax.control.certificate.ListRequest","virtax.control.certificate.ListAnswer","virtax.control.certificate.UpdateRequest","virtax.control.certificate.ReadyRequest","virtax.control.certificate.RenewRequest","virtax.control.certificate.RemoveRequest","virtax.control.certificate.RemoveAnswer","virtax.control.cluster.NoSuchNode","virtax.control.cluster.NotDrained","virtax.control.cluster.NotWorker","virtax.control.cluster.JoinRequest","virtax.control.cluster.DrainRequest","virtax.control.cluster.ExcludeRequest","virtax.control.cluster.IncludeRequest","virtax.control.cluster.LeaveRequest","virtax.control.cluster.LeaveAnswer","virtax.control.cluster.NodesRequest","virtax.control.cluster.NodesAnswer","virtax.control.cluster.NodeRequest","virtax.control.cluster.NodeAnswer","virtax.control.cluster.UndrainRequest","virtax.control.cluster.VersionRequest","virtax.control.cluster.VersionAnswer","virtax.control.cluster.Raise","virtax.control.cluster.RaiseWaitsFor","virtax.control.cluster.LeadershipRequest","virtax.control.cluster.LeadershipAnswer","virtax.control.cluster.EventsRequest","virtax.control.cluster.Event","virtax.control.cluster.MachineCreated","virtax.control.cluster.MachineRemoved","virtax.control.cluster.MachinePhase","virtax.control.cluster.PointFailed","virtax.control.cluster.MachineCalledOff","virtax.control.cluster.MachineMoved","virtax.control.cluster.DiskCreated","virtax.control.cluster.DiskReady","virtax.control.cluster.DiskRemoved","virtax.control.cluster.PointCaptured","virtax.control.cluster.PointReady","virtax.control.cluster.PointRemoved","virtax.control.cluster.NetworkCreated","virtax.control.cluster.NetworkRemoved","virtax.control.cluster.NodeJoined","virtax.control.cluster.NodeLeft","virtax.control.cluster.NodeMembership","virtax.control.cluster.NodeHealth","virtax.control.cluster.NodePlacement","virtax.control.cluster.LeaderElected","virtax.control.cluster.Changed","virtax.control.cluster.PoolRequest","virtax.control.cluster.PoolAnswer","virtax.control.cluster.PoolVolumeSeen","virtax.control.cluster.PoolHandedTo","virtax.control.cluster.TotalsRequest","virtax.control.cluster.Totals","virtax.control.cluster.ArchitectureTotals","virtax.control.disk.CreateRequest","virtax.control.disk.Credentials","virtax.control.disk.FromImageRequest","virtax.control.disk.FromUrlRequest","virtax.control.disk.CopyRequest","virtax.control.disk.GrowRequest","virtax.control.disk.GetRequest","virtax.control.disk.ListRequest","virtax.control.disk.ListAnswer","virtax.control.disk.UpdateRequest","virtax.control.disk.ReadyRequest","virtax.control.disk.RemoveRequest","virtax.control.disk.RemoveAnswer","virtax.control.disk.PinRequest","virtax.control.disk.UnpinRequest","virtax.control.fs.Entry","virtax.control.fs.End","virtax.control.fs.Read","virtax.control.fs.Chunk","virtax.control.fs.ReadRequest","virtax.control.fs.WriteStart","virtax.control.fs.WriteRequest","virtax.control.fs.StatRequest","virtax.control.fs.ListRequest","virtax.control.fs.MkdirRequest","virtax.control.fs.RemoveRequest","virtax.control.fs.RemoveAnswer","virtax.control.fs.RenameRequest","virtax.control.fs.RealpathRequest","virtax.control.fs.RealpathAnswer","virtax.control.fs.NotFound","virtax.control.fs.Denied","virtax.control.fs.Exists","virtax.control.fs.IsDirectory","virtax.control.fs.NotDirectory","virtax.control.fs.NotEmpty","virtax.control.fs.NotRegular","virtax.control.fs.Busy","virtax.control.fs.CrossDevice","virtax.control.fs.ReadOnly","virtax.control.fs.Loop","virtax.control.fs.TooLong","virtax.control.fs.BadPath","virtax.control.fs.SizeMismatch","virtax.control.fs.NoSpace","virtax.control.fs.IoError","virtax.control.fs.NoSuchUser","virtax.control.gateway.GatewayKey","virtax.control.gateway.CreateRequest","virtax.control.gateway.GetRequest","virtax.control.gateway.ListRequest","virtax.control.gateway.ListAnswer","virtax.control.gateway.UpdateRequest","virtax.control.gateway.PointRequest","virtax.control.gateway.AllowRequest","virtax.control.gateway.AuthorizeRequest","virtax.control.gateway.RevokeRequest","virtax.control.gateway.RevokeAnswer","virtax.control.gateway.RemoveRequest","virtax.control.gateway.RemoveAnswer","virtax.control.guest_service.GetRequest","virtax.control.guest_service.ListRequest","virtax.control.guest_service.ListAnswer","virtax.control.host.CertificateChoice","virtax.control.host.CreateRequest","virtax.control.host.GetRequest","virtax.control.host.ListRequest","virtax.control.host.ListAnswer","virtax.control.host.UpdateRequest","virtax.control.host.PointRequest","virtax.control.host.CertifyRequest","virtax.control.host.AllowRequest","virtax.control.host.ProxyProtocolRequest","virtax.control.host.ReadyRequest","virtax.control.host.RemoveRequest","virtax.control.host.RemoveAnswer","virtax.control.host_service.GetRequest","virtax.control.host_service.ListRequest","virtax.control.host_service.ListAnswer","virtax.control.inside.Chunk","virtax.control.inside.Terminal","virtax.control.inside.Exec","virtax.control.inside.Resize","virtax.control.inside.Typed","virtax.control.inside.Exited","virtax.control.inside.Written","virtax.control.inside.Taken","virtax.control.inside.Joined","virtax.control.inside.Line","virtax.control.inside.ExecStart","virtax.control.inside.ExecRequest","virtax.control.inside.JoinStart","virtax.control.inside.JoinRequest","virtax.control.inside.ExecNameTaken","virtax.control.inside.NoSuchExec","virtax.control.inside.Port","virtax.control.inside.TunnelStart","virtax.control.inside.TunnelRequest","virtax.control.inside.LogsRequest","virtax.control.inside.CallStart","virtax.control.inside.CallRequest","virtax.control.inside.EnvironmentRequest","virtax.control.inside.ServicesRequest","virtax.control.inside.Unreachable","virtax.control.inside.NoSuchUser","virtax.control.inside.NothingListens","virtax.control.inside.NoSuchService","virtax.control.issuer.GetRequest","virtax.control.issuer.GetAnswer","virtax.control.issuer.ListRequest","virtax.control.issuer.ListAnswer","virtax.control.license.LicenseNamed","virtax.control.license.LicenseSeen","virtax.control.license.LicenseSeen.Unheld","virtax.control.license.LicenseSeen.Held","virtax.control.license.LicenseSeen.Refused","virtax.control.license.InstallRequest","virtax.control.license.GetRequest","virtax.control.license.RemoveRequest","virtax.control.license.NotTaken","virtax.control.license.NoLicense","virtax.control.machine.Chunk","virtax.control.machine.CreateRequest","virtax.control.machine.GetRequest","virtax.control.machine.ListRequest","virtax.control.machine.ListAnswer","virtax.control.machine.UpdateRequest","virtax.control.machine.RemoveRequest","virtax.control.machine.RemoveAnswer","virtax.control.machine.StartRequest","virtax.control.machine.StopRequest","virtax.control.machine.PauseRequest","virtax.control.machine.ResumeRequest","virtax.control.machine.HibernateRequest","virtax.control.machine.WakeRequest","virtax.control.machine.NotBuilt","virtax.control.machine.CaptureRequest","virtax.control.machine.MoveRequest","virtax.control.machine.ResizeRequest","virtax.control.machine.PlugRequest","virtax.control.machine.UnplugRequest","virtax.control.machine.NamesRequest","virtax.control.machine.EgressRequest","virtax.control.machine.ConsoleRequest","virtax.control.machine.NotASpan","virtax.control.machine.BackRequest","virtax.control.machine.NotArriving","virtax.control.machine.NotHeard","virtax.control.machine.NotSettled","virtax.control.machine.RulesNotAgreed","virtax.control.machine.MovingRequest","virtax.control.machine.MoveProgress","virtax.control.network.CreateRequest","virtax.control.network.GetRequest","virtax.control.network.ListRequest","virtax.control.network.ListAnswer","virtax.control.network.UpdateRequest","virtax.control.network.RemoveRequest","virtax.control.network.RemoveAnswer","virtax.control.point.GetRequest","virtax.control.point.ListRequest","virtax.control.point.ListAnswer","virtax.control.point.UpdateRequest","virtax.control.point.ReadyRequest","virtax.control.point.RemoveRequest","virtax.control.point.RemoveAnswer","virtax.control.point.PinRequest","virtax.control.point.UnpinRequest","virtax.control.port.AllocateRequest","virtax.control.port.GetRequest","virtax.control.port.ListRequest","virtax.control.port.ListAnswer","virtax.control.port.UpdateRequest","virtax.control.port.PointRequest","virtax.control.port.AllowRequest","virtax.control.port.ReleaseRequest","virtax.control.port.ReleaseAnswer","virtax.control.port.NotAPort","virtax.control.range.GetRequest","virtax.control.range.ListRequest","virtax.control.range.ListAnswer","virtax.control.registry.CreateRequest","virtax.control.registry.GetRequest","virtax.control.registry.ListRequest","virtax.control.registry.ListAnswer","virtax.control.registry.UpdateRequest","virtax.control.registry.RemoveRequest","virtax.control.registry.RemoveAnswer","virtax.control.secret.CreateStoreRequest","virtax.control.secret.GetStoreRequest","virtax.control.secret.ListStoresRequest","virtax.control.secret.ListStoresAnswer","virtax.control.secret.UpdateStoreRequest","virtax.control.secret.SetRequest","virtax.control.secret.SetAllRequest","virtax.control.secret.RemoveRequest","virtax.control.secret.RemoveStoreRequest","virtax.control.secret.RemoveStoreAnswer","virtax.control.secret.GetRequest","virtax.control.secret.ListRequest","virtax.control.secret.ListAnswer","virtax.control.secret.SecretSeen","virtax.control.usage_reports.GetRequest","virtax.control.usage_reports.NodeSize","virtax.control.usage_reports.ReportLicense","virtax.control.usage_reports.ReportLicense.Unheld","virtax.control.usage_reports.ReportLicense.Held","virtax.control.usage_reports.UsageReport","virtax.control.usage_reports.Reporting","virtax.control.zone.CreateRequest","virtax.control.zone.GetRequest","virtax.control.zone.ListRequest","virtax.control.zone.ListAnswer","virtax.control.zone.UpdateRequest","virtax.control.zone.SetRequest","virtax.control.zone.UnsetRequest","virtax.control.zone.RemoveRequest","virtax.control.zone.RemoveAnswer","virtax.machine.Labels","virtax.machine.Tags","virtax.machine.Described","virtax.machine.Made","virtax.machine.Matching","virtax.machine.OverLimit","virtax.machine.NotAName","virtax.machine.RuleNotRead","virtax.machine.Network","virtax.machine.Extern","virtax.machine.Evpn","virtax.machine.ExternChange","virtax.machine.EvpnChange","virtax.machine.Targets","virtax.machine.ExternSeen","virtax.machine.EvpnSeen","virtax.machine.Routes","virtax.machine.Sessions","virtax.machine.NotAVni","virtax.machine.NotATarget","virtax.machine.NoTargets","virtax.machine.NoRangeGiven","virtax.machine.InOwnAddresses","virtax.machine.NotConnected","virtax.machine.NetConnected","virtax.machine.NoEndpointThere","virtax.machine.ReservedInTheFabric","virtax.machine.NotOfTheNetwork","virtax.machine.RangeTaken","virtax.machine.NotInAddresses","virtax.machine.ImageSays","virtax.machine.Disk","virtax.machine.Pinned","virtax.machine.PortRange","virtax.machine.PortOrRange","virtax.machine.Rule","virtax.machine.Rules","virtax.machine.Egress","virtax.machine.BlockDevice","virtax.machine.NetDevice","virtax.machine.Device","virtax.machine.Size","virtax.machine.MostGiven","virtax.machine.Shape","virtax.machine.Run","virtax.machine.SecretRef","virtax.machine.EnvValue","virtax.machine.SecretFile","virtax.machine.Environment","virtax.machine.UsesService","virtax.machine.Inside","virtax.machine.FromOci","virtax.machine.FromEfi","virtax.machine.Needs","virtax.machine.Has","virtax.machine.FromPoint","virtax.machine.Start","virtax.machine.PointDisk","virtax.machine.Point","virtax.machine.PointFailed","virtax.machine.NoSuchNetwork","virtax.machine.NoSuchDisk","virtax.machine.NoSuchPoint","virtax.machine.NetworkInUse","virtax.machine.DiskInUse","virtax.machine.DiskFrozen","virtax.machine.DiskHeld","virtax.machine.DiskNotLetGo","virtax.machine.DiskLost","virtax.machine.DiskNotWhole","virtax.machine.NeverReady","virtax.machine.NotMoving","virtax.machine.NotReady","virtax.machine.NameTwice","virtax.machine.NothingToRun","virtax.machine.NotSmaller","virtax.machine.Mismatch","virtax.machine.AddressTaken","virtax.machine.NoInit","virtax.machine.WorkerOtherArchitecture","virtax.machine.NoRoomToPin","virtax.machine.NoRoom","virtax.machine.Lacking","virtax.machine.InterruptControllerLacking","virtax.machine.GicV2Processors","virtax.machine.NoInterruptControllerThere","virtax.machine.ArchitectureLacking","virtax.machine.NoFirmwareThere","virtax.machine.NoPlugThere","virtax.machine.OtherArchitecture","virtax.machine.SecretStore","virtax.machine.NoSuchStore","virtax.machine.RegistryCredential","virtax.machine.NoSuchCredential","virtax.machine.OtherRegistry","virtax.machine.NoSuchSecret","virtax.machine.SecretInUse","virtax.machine.StoreInUse","virtax.machine.AddressBlocks","virtax.machine.Block","virtax.machine.Net","virtax.machine.Boot","virtax.machine.Most","virtax.machine.Machine","virtax.machine.NoBootBlock","virtax.machine.NoSuchMachine","virtax.machine.WrongPhase","virtax.machine.NameInUse","virtax.machine.NoSuchDevice","virtax.machine.NotAStep","virtax.machine.NotASignal","virtax.machine.OverMost","virtax.machine.WrongFittings","virtax.machine.NoTap","virtax.machine.BootBlockStays","virtax.machine.CannotStart","virtax.machine.CannotSave","virtax.machine.SkipRequest","virtax.machine.SkipStart","virtax.machine.SkipOrder","virtax.machine.StandStill","virtax.machine.GoOn","virtax.machine.SkipAnswer","virtax.cluster.Provider","virtax.cluster.Person","virtax.cluster.ApiKey","virtax.cluster.SignInAttempt","virtax.cluster.ApprovedPairing","virtax.cluster.WaitingPairing","virtax.cluster.NotWaiting","virtax.cluster.TooManyWaiting","virtax.cluster.NoAddressFree","virtax.cluster.RangeConfig","virtax.cluster.Dns","virtax.cluster.IngressConfig","virtax.cluster.Range","virtax.cluster.Range.Held","virtax.cluster.Target","virtax.cluster.PublicPort","virtax.cluster.NoSuchRange","virtax.cluster.NoSuchPort","virtax.cluster.NotInRange","virtax.cluster.NotForPorts","virtax.cluster.PortNotGiven","virtax.cluster.PortTaken","virtax.cluster.NoFreePort","virtax.cluster.HostTarget","virtax.cluster.Host","virtax.cluster.Host.ByCluster","virtax.cluster.Host.ByOwner","virtax.cluster.NoSuchHost","virtax.cluster.HostNameTaken","virtax.cluster.Unneeded","virtax.cluster.DnsRecord","virtax.cluster.Zone","virtax.cluster.NoSuchZone","virtax.cluster.NoSuchRecord","virtax.cluster.ZoneTaken","virtax.cluster.NotInZone","virtax.cluster.MadeByCluster","virtax.cluster.AliasAlone","virtax.cluster.ZoneInUse","virtax.cluster.SshKey","virtax.cluster.Gateway","virtax.cluster.Gateway.HostKey","virtax.cluster.KeptGateway","virtax.cluster.NoSuchGateway","virtax.cluster.NoSuchSshKey","virtax.cluster.NotAKey","virtax.cluster.NotABlock","virtax.cluster.KeyTwice","virtax.cluster.Ca","virtax.cluster.Acme","virtax.cluster.Acme.Account","virtax.cluster.Issuer","virtax.cluster.IssuerSeen","virtax.cluster.IssuerSeen.Ca","virtax.cluster.IssuerSeen.Acme","virtax.cluster.IssuerSeen.Acme.Account","virtax.cluster.Certificate","virtax.cluster.Certificate.FromSecrets","virtax.cluster.Certificate.FromIssuer","virtax.cluster.KeptCertificate","virtax.cluster.ShownPair","virtax.cluster.Ordered","virtax.cluster.OwnName","virtax.cluster.Http01","virtax.cluster.AcmeAccount","virtax.cluster.DnsProof","virtax.cluster.NoSuchIssuer","virtax.cluster.NoSuchCertificate","virtax.cluster.NoIssuer","virtax.cluster.OutsideZones","virtax.cluster.NotCovered","virtax.cluster.CannotProveWildcard","virtax.cluster.NotACertificate","virtax.cluster.NotIssued","virtax.cluster.CertificateInUse","virtax.cluster.JoinNode","virtax.cluster.CannotFollow","virtax.cluster.NodeNameTaken","virtax.cluster.DrainNode","virtax.cluster.ExcludeNode","virtax.cluster.IncludeNode","virtax.cluster.LeaveNode","virtax.cluster.UndrainNode","virtax.cluster.FoundHealth","virtax.cluster.LeaderElected","virtax.cluster.CreateNetwork","virtax.cluster.UpdateNetwork","virtax.cluster.RemoveNetwork","virtax.cluster.CreateDisk","virtax.cluster.ImageCredentials","virtax.cluster.DiskFromImage","virtax.cluster.KeptCredential","virtax.cluster.CreateCredential","virtax.cluster.UpdateCredential","virtax.cluster.NodeHeld","virtax.cluster.RemoveCredential","virtax.cluster.DiskFromUrl","virtax.cluster.CopyDisk","virtax.cluster.GrowDisk","virtax.cluster.UpdateDisk","virtax.cluster.RemoveDisk","virtax.cluster.NewNet","virtax.cluster.SetNames","virtax.cluster.NewDevice","virtax.cluster.CreateMachine","virtax.cluster.UpdateMachine","virtax.cluster.RemoveMachine","virtax.cluster.StartMachine","virtax.cluster.StopMachine","virtax.cluster.PauseMachine","virtax.cluster.ResumeMachine","virtax.cluster.HibernateMachine","virtax.cluster.WakeMachine","virtax.cluster.CapturedDisk","virtax.cluster.CaptureMachine","virtax.cluster.MoveMachine","virtax.cluster.ResizeMachine","virtax.cluster.PlugDevice","virtax.cluster.UnplugDevice","virtax.cluster.SetEgress","virtax.cluster.SetEnvironment","virtax.cluster.SetServices","virtax.cluster.UpdatePoint","virtax.cluster.RemovePoint","virtax.cluster.CreateStore","virtax.cluster.UpdateStore","virtax.cluster.SetSecret","virtax.cluster.SetAllSecrets","virtax.cluster.JudgeCertificates","virtax.cluster.CertificateJudged","virtax.cluster.RemoveSecret","virtax.cluster.RemoveStore","virtax.cluster.CreateKey","virtax.cluster.UpdateKey","virtax.cluster.RevokeKey","virtax.cluster.BeginSignIn","virtax.cluster.TakeSignIn","virtax.cluster.Pair","virtax.cluster.ApprovePairing","virtax.cluster.TakePairing","virtax.cluster.StartSession","virtax.cluster.SignOut","virtax.cluster.Removed","virtax.cluster.Left","virtax.cluster.Revoked","virtax.cluster.SignedOut","virtax.cluster.Started","virtax.cluster.Noted","virtax.cluster.Repeated","virtax.cluster.NoSuchNode","virtax.cluster.NotDrained","virtax.cluster.NotWorker","virtax.cluster.NotItsWorker","virtax.cluster.Switch","virtax.cluster.Switch.Volume","virtax.cluster.NotArriving","virtax.cluster.RunsThere","virtax.cluster.NotSwitched","virtax.cluster.NoSuchKey","virtax.cluster.Malformed","virtax.cluster.Allocation","virtax.cluster.AllocatePort","virtax.cluster.UpdatePort","virtax.cluster.PointPort","virtax.cluster.AllowPort","virtax.cluster.ReleasePort","virtax.cluster.NewSshKey","virtax.cluster.CreateGateway","virtax.cluster.UpdateGateway","virtax.cluster.PointGateway","virtax.cluster.AllowGateway","virtax.cluster.AuthorizeSshKey","virtax.cluster.RevokeSshKey","virtax.cluster.RemoveGateway","virtax.cluster.IssuerChosen","virtax.cluster.IssuedFor","virtax.cluster.HostCertificate","virtax.cluster.CreateHost","virtax.cluster.UpdateHost","virtax.cluster.PointHost","virtax.cluster.CertifyHost","virtax.cluster.AllowHost","virtax.cluster.ProxyHost","virtax.cluster.RemoveHost","virtax.cluster.CreateZone","virtax.cluster.HostResolved","virtax.cluster.ZoneDelegated","virtax.cluster.SetOwnNames","virtax.cluster.SetOwnNames.Named","virtax.cluster.UpdateZone","virtax.cluster.SetRecord","virtax.cluster.UnsetRecord","virtax.cluster.RemoveZone","virtax.cluster.GivenCertificate","virtax.cluster.IssueCertificate","virtax.cluster.UpdateCertificate","virtax.cluster.RenewCertificate","virtax.cluster.RemoveCertificate","virtax.cluster.SegmentTaken","virtax.cluster.RangeHeld","virtax.cluster.Applies","virtax.cluster.BringBack","virtax.cluster.RaiseRules","virtax.cluster.Built","virtax.cluster.Sized","virtax.cluster.HasSaid","virtax.cluster.EndpointSaid","virtax.cluster.EndpointSeen","virtax.cluster.LinkSeen","virtax.cluster.Identify","virtax.cluster.SetLicense","virtax.cluster.Capacity","virtax.cluster.PoolSeen","virtax.cluster.RoomHanded","virtax.cluster.PoolFull","virtax.cluster.SegmentAt","virtax.cluster.PlaceRun","virtax.cluster.PoolStretch","virtax.cluster.Overcommit","virtax.cluster.HoldAddresses","virtax.cluster.CertificateIssued","virtax.cluster.CertificateFailed","virtax.cluster.CertificateOrdered","virtax.cluster.Prove","virtax.cluster.Proved","virtax.cluster.WakeForHost","virtax.cluster.DiskInDoubt","virtax.cluster.NotHibernated","virtax.cluster.HostDoesNotWake","virtax.cluster.NotItsVolume","virtax.cluster.Pin","virtax.cluster.PinnedSaid","virtax.cluster.PinLacking","virtax.cluster.StoredLayerName","virtax.cluster.ChainLayer","virtax.cluster.Volume","virtax.cluster.HeldCapture","virtax.cluster.LeftLayer","virtax.cluster.LiveLeft","virtax.cluster.Segment","virtax.cluster.Segment.Free","virtax.cluster.Segment.Held","virtax.cluster.Segment.Sealed","virtax.cluster.StoredLayer","virtax.cluster.MemoryRegion","virtax.cluster.TakenDisk","virtax.cluster.Taken","virtax.cluster.PointTaken","virtax.cluster.MachineRegion","virtax.cluster.Control","virtax.cluster.Ingress","virtax.cluster.Worker","virtax.cluster.Learner","virtax.cluster.Node","virtax.cluster.Member","virtax.cluster.Holding","virtax.cluster.WorkerPool","virtax.cluster.Change","virtax.cluster.TraceContext","virtax.cluster.Agreed","virtax.cluster.Arriving","virtax.cluster.Placed","virtax.cluster.LastCalledOff","virtax.cluster.CalledOff","virtax.cluster.Wanted","virtax.cluster.Transition","virtax.cluster.State","virtax.cluster.WaitingSaid","virtax.cluster.WaitingWords","virtax.cluster.TakenIn","virtax.cluster.Counter","virtax.cluster.Listener","virtax.cluster.ImageLayer","virtax.cluster.KeptStore","virtax.cluster.KeptKey","virtax.cluster.KeptSession","virtax.cluster.Making","virtax.cluster.ReadyDisk","virtax.cluster.TakenHere","virtax.cluster.Regions","virtax.cluster.Ended","virtax.cluster.Reported","virtax.cluster.Reported.Granted","virtax.cluster.Reported.Frozen","virtax.cluster.Reported.Here","virtax.cluster.Reported.Gone","virtax.cluster.Reported.Failed","virtax.cluster.Reported.Resolved","virtax.cluster.Reported.Unreadable","virtax.cluster.Reported.Moved","virtax.cluster.Reported.Stayed","virtax.cluster.Reported.Dropped","virtax.cluster.Reported.GivenBack","virtax.cluster.Reported.Local","virtax.cluster.Reported.RoomWanted","virtax.cluster.Reported.RoomGiven","virtax.cluster.Reported.DiskWaiting","virtax.cluster.Reported.Waiting","virtax.cluster.Reported.Reached","virtax.cluster.Reported.Lost","virtax.cluster.Reported.Found","virtax.cluster.Places","virtax.cluster.ReportsUpTo","virtax.cluster.ReportedMany","virtax.cluster.ReportOutcomes","virtax.cluster.ReportOutcomes.Answered","virtax.cluster.ReportOutcomes.Refused","virtax.cluster.ReportOutcomes.Outcome","virtax.cluster.KeptNetwork","virtax.cluster.NodeNameTooLong","virtax.cluster.WorkerNotAtAnIpv4Address","virtax.cluster.HostService","virtax.cluster.HostService.Variable","virtax.cluster.GuestService","virtax.cluster.NoSuchHostService","virtax.cluster.NoSuchGuestService","virtax.cluster.NoSuchCaller","virtax.NotGiven","google.protobuf.Timestamp"],"enums":["virtax.control.cluster.MachineCalledOff.Doing","virtax.control.cluster.NodeMembership.To","virtax.control.cluster.NodeHealth.To","virtax.control.cluster.NodePlacement.To","virtax.control.cluster.Changed.Of","virtax.control.fs.EntryType","virtax.control.inside.Signal","virtax.control.inside.Line.Stream","virtax.control.license.Feature","virtax.control.license.Terms","virtax.control.license.Rejection","virtax.control.machine.MoveProgress.Step","virtax.control.usage_reports.NodeKind","virtax.control.usage_reports.Because","virtax.machine.OverLimit.What","virtax.machine.RuleNotRead.What","virtax.machine.NoTargets.Missing","virtax.machine.Kind","virtax.machine.Rule.Action","virtax.machine.Rule.Protocol","virtax.machine.WhenItEnds","virtax.machine.Boot.By","virtax.machine.Architecture","virtax.machine.InterruptController","virtax.machine.Phase","virtax.cluster.Protocol","virtax.cluster.RangeUse","virtax.cluster.Mode","virtax.cluster.RecordKind","virtax.cluster.DnsRecord.By","virtax.cluster.Challenge","virtax.cluster.Certificate.State","virtax.cluster.OwnName.Program","virtax.cluster.NodeKind","virtax.cluster.Found","virtax.cluster.Proof","virtax.cluster.ChainLayer.Is","virtax.cluster.Membership","virtax.cluster.Placement","virtax.cluster.Health","virtax.cluster.Doing","virtax.cluster.Hook"],"services":["virtax.control.access.Access","virtax.control.certificate.Certificate","virtax.control.cluster.Cluster","virtax.control.disk.Disk","virtax.control.fs.Fs","virtax.control.gateway.Gateway","virtax.control.guest_service.GuestService","virtax.control.host.Host","virtax.control.host_service.HostService","virtax.control.inside.Inside","virtax.control.issuer.Issuer","virtax.control.license.License","virtax.control.machine.Machine","virtax.control.network.Network","virtax.control.point.Point","virtax.control.port.Port","virtax.control.range.Range","virtax.control.registry.RegistryCredential","virtax.control.secret.Secret","virtax.control.usage_reports.UsageReports","virtax.control.zone.Zone"]},"hosted":{"messages":["virtax.cluster.WhoIsRequest","virtax.cluster.HostedCallStart","virtax.cluster.HostedChunk","virtax.cluster.HostedCallRequest","virtax.cluster.Control","virtax.cluster.Ingress","virtax.cluster.Worker","virtax.cluster.Learner","virtax.cluster.Node","virtax.cluster.Member","virtax.cluster.Holding","virtax.cluster.WorkerPool","virtax.cluster.Change","virtax.cluster.TraceContext","virtax.cluster.Agreed","virtax.cluster.Arriving","virtax.cluster.Placed","virtax.cluster.LastCalledOff","virtax.cluster.CalledOff","virtax.cluster.Wanted","virtax.cluster.Transition","virtax.cluster.State","virtax.cluster.WaitingSaid","virtax.cluster.WaitingWords","virtax.cluster.TakenIn","virtax.cluster.Counter","virtax.cluster.Listener","virtax.cluster.ImageLayer","virtax.cluster.KeptStore","virtax.cluster.KeptKey","virtax.cluster.KeptSession","virtax.cluster.Making","virtax.cluster.ReadyDisk","virtax.cluster.TakenHere","virtax.cluster.Regions","virtax.cluster.Ended","virtax.cluster.Reported","virtax.cluster.Reported.Granted","virtax.cluster.Reported.Frozen","virtax.cluster.Reported.Here","virtax.cluster.Reported.Gone","virtax.cluster.Reported.Failed","virtax.cluster.Reported.Resolved","virtax.cluster.Reported.Unreadable","virtax.cluster.Reported.Moved","virtax.cluster.Reported.Stayed","virtax.cluster.Reported.Dropped","virtax.cluster.Reported.GivenBack","virtax.cluster.Reported.Local","virtax.cluster.Reported.RoomWanted","virtax.cluster.Reported.RoomGiven","virtax.cluster.Reported.DiskWaiting","virtax.cluster.Reported.Waiting","virtax.cluster.Reported.Reached","virtax.cluster.Reported.Lost","virtax.cluster.Reported.Found","virtax.cluster.Places","virtax.cluster.ReportsUpTo","virtax.cluster.ReportedMany","virtax.cluster.ReportOutcomes","virtax.cluster.ReportOutcomes.Answered","virtax.cluster.ReportOutcomes.Refused","virtax.cluster.ReportOutcomes.Outcome","virtax.cluster.KeptNetwork","virtax.cluster.NodeNameTooLong","virtax.cluster.WorkerNotAtAnIpv4Address","virtax.cluster.RangeConfig","virtax.cluster.Dns","virtax.cluster.IngressConfig","virtax.cluster.Range","virtax.cluster.Range.Held","virtax.cluster.Target","virtax.cluster.PublicPort","virtax.cluster.NoSuchRange","virtax.cluster.NoSuchPort","virtax.cluster.NotInRange","virtax.cluster.NotForPorts","virtax.cluster.PortNotGiven","virtax.cluster.PortTaken","virtax.cluster.NoFreePort","virtax.cluster.HostTarget","virtax.cluster.Host","virtax.cluster.Host.ByCluster","virtax.cluster.Host.ByOwner","virtax.cluster.NoSuchHost","virtax.cluster.HostNameTaken","virtax.cluster.Unneeded","virtax.cluster.DnsRecord","virtax.cluster.Zone","virtax.cluster.NoSuchZone","virtax.cluster.NoSuchRecord","virtax.cluster.ZoneTaken","virtax.cluster.NotInZone","virtax.cluster.MadeByCluster","virtax.cluster.AliasAlone","virtax.cluster.ZoneInUse","virtax.cluster.SshKey","virtax.cluster.Gateway","virtax.cluster.Gateway.HostKey","virtax.cluster.KeptGateway","virtax.cluster.NoSuchGateway","virtax.cluster.NoSuchSshKey","virtax.cluster.NotAKey","virtax.cluster.NotABlock","virtax.cluster.KeyTwice","virtax.cluster.Ca","virtax.cluster.Acme","virtax.cluster.Acme.Account","virtax.cluster.Issuer","virtax.cluster.IssuerSeen","virtax.cluster.IssuerSeen.Ca","virtax.cluster.IssuerSeen.Acme","virtax.cluster.IssuerSeen.Acme.Account","virtax.cluster.Certificate","virtax.cluster.Certificate.FromSecrets","virtax.cluster.Certificate.FromIssuer","virtax.cluster.KeptCertificate","virtax.cluster.ShownPair","virtax.cluster.Ordered","virtax.cluster.OwnName","virtax.cluster.Http01","virtax.cluster.AcmeAccount","virtax.cluster.DnsProof","virtax.cluster.NoSuchIssuer","virtax.cluster.NoSuchCertificate","virtax.cluster.NoIssuer","virtax.cluster.OutsideZones","virtax.cluster.NotCovered","virtax.cluster.CannotProveWildcard","virtax.cluster.NotACertificate","virtax.cluster.NotIssued","virtax.cluster.CertificateInUse","virtax.cluster.Provider","virtax.cluster.Person","virtax.cluster.ApiKey","virtax.cluster.SignInAttempt","virtax.cluster.ApprovedPairing","virtax.cluster.WaitingPairing","virtax.cluster.NotWaiting","virtax.cluster.TooManyWaiting","virtax.cluster.NoAddressFree","virtax.cluster.StoredLayerName","virtax.cluster.ChainLayer","virtax.cluster.Volume","virtax.cluster.HeldCapture","virtax.cluster.LeftLayer","virtax.cluster.LiveLeft","virtax.cluster.Segment","virtax.cluster.Segment.Free","virtax.cluster.Segment.Held","virtax.cluster.Segment.Sealed","virtax.cluster.StoredLayer","virtax.cluster.MemoryRegion","virtax.cluster.TakenDisk","virtax.cluster.Taken","virtax.cluster.PointTaken","virtax.cluster.MachineRegion","virtax.cluster.JoinNode","virtax.cluster.CannotFollow","virtax.cluster.NodeNameTaken","virtax.cluster.DrainNode","virtax.cluster.ExcludeNode","virtax.cluster.IncludeNode","virtax.cluster.LeaveNode","virtax.cluster.UndrainNode","virtax.cluster.FoundHealth","virtax.cluster.LeaderElected","virtax.cluster.CreateNetwork","virtax.cluster.UpdateNetwork","virtax.cluster.RemoveNetwork","virtax.cluster.CreateDisk","virtax.cluster.ImageCredentials","virtax.cluster.DiskFromImage","virtax.cluster.KeptCredential","virtax.cluster.CreateCredential","virtax.cluster.UpdateCredential","virtax.cluster.NodeHeld","virtax.cluster.RemoveCredential","virtax.cluster.DiskFromUrl","virtax.cluster.CopyDisk","virtax.cluster.GrowDisk","virtax.cluster.UpdateDisk","virtax.cluster.RemoveDisk","virtax.cluster.NewNet","virtax.cluster.SetNames","virtax.cluster.NewDevice","virtax.cluster.CreateMachine","virtax.cluster.UpdateMachine","virtax.cluster.RemoveMachine","virtax.cluster.StartMachine","virtax.cluster.StopMachine","virtax.cluster.PauseMachine","virtax.cluster.ResumeMachine","virtax.cluster.HibernateMachine","virtax.cluster.WakeMachine","virtax.cluster.CapturedDisk","virtax.cluster.CaptureMachine","virtax.cluster.MoveMachine","virtax.cluster.ResizeMachine","virtax.cluster.PlugDevice","virtax.cluster.UnplugDevice","virtax.cluster.SetEgress","virtax.cluster.SetEnvironment","virtax.cluster.SetServices","virtax.cluster.UpdatePoint","virtax.cluster.RemovePoint","virtax.cluster.CreateStore","virtax.cluster.UpdateStore","virtax.cluster.SetSecret","virtax.cluster.SetAllSecrets","virtax.cluster.JudgeCertificates","virtax.cluster.CertificateJudged","virtax.cluster.RemoveSecret","virtax.cluster.RemoveStore","virtax.cluster.CreateKey","virtax.cluster.UpdateKey","virtax.cluster.RevokeKey","virtax.cluster.BeginSignIn","virtax.cluster.TakeSignIn","virtax.cluster.Pair","virtax.cluster.ApprovePairing","virtax.cluster.TakePairing","virtax.cluster.StartSession","virtax.cluster.SignOut","virtax.cluster.Removed","virtax.cluster.Left","virtax.cluster.Revoked","virtax.cluster.SignedOut","virtax.cluster.Started","virtax.cluster.Noted","virtax.cluster.Repeated","virtax.cluster.NoSuchNode","virtax.cluster.NotDrained","virtax.cluster.NotWorker","virtax.cluster.NotItsWorker","virtax.cluster.Switch","virtax.cluster.Switch.Volume","virtax.cluster.NotArriving","virtax.cluster.RunsThere","virtax.cluster.NotSwitched","virtax.cluster.NoSuchKey","virtax.cluster.Malformed","virtax.cluster.Allocation","virtax.cluster.AllocatePort","virtax.cluster.UpdatePort","virtax.cluster.PointPort","virtax.cluster.AllowPort","virtax.cluster.ReleasePort","virtax.cluster.NewSshKey","virtax.cluster.CreateGateway","virtax.cluster.UpdateGateway","virtax.cluster.PointGateway","virtax.cluster.AllowGateway","virtax.cluster.AuthorizeSshKey","virtax.cluster.RevokeSshKey","virtax.cluster.RemoveGateway","virtax.cluster.IssuerChosen","virtax.cluster.IssuedFor","virtax.cluster.HostCertificate","virtax.cluster.CreateHost","virtax.cluster.UpdateHost","virtax.cluster.PointHost","virtax.cluster.CertifyHost","virtax.cluster.AllowHost","virtax.cluster.ProxyHost","virtax.cluster.RemoveHost","virtax.cluster.CreateZone","virtax.cluster.HostResolved","virtax.cluster.ZoneDelegated","virtax.cluster.SetOwnNames","virtax.cluster.SetOwnNames.Named","virtax.cluster.UpdateZone","virtax.cluster.SetRecord","virtax.cluster.UnsetRecord","virtax.cluster.RemoveZone","virtax.cluster.GivenCertificate","virtax.cluster.IssueCertificate","virtax.cluster.UpdateCertificate","virtax.cluster.RenewCertificate","virtax.cluster.RemoveCertificate","virtax.cluster.SegmentTaken","virtax.cluster.RangeHeld","virtax.cluster.Applies","virtax.cluster.BringBack","virtax.cluster.RaiseRules","virtax.cluster.Built","virtax.cluster.Sized","virtax.cluster.HasSaid","virtax.cluster.EndpointSaid","virtax.cluster.EndpointSeen","virtax.cluster.LinkSeen","virtax.cluster.Identify","virtax.cluster.SetLicense","virtax.cluster.Capacity","virtax.cluster.PoolSeen","virtax.cluster.RoomHanded","virtax.cluster.PoolFull","virtax.cluster.SegmentAt","virtax.cluster.PlaceRun","virtax.cluster.PoolStretch","virtax.cluster.Overcommit","virtax.cluster.HoldAddresses","virtax.cluster.CertificateIssued","virtax.cluster.CertificateFailed","virtax.cluster.CertificateOrdered","virtax.cluster.Prove","virtax.cluster.Proved","virtax.cluster.WakeForHost","virtax.cluster.DiskInDoubt","virtax.cluster.NotHibernated","virtax.cluster.HostDoesNotWake","virtax.cluster.NotItsVolume","virtax.cluster.Pin","virtax.cluster.PinnedSaid","virtax.cluster.PinLacking","virtax.machine.Block","virtax.machine.Net","virtax.machine.Boot","virtax.machine.Most","virtax.machine.Machine","virtax.machine.NoBootBlock","virtax.machine.NoSuchMachine","virtax.machine.WrongPhase","virtax.machine.NameInUse","virtax.machine.NoSuchDevice","virtax.machine.NotAStep","virtax.machine.NotASignal","virtax.machine.OverMost","virtax.machine.WrongFittings","virtax.machine.NoTap","virtax.machine.BootBlockStays","virtax.machine.CannotStart","virtax.machine.CannotSave","virtax.machine.Labels","virtax.machine.Tags","virtax.machine.Described","virtax.machine.Made","virtax.machine.Matching","virtax.machine.OverLimit","virtax.machine.NotAName","virtax.machine.RuleNotRead","virtax.machine.Network","virtax.machine.Extern","virtax.machine.Evpn","virtax.machine.ExternChange","virtax.machine.EvpnChange","virtax.machine.Targets","virtax.machine.ExternSeen","virtax.machine.EvpnSeen","virtax.machine.Routes","virtax.machine.Sessions","virtax.machine.NotAVni","virtax.machine.NotATarget","virtax.machine.NoTargets","virtax.machine.NoRangeGiven","virtax.machine.InOwnAddresses","virtax.machine.NotConnected","virtax.machine.NetConnected","virtax.machine.NoEndpointThere","virtax.machine.ReservedInTheFabric","virtax.machine.NotOfTheNetwork","virtax.machine.RangeTaken","virtax.machine.NotInAddresses","virtax.machine.ImageSays","virtax.machine.Disk","virtax.machine.Pinned","virtax.machine.PortRange","virtax.machine.PortOrRange","virtax.machine.Rule","virtax.machine.Rules","virtax.machine.Egress","virtax.machine.BlockDevice","virtax.machine.NetDevice","virtax.machine.Device","virtax.machine.Size","virtax.machine.MostGiven","virtax.machine.Shape","virtax.machine.Run","virtax.machine.SecretRef","virtax.machine.EnvValue","virtax.machine.SecretFile","virtax.machine.Environment","virtax.machine.UsesService","virtax.machine.Inside","virtax.machine.FromOci","virtax.machine.FromEfi","virtax.machine.Needs","virtax.machine.Has","virtax.machine.FromPoint","virtax.machine.Start","virtax.machine.PointDisk","virtax.machine.Point","virtax.machine.PointFailed","virtax.machine.NoSuchNetwork","virtax.machine.NoSuchDisk","virtax.machine.NoSuchPoint","virtax.machine.NetworkInUse","virtax.machine.DiskInUse","virtax.machine.DiskFrozen","virtax.machine.DiskHeld","virtax.machine.DiskNotLetGo","virtax.machine.DiskLost","virtax.machine.DiskNotWhole","virtax.machine.NeverReady","virtax.machine.NotMoving","virtax.machine.NotReady","virtax.machine.NameTwice","virtax.machine.NothingToRun","virtax.machine.NotSmaller","virtax.machine.Mismatch","virtax.machine.AddressTaken","virtax.machine.NoInit","virtax.machine.WorkerOtherArchitecture","virtax.machine.NoRoomToPin","virtax.machine.NoRoom","virtax.machine.Lacking","virtax.machine.InterruptControllerLacking","virtax.machine.GicV2Processors","virtax.machine.NoInterruptControllerThere","virtax.machine.ArchitectureLacking","virtax.machine.NoFirmwareThere","virtax.machine.NoPlugThere","virtax.machine.OtherArchitecture","virtax.machine.SecretStore","virtax.machine.NoSuchStore","virtax.machine.RegistryCredential","virtax.machine.NoSuchCredential","virtax.machine.OtherRegistry","virtax.machine.NoSuchSecret","virtax.machine.SecretInUse","virtax.machine.StoreInUse","virtax.machine.AddressBlocks","google.protobuf.Timestamp"],"enums":["virtax.cluster.Membership","virtax.cluster.Placement","virtax.cluster.Health","virtax.cluster.Doing","virtax.cluster.Protocol","virtax.cluster.RangeUse","virtax.cluster.Mode","virtax.cluster.RecordKind","virtax.cluster.DnsRecord.By","virtax.cluster.Challenge","virtax.cluster.Certificate.State","virtax.cluster.OwnName.Program","virtax.cluster.ChainLayer.Is","virtax.cluster.NodeKind","virtax.cluster.Found","virtax.cluster.Proof","virtax.machine.Boot.By","virtax.machine.Architecture","virtax.machine.InterruptController","virtax.machine.Phase","virtax.machine.OverLimit.What","virtax.machine.RuleNotRead.What","virtax.machine.NoTargets.Missing","virtax.machine.Kind","virtax.machine.Rule.Action","virtax.machine.Rule.Protocol","virtax.machine.WhenItEnds"],"services":["virtax.cluster.Hosted"]},"guest":{"messages":["virtax.init.ConfigureRequest","virtax.init.ConfigureAnswer","virtax.init.HookRequest","virtax.init.HookAnswer","virtax.init.Chunk","virtax.init.Run","virtax.init.File","virtax.init.Mount","virtax.init.UsesService","virtax.init.NetSettings","virtax.init.BeginRequest","virtax.init.BeginAnswer","virtax.init.Terminal","virtax.init.Resize","virtax.init.Typed","virtax.init.ExecRequest","virtax.init.JoinRequest","virtax.init.ExecNameTaken","virtax.init.NoSuchExec","virtax.init.ForgetRequest","virtax.init.ForgetAnswer","virtax.init.Taken","virtax.init.Joined","virtax.init.Exited","virtax.init.Written","virtax.init.Port","virtax.init.Place","virtax.init.TunnelRequest","virtax.init.ListenRequest","virtax.init.ListenAnswer","virtax.init.AcceptRequest","virtax.init.LogsRequest","virtax.init.Line","virtax.init.CallRequest","virtax.init.ToldRequest","virtax.init.ToldAnswer","virtax.init.EndedRequest","virtax.init.EndedAnswer","virtax.init.End","virtax.init.StopRequest","virtax.init.StopAnswer","virtax.init.NoSuchService","virtax.init.NoSuchUser","virtax.init.InUse","virtax.init.NotAllowed","virtax.init.NoUserSaid","virtax.init.NoSuchConnection","virtax.init.NothingListens","virtax.init.DiskBusy","google.protobuf.Timestamp"],"enums":["virtax.init.Why","virtax.init.WhenItEnds","virtax.init.Signal","virtax.init.Stream","virtax.init.Hook"],"services":["virtax.init.Guest","virtax.init.Init"]},"status":{"messages":["google.rpc.Status","google.rpc.Any"],"enums":[],"services":[]}};
+ 
+ export const messages: Record<string, MessageTable> = {
+   "virtax.control.access.Session": {"fields":[["token",1,"string",null,0],["person",2,"message","virtax.cluster.Person",0],["until",3,"message","google.protobuf.Timestamp",0]],"oneofs":[]},
+@@ -435,6 +435,12 @@ export const messages: Record<string, MessageTable> = {
+   "virtax.machine.BootBlockStays": {"fields":[["block",1,"string",null,0]],"oneofs":[]},
+   "virtax.machine.CannotStart": {"fields":[["why",1,"string",null,0]],"oneofs":[]},
+   "virtax.machine.CannotSave": {"fields":[["why",1,"string",null,0]],"oneofs":[]},
++  "virtax.machine.SkipRequest": {"fields":[["start",1,"message","virtax.machine.SkipStart",0],["order",2,"message","virtax.machine.SkipOrder",0]],"oneofs":[["request",["start","order"],false]]},
++  "virtax.machine.SkipStart": {"fields":[["machines",1,"string",null,1],["patience",2,"uint64",null,4],["whole_calls",3,"bool",null,0]],"oneofs":[["_patience",["patience"],true]]},
++  "virtax.machine.SkipOrder": {"fields":[["live",1,"uint64",null,0],["wait",2,"uint64",null,0],["stand_still",3,"message","virtax.machine.StandStill",0],["go_on",4,"message","virtax.machine.GoOn",0]],"oneofs":[["order",["live","wait","stand_still","go_on"],false]]},
++  "virtax.machine.StandStill": {"fields":[],"oneofs":[]},
++  "virtax.machine.GoOn": {"fields":[],"oneofs":[]},
++  "virtax.machine.SkipAnswer": {"fields":[["lived",1,"uint64",null,0],["took",2,"uint64",null,0],["leaps",3,"uint64",null,0],["waited",4,"uint64",null,0],["done",5,"bool",null,0]],"oneofs":[]},
+   "virtax.cluster.Provider": {"fields":[["issuer",1,"string",null,0],["client",2,"string",null,0],["secret",3,"string",null,4],["console",4,"string",null,0]],"oneofs":[["_secret",["secret"],true]]},
+   "virtax.cluster.Person": {"fields":[["id",1,"string",null,0],["email",2,"string",null,0],["name",3,"string",null,4]],"oneofs":[["_name",["name"],true]]},
+   "virtax.cluster.ApiKey": {"fields":[["id",1,"string",null,0],["of",2,"string",null,0],["made",3,"message","google.protobuf.Timestamp",0],["expires",4,"message","google.protobuf.Timestamp",0],["used",5,"message","google.protobuf.Timestamp",0],["name",6,"string",null,0],["labels",7,"string",null,2],["tags",8,"string",null,1]],"oneofs":[]},
+@@ -874,7 +880,7 @@ export const services: Record<string, ServiceTable> = {
+   "virtax.control.inside.Inside": [["Exec","virtax.control.inside.ExecRequest","virtax.control.inside.Written",true,true],["Join","virtax.control.inside.JoinRequest","virtax.control.inside.Written",true,true],["Tunnel","virtax.control.inside.TunnelRequest","virtax.control.inside.Chunk",true,true],["Logs","virtax.control.inside.LogsRequest","virtax.control.inside.Line",false,true],["Call","virtax.control.inside.CallRequest","virtax.control.inside.Chunk",true,true],["Environment","virtax.control.inside.EnvironmentRequest","virtax.cluster.Placed",false,false],["Services","virtax.control.inside.ServicesRequest","virtax.cluster.Placed",false,false]],
+   "virtax.control.issuer.Issuer": [["Get","virtax.control.issuer.GetRequest","virtax.control.issuer.GetAnswer",false,false],["List","virtax.control.issuer.ListRequest","virtax.control.issuer.ListAnswer",false,false]],
+   "virtax.control.license.License": [["Install","virtax.control.license.InstallRequest","virtax.control.license.LicenseSeen",false,false],["Get","virtax.control.license.GetRequest","virtax.control.license.LicenseSeen",false,false],["Remove","virtax.control.license.RemoveRequest","virtax.control.license.LicenseSeen",false,false]],
+-  "virtax.control.machine.Machine": [["Create","virtax.control.machine.CreateRequest","virtax.cluster.Placed",false,false],["Get","virtax.control.machine.GetRequest","virtax.cluster.Placed",false,false],["List","virtax.control.machine.ListRequest","virtax.control.machine.ListAnswer",false,false],["Update","virtax.control.machine.UpdateRequest","virtax.cluster.Placed",false,false],["Remove","virtax.control.machine.RemoveRequest","virtax.control.machine.RemoveAnswer",false,false],["Start","virtax.control.machine.StartRequest","virtax.cluster.Wanted",false,false],["Stop","virtax.control.machine.StopRequest","virtax.cluster.Wanted",false,false],["Pause","virtax.control.machine.PauseRequest","virtax.cluster.Wanted",false,false],["Resume","virtax.control.machine.ResumeRequest","virtax.cluster.Wanted",false,false],["Hibernate","virtax.control.machine.HibernateRequest","virtax.cluster.Wanted",false,false],["Wake","virtax.control.machine.WakeRequest","virtax.cluster.Wanted",false,false],["Capture","virtax.control.machine.CaptureRequest","virtax.machine.Point",false,false],["Move","virtax.control.machine.MoveRequest","virtax.cluster.Placed",false,false],["Back","virtax.control.machine.BackRequest","virtax.cluster.Placed",false,false],["Resize","virtax.control.machine.ResizeRequest","virtax.cluster.Placed",false,false],["Plug","virtax.control.machine.PlugRequest","virtax.cluster.Placed",false,false],["Unplug","virtax.control.machine.UnplugRequest","virtax.cluster.Placed",false,false],["Egress","virtax.control.machine.EgressRequest","virtax.cluster.Placed",false,false],["Names","virtax.control.machine.NamesRequest","virtax.cluster.Placed",false,false],["Console","virtax.control.machine.ConsoleRequest","virtax.control.machine.Chunk",true,true],["Moving","virtax.control.machine.MovingRequest","virtax.control.machine.MoveProgress",false,true]],
++  "virtax.control.machine.Machine": [["Create","virtax.control.machine.CreateRequest","virtax.cluster.Placed",false,false],["Get","virtax.control.machine.GetRequest","virtax.cluster.Placed",false,false],["List","virtax.control.machine.ListRequest","virtax.control.machine.ListAnswer",false,false],["Update","virtax.control.machine.UpdateRequest","virtax.cluster.Placed",false,false],["Remove","virtax.control.machine.RemoveRequest","virtax.control.machine.RemoveAnswer",false,false],["Start","virtax.control.machine.StartRequest","virtax.cluster.Wanted",false,false],["Stop","virtax.control.machine.StopRequest","virtax.cluster.Wanted",false,false],["Pause","virtax.control.machine.PauseRequest","virtax.cluster.Wanted",false,false],["Resume","virtax.control.machine.ResumeRequest","virtax.cluster.Wanted",false,false],["Hibernate","virtax.control.machine.HibernateRequest","virtax.cluster.Wanted",false,false],["Wake","virtax.control.machine.WakeRequest","virtax.cluster.Wanted",false,false],["Capture","virtax.control.machine.CaptureRequest","virtax.machine.Point",false,false],["Move","virtax.control.machine.MoveRequest","virtax.cluster.Placed",false,false],["Back","virtax.control.machine.BackRequest","virtax.cluster.Placed",false,false],["Resize","virtax.control.machine.ResizeRequest","virtax.cluster.Placed",false,false],["Plug","virtax.control.machine.PlugRequest","virtax.cluster.Placed",false,false],["Unplug","virtax.control.machine.UnplugRequest","virtax.cluster.Placed",false,false],["Egress","virtax.control.machine.EgressRequest","virtax.cluster.Placed",false,false],["Names","virtax.control.machine.NamesRequest","virtax.cluster.Placed",false,false],["Console","virtax.control.machine.ConsoleRequest","virtax.control.machine.Chunk",true,true],["Moving","virtax.control.machine.MovingRequest","virtax.control.machine.MoveProgress",false,true],["Skip","virtax.machine.SkipRequest","virtax.machine.SkipAnswer",true,true]],
+   "virtax.control.network.Network": [["Create","virtax.control.network.CreateRequest","virtax.machine.Network",false,false],["Get","virtax.control.network.GetRequest","virtax.machine.Network",false,false],["List","virtax.control.network.ListRequest","virtax.control.network.ListAnswer",false,false],["Update","virtax.control.network.UpdateRequest","virtax.machine.Network",false,false],["Remove","virtax.control.network.RemoveRequest","virtax.control.network.RemoveAnswer",false,false]],
+   "virtax.control.point.Point": [["Get","virtax.control.point.GetRequest","virtax.machine.Point",false,false],["List","virtax.control.point.ListRequest","virtax.control.point.ListAnswer",false,false],["Update","virtax.control.point.UpdateRequest","virtax.machine.Point",false,false],["Ready","virtax.control.point.ReadyRequest","virtax.machine.Point",false,false],["Remove","virtax.control.point.RemoveRequest","virtax.control.point.RemoveAnswer",false,false],["Pin","virtax.control.point.PinRequest","virtax.machine.Point",false,false],["Unpin","virtax.control.point.UnpinRequest","virtax.machine.Point",false,false]],
+   "virtax.control.port.Port": [["Allocate","virtax.control.port.AllocateRequest","virtax.cluster.PublicPort",false,false],["Get","virtax.control.port.GetRequest","virtax.cluster.PublicPort",false,false],["List","virtax.control.port.ListRequest","virtax.control.port.ListAnswer",false,false],["Update","virtax.control.port.UpdateRequest","virtax.cluster.PublicPort",false,false],["Point","virtax.control.port.PointRequest","virtax.cluster.PublicPort",false,false],["Allow","virtax.control.port.AllowRequest","virtax.cluster.PublicPort",false,false],["Release","virtax.control.port.ReleaseRequest","virtax.control.port.ReleaseAnswer",false,false]],
+diff --git a/sdk/typescript/src/machine.ts b/sdk/typescript/src/machine.ts
+index ef8e96886..0e44b777b 100644
+--- a/sdk/typescript/src/machine.ts
++++ b/sdk/typescript/src/machine.ts
+@@ -279,6 +279,35 @@ export interface MoveProgress {
+   readonly why?: string;
+ }
+ 
++/** How far machines have come without their waits. */
++export interface Lived {
++  /** What has passed by their own clocks. */
++  readonly lived: Seconds;
++  /** How long that took. */
++  readonly took: Seconds;
++  /** How often their clocks were taken straight to the next thing that was due. */
++  readonly leaps: number;
++  /** For how long only an answer from outside kept them: one of those comes in its own time. */
++  readonly waited: Seconds;
++}
++
++export interface SkipOptions extends Cancel {
++  /** How long an answer from outside is waited for before the question counts as one that gets none: 8 unless given. */
++  patience?: Seconds;
++  /** Count a connection as one question until somebody hangs up, as for a machine that calls a language model. */
++  wholeCalls?: boolean;
++}
++
++/** Machines that live without their waits until it is ended here, or the call is given up by its `signal`. Each then goes on by itself in ordinary time, its date as far ahead as it got. */
++export interface Skipping {
++  /** How far they are, as it was heard last: it is told about once a second. */
++  lived(): Lived;
++  /** Settles once it is over, with how far they came. It fails when something else ended it: a machine that is paused, saved, moved or stopped goes on in ordinary time, and the others with it. */
++  readonly over: Promise<Lived>;
++  /** Ends it, and answers how far they came. */
++  end(): Promise<Lived>;
++}
++
+ type Inside = OciMachine | MachineId;
+ 
+ export interface DeviceBuilders {
+@@ -350,6 +379,17 @@ export interface Machines {
+   /** How the move of a machine goes, as the worker it is leaving tells it: where it stands now, then again at each step and after each round of its memory, and at the end whether it is done or failed, after which nothing more comes. A machine that is not moving fails as `not-moving`. */
+   moving(machine: Ref<Machine>, options?: Cancel): AsyncIterable<MoveProgress>;
+ 
++  /**
++   * Has machines live `length` by their own clocks without their waits, and answers once they have. Whenever all of
++   * them only wait, their clocks are taken straight to the next thing that is due: an hour in which nothing happens
++   * takes a few seconds, and what they compute takes as long as ever. More than one share one time; they have to be on
++   * one worker. What they ask of the outside is answered in its own time, and waited for. Afterwards each goes on in
++   * ordinary time, its date ahead by what was skipped.
++   */
++  skip(machines: Ref<Machine> | readonly Ref<Machine>[], length: Seconds, options?: SkipOptions): Promise<Lived>;
++  /** Has machines live without their waits, as `skip` does, while the caller does something else, until it is ended ({@link Skipping}). */
++  skipping(machines: Ref<Machine> | readonly Ref<Machine>[], options?: SkipOptions): Promise<Skipping>;
++
+   /**
+    * Gives the machine one more block or net, under the name it has: one call. A device without a name gets the next
+    * free name of its kind, `block0` or `net0` and so on: reads the machine, then adds the device. Two unnamed devices
+diff --git a/sdk/typescript/src/testing/control.ts b/sdk/typescript/src/testing/control.ts
+index 43bc350f7..702340fa7 100644
+--- a/sdk/typescript/src/testing/control.ts
++++ b/sdk/typescript/src/testing/control.ts
+@@ -1419,6 +1419,31 @@ export async function control(options: ControlOptions = {}): Promise<Control> {
+       call.write({ ...going, step: "STEP_SWITCHING_OVER", round: 2, remaining: 0 });
+       call.write({ ...going, step: "STEP_DONE", held_still: 40 });
+     },
++    // Its machines live a span at once, a thousand times as fast; and one longer than ten years until the next order.
++    "Machine.Skip": (call) =>
++      new Promise<void>((resolve, reject) => {
++        const endless = 10 * 365 * 86_400 * 1e9;
++        let open = false;
++        const lived = (nanos: number) => call.write({ lived: nanos, took: Math.round(nanos / 1000), leaps: Math.ceil(nanos / 1e9), done: true });
++        call.on("data", (request: W) => {
++          try {
++            if (request["start"]) {
++              for (const one of request["start"]["machines"]) running(machine(one), "PHASE_RUNNING");
++              call.sendMetadata(new grpc.Metadata());
++              return;
++            }
++            if (open) lived(3600e9);
++            open = false;
++            const span = Number(request["order"]["live"] ?? 0);
++            if (span > endless) open = true;
++            else lived(span);
++          } catch (error) {
++            reject(error);
++          }
++        });
++        call.on("end", () => resolve());
++        call.on("cancelled", () => resolve());
++      }),
+     "Machine.Console": (call) =>
+       new Promise<void>((resolve, reject) => {
+         call.sendMetadata(new grpc.Metadata());
+diff --git a/sdk/typescript/test/issues.test.ts b/sdk/typescript/test/issues.test.ts
+index 15b54d4d1..5f8b15da9 100644
+--- a/sdk/typescript/test/issues.test.ts
++++ b/sdk/typescript/test/issues.test.ts
+@@ -93,7 +93,9 @@ test("moving relays Machine.Moving as the worker tells it, every step and field,
+ 
+ test("while an older control node still sends the worker's NotMoving, a caller gets the failure untyped, with control's sentence", async () => {
+   const reach = new protobuf.Root();
+-  reach.loadSync(join(import.meta.dir, "../../../worker/bin/proto/virtax/worker/reach.proto"), { keepCase: true });
++  const repository = join(import.meta.dir, "../../..");
++  reach.resolvePath = (_origin, target) => join(repository, target.startsWith("virtax/machine/") ? "machine/proto" : "worker/bin/proto", target);
++  reach.loadSync("virtax/worker/reach.proto", { keepCase: true });
+   const told = reach.lookupType("virtax.worker.NotMoving");
+   const status = new protobuf.Root().add(
+     new protobuf.Type("Status")
+diff --git a/sdk/typescript/test/skip.test.ts b/sdk/typescript/test/skip.test.ts
+new file mode 100644
+index 000000000..05e48e39b
+--- /dev/null
++++ b/sdk/typescript/test/skip.test.ts
+@@ -0,0 +1,88 @@
++import { afterEach, expect, test } from "bun:test";
++import { connect, VirtaxError, type Client } from "virtax";
++import * as grpc from "@grpc/grpc-js";
++import { control, type Control } from "../src/testing/control.js";
++import { fake, type Fake } from "../src/testing/fake.js";
++
++let server: Fake | Control | undefined;
++let client: Client | undefined;
++
++afterEach(async () => {
++  await client?.close();
++  await server?.close();
++  client = server = undefined;
++});
++
++type Sent = { start?: { machines: string[]; patience?: unknown; whole_calls?: boolean }; order?: Record<string, unknown> };
++
++/** Machines that live an hour in three seconds or until the next order, and say once on the way how far they are. */
++async function lives(fails?: string): Promise<Sent[]> {
++  const sent: Sent[] = [];
++  server = await fake({
++    "Machine.Skip": (call: { write(answer: unknown): void; sendMetadata(metadata: grpc.Metadata): void; on(what: string, does: (request: Sent) => void): void }) =>
++      new Promise<void>((resolve, reject) => {
++        call.sendMetadata(new grpc.Metadata());
++        const all = () => call.write({ lived: 3600e9, took: 3e9, leaps: 1000, waited: 5e8, done: true });
++        call.on("data", (request) => {
++          sent.push(request);
++          if (request.start !== undefined) return;
++          if (request.order?.["go_on"]) return all();
++          call.write({ lived: 900e9, took: 1e9, leaps: 250 });
++          if (fails !== undefined) return reject(Object.assign(new Error(fails), { code: grpc.status.FAILED_PRECONDITION, details: fails, metadata: new grpc.Metadata() }));
++          if (Number(request.order?.["live"]) === 3600e9) all();
++        });
++        call.on("end", () => resolve());
++        call.on("cancelled", () => resolve());
++      }),
++  });
++  client = await connect({ endpoint: "api.virtax.example" });
++  return sent;
++}
++
++const all = { lived: 3600, took: 3, leaps: 1000, waited: 0.5 };
++
++test("a machine lives an hour without its waits, and it is said what that took", async () => {
++  const sent = await lives();
++  expect(await client!.machine.skip("mch_1", 3600)).toEqual(all);
++  expect(sent.length).toBe(2);
++  expect(sent[0]!.start!.machines).toEqual(["mch_1"]);
++});
++
++test("two machines live without their waits until the caller ends it", async () => {
++  const sent = await lives();
++  const skipping = await client!.machine.skipping(["mch_1", "mch_2"], { patience: 0.5, wholeCalls: true });
++  while (skipping.lived().leaps === 0) await Bun.sleep(5);
++  expect(skipping.lived()).toEqual({ lived: 900, took: 1, leaps: 250, waited: 0 });
++  expect(await skipping.end()).toEqual(all);
++  expect(await skipping.end()).toEqual(all);
++  expect(await skipping.over).toEqual(all);
++  expect(sent[0]!.start).toMatchObject({ machines: ["mch_1", "mch_2"], whole_calls: true });
++  expect(Number(sent[0]!.start!.patience)).toBe(5e8);
++  expect(sent.length).toBe(3);
++});
++
++test("what ends it from elsewhere is said, and how far they came is kept", async () => {
++  await lives("the machine was paused");
++  const skipping = await client!.machine.skipping("mch_1");
++  const error = await skipping.over.then(() => undefined, (caught: unknown) => caught);
++  expect(error).toBeInstanceOf(VirtaxError);
++  expect((error as VirtaxError).message).toContain("the machine was paused");
++  expect(skipping.lived().lived).toBe(900);
++});
++
++test("given up by its signal, it ends with the signal's reason", async () => {
++  await lives();
++  const stop = new AbortController();
++  const skipping = await client!.machine.skipping("mch_1", { signal: stop.signal });
++  stop.abort(new Error("enough"));
++  expect(await skipping.over.then(() => undefined, (caught: Error) => caught.message)).toBe("enough");
++});
++
++test("a span that is no number of seconds is refused, and a machine that is not there", async () => {
++  server = await control();
++  client = await connect({ endpoint: "api.virtax.example", apiKey: "key-1" });
++  expect(() => client!.machine.skipping("mch_1", { patience: "8" as never })).toThrow();
++  expect(client.machine.skip("mch_1", -1)).rejects.toThrow(RangeError);
++  const error = await client.machine.skipping("mch_none").then(() => undefined, (caught: unknown) => caught);
++  expect((error as VirtaxError).failure.code).toBe("no-such-machine");
++});
 diff --git a/worker/bin/proto/virtax/worker/reach.proto b/worker/bin/proto/virtax/worker/reach.proto
-index 3cd8c21..656b926 100644
+index 3cd8c21ae..656b926bb 100644
 --- a/worker/bin/proto/virtax/worker/reach.proto
 +++ b/worker/bin/proto/virtax/worker/reach.proto
 @@ -2,6 +2,8 @@ syntax = "proto3";
@@ -760,7 +2007,7 @@ index 3cd8c21..656b926 100644
  
  message Chunk {
 diff --git a/worker/bin/src/main.rs b/worker/bin/src/main.rs
-index b17aa8b..3c1df65 100644
+index b17aa8b18..3c1df65fa 100644
 --- a/worker/bin/src/main.rs
 +++ b/worker/bin/src/main.rs
 @@ -28,6 +28,7 @@ mod resolved;
@@ -772,7 +2019,7 @@ index b17aa8b..3c1df65 100644
  mod state;
  mod taps;
 diff --git a/worker/bin/src/reach.rs b/worker/bin/src/reach.rs
-index 28446e5..210f387 100644
+index 28446e551..210f38717 100644
 --- a/worker/bin/src/reach.rs
 +++ b/worker/bin/src/reach.rs
 @@ -3,6 +3,7 @@ use std::path::PathBuf;
@@ -814,10 +2061,10 @@ index 28446e5..210f387 100644
          request: Request<Streaming<CallRequest>>,
 diff --git a/worker/bin/src/skip.rs b/worker/bin/src/skip.rs
 new file mode 100644
-index 0000000..f5e1ce2
+index 000000000..8a3d539ef
 --- /dev/null
 +++ b/worker/bin/src/skip.rs
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,180 @@
 +//! The time control of machines, as the worker passes it on: each machine's vmm listens for it at a socket beside that of
 +//! its orders, and takes one line for each order and answers it with one. The first machine's leads the others'.
 +
@@ -827,6 +2074,7 @@ index 0000000..f5e1ce2
 +use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 +use tokio::net::UnixStream;
 +use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
++use tokio::sync::mpsc::error::TrySendError;
 +use tokio_stream::{Stream, StreamExt};
 +use tonic::Status;
 +use virtax_machine::proto::{
@@ -934,8 +2182,18 @@ index 0000000..f5e1ce2
 +                    }
 +                    () = send.closed() => return,
 +                };
-+                let failed = answer.is_err();
-+                if send.send(answer).await.is_err() || failed {
++                let over = match answer {
++                    // How far they are is for whoever listens. One that does not just now, such as a program that was
++                    // stopped with ctrl-z, misses it: if the vmm had to wait until it is heard, so had the machines.
++                    Ok(far) if !far.done => {
++                        matches!(send.try_send(Ok(far)), Err(TrySendError::Closed(_)))
++                    }
++                    last => {
++                        let failed = last.is_err();
++                        send.send(last).await.is_err() || failed
++                    }
++                };
++                if over {
 +                    return;
 +                }
 +            }
@@ -989,10 +2247,10 @@ index 0000000..f5e1ce2
 +mod tests;
 diff --git a/worker/bin/src/skip_tests.rs b/worker/bin/src/skip_tests.rs
 new file mode 100644
-index 0000000..42bce7a
+index 000000000..f6faf100b
 --- /dev/null
 +++ b/worker/bin/src/skip_tests.rs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,177 @@
 +use std::io::{BufRead, Write};
 +
 +use super::*;
@@ -1128,6 +2386,37 @@ index 0000000..42bce7a
 +    drop(keep);
 +}
 +
++#[tokio::test(flavor = "multi_thread")]
++async fn nobody_waits_for_a_caller_that_does_not_listen() {
++    let (all, said) = std::sync::mpsc::channel();
++    let folder = tempfile::tempdir().unwrap();
++    let socket = folder.path().join("a.sock");
++    let listener = std::os::unix::net::UnixListener::bind(socket.with_extension("time")).unwrap();
++    std::thread::spawn(move || {
++        let (stream, _) = listener.accept().unwrap();
++        for line in std::io::BufReader::new(stream.try_clone().unwrap()).lines() {
++            if line.unwrap().starts_with("live") {
++                // Far more than a socket keeps.
++                for second in 0..5000 {
++                    writeln!(&stream, "so {second} 1 1 0").unwrap();
++                }
++                all.send(()).unwrap();
++                writeln!(&stream, "ok 5000 3 2 1").unwrap();
++            } else {
++                writeln!(&stream, "ok").unwrap();
++            }
++        }
++    });
++    let time = Time::of(&start(&["a"]), &[socket]).await.unwrap();
++    let answers = time.answers(tokio_stream::iter([order(skip_order::Order::Live(9))]));
++    let heard = tokio::task::spawn_blocking(move || said.recv_timeout(Duration::from_secs(5)));
++    heard.await.unwrap().expect("the vmm says all it has to say");
++    let answers: Vec<_> = answers.map(Result::unwrap).collect().await;
++    assert!(answers.len() < 5000, "most of it nobody heard");
++    let last = answers.last().unwrap();
++    assert!(last.done && last.lived == 5000, "the end is always heard");
++}
++
 +#[tokio::test]
 +async fn a_machine_without_time_control_says_so() {
 +    let refused = Time::of(&start(&["old"]), &[PathBuf::from("/nowhere/old.sock")]).await;
@@ -1140,7 +2429,7 @@ index 0000000..42bce7a
 +    );
 +}
 diff --git a/worker/vmm/src/main.rs b/worker/vmm/src/main.rs
-index 02d5178..636724e 100644
+index 02d5178e1..636724ef6 100644
 --- a/worker/vmm/src/main.rs
 +++ b/worker/vmm/src/main.rs
 @@ -76,6 +76,7 @@ async fn run(
@@ -1152,7 +2441,7 @@ index 02d5178..636724e 100644
          Ok(stop) => stop,
          Err(error) => return (Err(error.into()), Closing::Closed),
 diff --git a/worker/vmm/src/vm/arch/x86_64/legacy.rs b/worker/vmm/src/vm/arch/x86_64/legacy.rs
-index 091604a..e80158d 100644
+index 091604a85..e80158d4b 100644
 --- a/worker/vmm/src/vm/arch/x86_64/legacy.rs
 +++ b/worker/vmm/src/vm/arch/x86_64/legacy.rs
 @@ -4,6 +4,7 @@ use tokio::sync::mpsc::UnboundedSender;
@@ -1233,7 +2522,7 @@ index 091604a..e80158d 100644
          let of_day = seconds % 86_400;
 diff --git a/worker/vmm/src/vm/chamber.rs b/worker/vmm/src/vm/chamber.rs
 new file mode 100644
-index 0000000..908509e
+index 000000000..908509e88
 --- /dev/null
 +++ b/worker/vmm/src/vm/chamber.rs
 @@ -0,0 +1,932 @@
@@ -2171,7 +3460,7 @@ index 0000000..908509e
 +}
 diff --git a/worker/vmm/src/vm/clocks.rs b/worker/vmm/src/vm/clocks.rs
 new file mode 100644
-index 0000000..34230fa
+index 000000000..34230fa33
 --- /dev/null
 +++ b/worker/vmm/src/vm/clocks.rs
 @@ -0,0 +1,878 @@
@@ -3054,7 +4343,7 @@ index 0000000..34230fa
 +    }
 +}
 diff --git a/worker/vmm/src/vm/comeback.rs b/worker/vmm/src/vm/comeback.rs
-index 8465e71..c3cc302 100644
+index 8465e71f2..c3cc30210 100644
 --- a/worker/vmm/src/vm/comeback.rs
 +++ b/worker/vmm/src/vm/comeback.rs
 @@ -67,7 +67,8 @@ fn now() -> anyhow::Result<u64> {
@@ -3069,7 +4358,7 @@ index 8465e71..c3cc302 100644
  pub fn read(memory: &GuestMemoryMmap) -> anyhow::Result<Option<Page>> {
 diff --git a/worker/vmm/src/vm/group.rs b/worker/vmm/src/vm/group.rs
 new file mode 100644
-index 0000000..f53ed5b
+index 000000000..f53ed5b9e
 --- /dev/null
 +++ b/worker/vmm/src/vm/group.rs
 @@ -0,0 +1,306 @@
@@ -3381,7 +4670,7 @@ index 0000000..f53ed5b
 +mod tests;
 diff --git a/worker/vmm/src/vm/group_tests.rs b/worker/vmm/src/vm/group_tests.rs
 new file mode 100644
-index 0000000..05b0072
+index 000000000..05b00728d
 --- /dev/null
 +++ b/worker/vmm/src/vm/group_tests.rs
 @@ -0,0 +1,1121 @@
@@ -4508,7 +5797,7 @@ index 0000000..05b0072
 +}
 diff --git a/worker/vmm/src/vm/leap.rs b/worker/vmm/src/vm/leap.rs
 new file mode 100644
-index 0000000..fe7ed67
+index 000000000..fe7ed675c
 --- /dev/null
 +++ b/worker/vmm/src/vm/leap.rs
 @@ -0,0 +1,50 @@
@@ -4564,7 +5853,7 @@ index 0000000..fe7ed67
 +mod tests;
 diff --git a/worker/vmm/src/vm/leap_tests.rs b/worker/vmm/src/vm/leap_tests.rs
 new file mode 100644
-index 0000000..72c0b36
+index 000000000..72c0b36c4
 --- /dev/null
 +++ b/worker/vmm/src/vm/leap_tests.rs
 @@ -0,0 +1,82 @@
@@ -4651,7 +5940,7 @@ index 0000000..72c0b36
 +    assert_eq!(cycles(5_000_000, 1), 5);
 +}
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index a26b5f5..42a10e4 100644
+index a26b5f5c5..42a10e4a6 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -1,15 +1,21 @@
@@ -4738,7 +6027,7 @@ index a26b5f5..42a10e4 100644
              let mut still = lock(&self.still);
              if still.is_none() {
 diff --git a/worker/vmm/src/vm/pci.rs b/worker/vmm/src/vm/pci.rs
-index 577fc5a..96a673d 100644
+index 577fc5a1f..96a673dba 100644
 --- a/worker/vmm/src/vm/pci.rs
 +++ b/worker/vmm/src/vm/pci.rs
 @@ -43,6 +43,12 @@ pub trait Function: Send {
@@ -4772,7 +6061,7 @@ index 577fc5a..96a673d 100644
      }
 diff --git a/worker/vmm/src/vm/sealed.rs b/worker/vmm/src/vm/sealed.rs
 new file mode 100644
-index 0000000..6864e36
+index 000000000..6864e36a7
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed.rs
 @@ -0,0 +1,248 @@
@@ -5026,7 +6315,7 @@ index 0000000..6864e36
 +mod tests;
 diff --git a/worker/vmm/src/vm/sealed_tests.rs b/worker/vmm/src/vm/sealed_tests.rs
 new file mode 100644
-index 0000000..b4dbd21
+index 000000000..b4dbd2136
 --- /dev/null
 +++ b/worker/vmm/src/vm/sealed_tests.rs
 @@ -0,0 +1,496 @@
@@ -5528,7 +6817,7 @@ index 0000000..b4dbd21
 +}
 diff --git a/worker/vmm/src/vm/talk.rs b/worker/vmm/src/vm/talk.rs
 new file mode 100644
-index 0000000..dffa2a5
+index 000000000..dffa2a595
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk.rs
 @@ -0,0 +1,486 @@
@@ -6020,7 +7309,7 @@ index 0000000..dffa2a5
 +mod tests;
 diff --git a/worker/vmm/src/vm/talk_tests.rs b/worker/vmm/src/vm/talk_tests.rs
 new file mode 100644
-index 0000000..e51081f
+index 000000000..e51081fa1
 --- /dev/null
 +++ b/worker/vmm/src/vm/talk_tests.rs
 @@ -0,0 +1,1340 @@
@@ -7365,7 +8654,7 @@ index 0000000..e51081f
 +    }
 +}
 diff --git a/worker/vmm/src/vm/vcpu.rs b/worker/vmm/src/vm/vcpu.rs
-index 2e8a2b2..ac770dd 100644
+index 2e8a2b217..ac770dd34 100644
 --- a/worker/vmm/src/vm/vcpu.rs
 +++ b/worker/vmm/src/vm/vcpu.rs
 @@ -1,9 +1,10 @@
@@ -7518,7 +8807,7 @@ index 2e8a2b2..ac770dd 100644
          &self.vcpus
      }
 diff --git a/worker/vmm/src/vm/virtio/mod.rs b/worker/vmm/src/vm/virtio/mod.rs
-index 197a592..9e9499f 100644
+index 197a59220..9e9499fd7 100644
 --- a/worker/vmm/src/vm/virtio/mod.rs
 +++ b/worker/vmm/src/vm/virtio/mod.rs
 @@ -215,6 +215,11 @@ pub trait Backend: Send {
@@ -7569,7 +8858,7 @@ index 197a592..9e9499f 100644
          Self::quiesce(self)
      }
 diff --git a/worker/vmm/src/vm/virtio/net.rs b/worker/vmm/src/vm/virtio/net.rs
-index b68f348..71d117c 100644
+index b68f34846..71d117cc0 100644
 --- a/worker/vmm/src/vm/virtio/net.rs
 +++ b/worker/vmm/src/vm/virtio/net.rs
 @@ -200,6 +200,7 @@ impl Net {
@@ -7581,7 +8870,7 @@ index b68f348..71d117c 100644
              mac,
              largest,
 diff --git a/worker/vmm/src/vm/virtio/vsock/connections.rs b/worker/vmm/src/vm/virtio/vsock/connections.rs
-index 85d0b7e..cc18350 100644
+index 85d0b7e1f..cc18350f0 100644
 --- a/worker/vmm/src/vm/virtio/vsock/connections.rs
 +++ b/worker/vmm/src/vm/virtio/vsock/connections.rs
 @@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
@@ -7723,7 +9012,7 @@ index 85d0b7e..cc18350 100644
      fn the_host_tells_the_machine_of_room_once_it_has_read() {
          let mut connections = Connections::default();
 diff --git a/worker/vmm/src/vm/virtio/vsock/mod.rs b/worker/vmm/src/vm/virtio/vsock/mod.rs
-index 6260f83..c8c5607 100644
+index 6260f83a1..c8c5607ce 100644
 --- a/worker/vmm/src/vm/virtio/vsock/mod.rs
 +++ b/worker/vmm/src/vm/virtio/vsock/mod.rs
 @@ -1,5 +1,6 @@
@@ -7746,7 +9035,7 @@ index 6260f83..c8c5607 100644
      }
 diff --git a/worker/vmm/src/vm/virtio/vsock/pings.rs b/worker/vmm/src/vm/virtio/vsock/pings.rs
 new file mode 100644
-index 0000000..5a83166
+index 000000000..5a8316664
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/vsock/pings.rs
 @@ -0,0 +1,193 @@
@@ -7945,7 +9234,7 @@ index 0000000..5a83166
 +}
 diff --git a/worker/vmm/src/vm/wire.rs b/worker/vmm/src/vm/wire.rs
 new file mode 100644
-index 0000000..a43a830
+index 000000000..a43a8301a
 --- /dev/null
 +++ b/worker/vmm/src/vm/wire.rs
 @@ -0,0 +1,352 @@

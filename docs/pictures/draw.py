@@ -275,6 +275,8 @@ def planted():
 def kind(row):
     """What lived in some rounds, in words."""
     machines, processors = int(row['machines']), int(row['processors'])
+    if row['whole_system'] != '0':
+        return 'a whole Debian'
     if machines > 1:
         return f'{machines} machines, one time' if row['slow_net_ms'] == '0' else f'{machines} machines, a slow net'
     return f'{processors} processor{"s" * (processors > 1)}' if row['far_ms'] == '0' else f'the world {row["far_ms"]} ms away'
@@ -283,7 +285,7 @@ def kind(row):
 def rounds(theme):
     """Every round on GitHub's servers as a square of its own, red if anything was wrong in it. Beside them a cross for every
     fault that was built in on purpose and noticed."""
-    rows, faults = [r for r in read('rounds.csv') if r['where'].startswith('GitHub')], planted()
+    rows, faults = [r for r in read('rounds.csv') if r['run'] != 'rented'], planted()
     of = lambda column, some=rows: sum(int(r[column]) for r in some)
     left, wide, right, top, kinds = 262, 800, 1112, 104, list(dict.fromkeys(kind(r) for r in rows))
     step = min(15, math.sqrt(wide * 250 / of('rounds')))

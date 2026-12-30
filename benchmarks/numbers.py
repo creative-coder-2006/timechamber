@@ -74,56 +74,69 @@ def film():
     yield f'**{a:.0f} s at normal speed, {b:.0f} s with Timechamber.**'
 
 
+def link(run):
+    """Where a run can be looked up: on GitHub, by the number that it has there, or in said/."""
+    if run == 'rented':
+        return '[rented](benchmarks/said/rented.txt)'
+    number = re.match(r'# Run (\d+) ', (HERE / 'said' / f'{run}.txt').read_text(encoding='utf-8'))[1]
+    return f'[#{number}](https://github.com/creative-coder-2006/timechamber/actions/runs/{run})'
+
+
+def links(runs):
+    return ' '.join(link(run) for run in dict.fromkeys(runs))
+
+
 def proof():
     rows = read('rounds.csv')
-    yield '| What lived | Rounds right | Questions answered | Callers served | A clock went back |'
-    yield '|---|---|---|---|---|'
-    at_github, elsewhere = [r for r in rows if r['where'].startswith('GitHub')], [r for r in rows if not r['where'].startswith('GitHub')]
+    yield '| What lived | Rounds right | Questions answered | Callers served | A clock went back | Runs |'
+    yield '|---|---|---|---|---|---|'
+    at_github, elsewhere = [r for r in rows if r['run'] != 'rented'], [r for r in rows if r['run'] == 'rented']
     kinds = (('One machine, with 1, 2 or 4 processors', lambda r: r['machines'] == '1' and r['far_ms'] == r['whole_system'] == '0'), ('One machine, and the world is 150 ms away', lambda r: r['far_ms'] != '0'),
              ('One machine that boots a whole Debian through firmware', lambda r: r['whole_system'] != '0'), ('Three machines with one time', lambda r: r['machines'] == '3'), ('Two machines with one time, on a slow net', lambda r: r['slow_net_ms'] != '0'))
-    for name, some in ((f'{name}, on GitHub\'s servers' if k == 0 else name, [r for r in at_github if fits(r)]) for k, (name, fits) in enumerate(kinds)):
+    for name, some in ((name, [r for r in at_github if fits(r)]) for name, fits in kinds):
         if some:
             yield line(name, some)
     if elsewhere:
-        yield line('All of these for a night, on a rented server', elsewhere)
+        yield line('All of these for a night', elsewhere)
 
 
 def line(name, rows):
     of = lambda column: sum(int(row[column]) for row in rows)
     questions, answered = (of(a) + of(b) for a, b in (('questions', 'each_other'), ('questions_answered', 'each_other_answered')))
     return (f'| {name} | **{of("rounds_right"):,} of {of("rounds"):,}** | {answered:,} of {questions:,} | {of("callers_served"):,} of {of("callers"):,} | '
-            f'{of("clock_went_back")} times in {of("looks_at_the_clock"):,} looks |')
+            f'{of("clock_went_back")} times in {of("looks_at_the_clock"):,} looks | {links(row["run"] for row in rows)} |')
 
 
 def faults():
     rows = [row for row in read('faults.csv') if row['what'] != 'no harm']
-    yield f'**{sum(row["what"] == "noticed" for row in rows)} of {len(rows)} faults were noticed.**'
+    yield f'**{sum(row["what"] == "noticed" for row in rows)} of {len(rows)} faults were noticed** ({links(row["run"] for row in rows)}).'
 
 
 def programs():
     """What real programs went through, from programs.csv: one number to a line."""
-    of = {(row['program'], row['figure']): float(row['value']) for row in read('programs.csv')}
+    rows = read('programs.csv')
+    of, seen = {(row['program'], row['figure']): float(row['value']) for row in rows}, {row['program']: links(row['runs'].split()) for row in rows}
     n = lambda program, figure: f'{of[program, figure]:,.0f}'
-    yield '| Program | What it went through | How it went |'
-    yield '|---|---|---|'
+    yield '| Program | What it went through | How it went | Runs |'
+    yield '|---|---|---|---|'
     yield (f'| **PostgreSQL**, and a shop on another machine | its machine was cut off {n("PostgreSQL", "cuts")} times at a random moment | '
-           f'of {n("PostgreSQL", "confirmed")} confirmed orders **{"none is" if not of["PostgreSQL", "missing"] else n("PostgreSQL", "missing") + " are"} missing** |')
-    yield (f'| **etcd**, three machines | {n("etcd", "minutes")} minutes in {n("etcd", "took")} s | {n("etcd", "elections")} elections: **the leader stayed the leader** |')
+           f'of {n("PostgreSQL", "confirmed")} confirmed orders **{"none is" if not of["PostgreSQL", "missing"] else n("PostgreSQL", "missing") + " are"} missing** | {seen["PostgreSQL"]} |')
+    yield (f'| **etcd**, three machines | {n("etcd", "minutes")} minutes in {n("etcd", "took")} s | {n("etcd", "elections")} elections: **the leader stayed the leader** | {seen["etcd"]} |')
     yield (f'| **cron**, and **Redis** on another machine | {n("cron and Redis", "minutes")} minutes in {n("cron and Redis", "took") } s | '
-           f'**{n("cron and Redis", "runs")} runs, each on its minute**; of {n("cron and Redis", "keys")} keys {n("cron and Redis", "early")} went early and {n("cron and Redis", "late")} late |')
+           f'**{n("cron and Redis", "runs")} runs, each on its minute**; of {n("cron and Redis", "keys")} keys {n("cron and Redis", "early")} went early and {n("cron and Redis", "late")} late | {seen["cron and Redis"]} |')
     yield (f'| **curl**, and {n("websites", "websites")} well-known websites | {n("websites", "questions")} questions over HTTP/1.1, 2 and 3 from {n("websites", "times")} servers, each with a limit of 10 s by the machine\'s own clock | '
-           f'**{n("websites", "in_time")} came in time**. Of the same questions in ordinary time, {n("websites", "in_time_ordinarily")} did |')
+           f'**{n("websites", "in_time")} came in time**. Of the same questions in ordinary time, {n("websites", "in_time_ordinarily")} did | {seen["websites"]} |')
     yield (f'| **A web server with a database**, and a diary | {n("a year", "days")} days in {of["a year", "hours"]:.1f} hours | **{n("a year", "diary")} hours in the diary**; '
-           f'{n("a year", "questions")} questions over one connection, {n("a year", "wrong")} answered wrong; the date is right to {max(.1, abs(of["a year", "off"])):.1f} s |')
+           f'{n("a year", "questions")} questions over one connection, {n("a year", "wrong")} answered wrong; the date is right to {max(.1, abs(of["a year", "off"])):.1f} s | {seen["a year"]} |')
 
 
 def own():
     """virtax's own tests with the change in, from virtax-tests.csv. Ours, which run along with them, are not counted."""
-    rows = read('virtax-tests.csv')
-    ours = sum(len(re.findall(r'^\+\s*#\[(?:tokio::)?test', patch.read_text(encoding='utf-8'), re.M)) for patch in (HERE.parent / 'virtax').glob('*.patch'))
+    rows, patch = read('virtax-tests.csv'), next((HERE.parent / 'virtax').glob('*.patch')).read_text(encoding='utf-8')
+    ours = sum(len(re.findall(test, patch, re.M)) for test in (r'^\+\s*#\[(?:tokio::)?test', r'^\+def test_', r'^\+test\('))
     passed, before, now_and_then, left_out = (int(total(rows, column)) for column in ('passed', 'failed_without_the_change_too', 'failed_among_others_only', 'left_out'))
     unsteady = f', {now_and_then} failed among the others but not by itself' * bool(now_and_then)
-    yield f'{passed - ours:,} pass on GitHub\'s servers with the change in. {before} fails there with it and without it{unsteady}, and {left_out} need more than such a server has.'
+    yield f'{passed - ours:,} pass on GitHub\'s servers with the change in ({links(row["run"] for row in rows)}). {before} fails there with it and without it{unsteady}, and {left_out} need more than such a server has.'
 
 
 def facts():
@@ -137,7 +150,7 @@ def facts():
         if '\nnew file mode' not in part.split('@@')[0]:
             old[0] += added
             old[1] += 1
-        elif '_tests.rs' in name:
+        elif re.search(r'_tests\.rs$|/tests?/', name):
             tests += added
         else:
             new[0] += added

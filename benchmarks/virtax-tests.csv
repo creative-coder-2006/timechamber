@@ -1,4 +1,4 @@
-programs,passed,failed_without_the_change_too,failed_among_others_only,left_out
-virtax-vmm and vx,633,0,0,155
-virtax-worker,1189,0,1,40
-virtax-control,361,1,0,2
+of,passed,failed_without_the_change_too,failed_among_others_only,left_out,run
+virtax-vmm virtax-cli,633,0,0,155,52662245794
+virtax-worker,1190,0,0,40,52662245794
+virtax-control,361,1,0,2,52662245794

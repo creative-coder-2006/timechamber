@@ -7,12 +7,14 @@ notice.
 |---|---|---|
 | [Random rounds](#random-rounds) | machines live random stretches of a computer's life | a monitor with one fault in it at a time: [`faults.py`](faults.py) |
 | [What virtax does meanwhile](#what-virtax-does-meanwhile) | pause, hibernate, capture, resize, plug, killed monitors, a server with too much to do | the same |
+| [virtax's own clients](#virtaxs-own-clients) | skipping from a program, in Python, TypeScript and Rust | |
 | [Real programs](#real-programs) | PostgreSQL, etcd, cron, Redis, and a machine that lives for a year | |
 | [The rules by themselves](#the-rules-by-themselves) | every state that a small group of machines can get into | every rule changed in every small way there is: [`alter.py`](alter.py) |
 
 [Every push runs it](https://github.com/creative-coder-2006/timechamber/actions/workflows/prove.yml) on fresh servers of GitHub's, all but
 three things that were done on rented ones: moving a machine between two servers, asking real websites, and the whole year. On GitHub's a
-machine lives for ten days.
+machine lives for ten days. What each run said at its end is kept word for word in [`benchmarks/said/`](../benchmarks/said), also where
+something was wrong, and why.
 
 ## Random rounds
 
@@ -69,6 +71,13 @@ machine's clocks have to say exactly what they should, and whoever skips has to 
 servers, so it does not run on GitHub. On two rented ones it moved a machine 60 times: all 422 checks were right, and the machine stood
 still for 0.028 s in the middle and 0.088 s at most. In 40 moves without a skip it was 0.025 s and 0.063 s. In an earlier run the
 cluster's control server once did not answer for five seconds, and virtax held the machine still until it did.
+
+## virtax's own clients
+
+[`client.py`](client.py) skips from Python, as a program does that trains or tests an AI: an hour of one machine's life, two machines for
+as long as a command runs in one of them, and one that virtax pauses in the middle. The clocks inside have to agree with what the client
+says. [`clients.sh`](clients.sh) runs virtax's own tests of its Python and TypeScript clients with the change in, and those of the Rust client
+run along with the rest of virtax's.
 
 ## Real programs
 
@@ -127,6 +136,7 @@ lives, too.
 | The next part of an answer was expected for half a second only | the same websites, asked from three other servers | Facebook pauses for up to 0.9 s in the middle of its page, and curl gave up on it |
 | A server with too much to do seemed gone to the machine, because the answer to its own question came too late | a monitor starved on purpose | one of two commands inside machines broke off |
 | Machines that talk without a break began to count at different moments, and never agreed | the etcd cluster | no time was skipped at all: safe, but slow |
+| Whoever skips is told every second how far the machines are, and the monitor waited until that was heard | a caller that never listened, on purpose, such as `vx` stopped with ctrl-z and left alone | one of two machines with one time stood still until the caller was gone. Now it only misses the news |
 | A packet that came between two looks was counted wrongly, and every one after it then cost a tenth of a second | machines that tell each other ten times a second that they are still there | the same |
 
 ## What this does not show

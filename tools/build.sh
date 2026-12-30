@@ -1,7 +1,8 @@
 #!/bin/bash
-# Builds virtax with Timechamber in it.  tools/build.sh [monitor|all] [FOR_THE_RESULT] [test]
+# Builds virtax with Timechamber in it.  tools/build.sh [source|monitor|all] [FOR_THE_RESULT] [test]
 # "monitor" builds virtax's machine monitor alone, which is enough for timechamber.py: a minute or two. "all", which is
-# what you get if you say nothing, builds the worker, the control plane and vx as well, for `vx machine skip`.
+# what you get if you say nothing, builds the worker, the control plane and vx as well, for `vx machine skip`. "source" only
+# puts virtax's source there, with the change in it.
 # Needs git, curl, gcc, make, rustup's cargo, and the headers of the running kernel. Fetches virtax, Zig and, for the
 # worker, Go and bpf-linker by itself, in the versions and by the checksums that virtax's own ./setup names.
 set -euo pipefail
@@ -25,6 +26,7 @@ if ! git apply --reverse --check "$patch" 2>/dev/null; then
     git stash -q --include-untracked 2>/dev/null || true
     git apply "$patch"
 fi
+[ "$what" != source ] || { echo "$source"; exit; }
 
 pin() { sed -n "s/^ *$1=//p" setup | head -1; }
 fetch() { # NAME SUM URL...: a file, once, if it is what it should be

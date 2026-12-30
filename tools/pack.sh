@@ -1,6 +1,7 @@
 #!/bin/bash
 # Packs what tools/build.sh made for others to download.  tools/pack.sh [BUILD] [RESULT]
-# In it: the four programs, the tools that install them, timechamber.py, and the licences that belong to them.
+# In it: the four programs, the tools that install them, timechamber.py, and the licences that belong to them. Beside it
+# lies the package of virtax's Python client, if tools/client.sh has made one.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 build=${1:-$here/build}
@@ -34,5 +35,6 @@ timechamber.py and tools/ are under Apache 2.0, which is in LICENSE.
 TEXT
 tar -C "$result" --owner=0 --group=0 -c "$name" | zstd -q -19 -T0 -o "$result/$name.tar.zst"
 cp "$here/tools/try.sh" "$result/try.sh"
-(cd "$result" && sha256sum "$name.tar.zst" try.sh > SHA256SUMS)
+cp "$build"/virtax-*.whl "$result/" 2> /dev/null || echo "there is no Python client: tools/client.sh makes it"
+(cd "$result" && find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs sha256sum > sums && mv sums SHA256SUMS)
 ls -l "$result"

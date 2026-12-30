@@ -7,6 +7,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::mpsc::error::TrySendError;
 use tokio_stream::{Stream, StreamExt};
 use tonic::Status;
 use virtax_machine::proto::{
@@ -114,8 +115,18 @@ impl Time {
                     }
                     () = send.closed() => return,
                 };
-                let failed = answer.is_err();
-                if send.send(answer).await.is_err() || failed {
+                let over = match answer {
+                    // How far they are is for whoever listens. One that does not just now, such as a program that was
+                    // stopped with ctrl-z, misses it: if the vmm had to wait until it is heard, so had the machines.
+                    Ok(far) if !far.done => {
+                        matches!(send.try_send(Ok(far)), Err(TrySendError::Closed(_)))
+                    }
+                    last => {
+                        let failed = last.is_err();
+                        send.send(last).await.is_err() || failed
+                    }
+                };
+                if over {
                     return;
                 }
             }
