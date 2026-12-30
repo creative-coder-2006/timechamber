@@ -44,8 +44,8 @@ prove/prove.py --rounds 2 --normal                    # without Timechamber, to 
 ```
 
 After some 19,000 commands in a machine, virtax's line to it breaks, and the command that is under way fails. That is so without
-Timechamber too: [`lost.py`](lost.py) shows it on virtax as boxd makes it. A round takes about 50 commands, so a long run gets there, and
-gives a lost one once more. How often that was is said at the end.
+Timechamber too: [`lost.py`](lost.py) shows it on virtax as boxd makes it, and [here is why](../found/README.md). A round takes about 50
+commands, so a long run gets there, and gives a lost one once more. How often that was is said at the end.
 
 ## What virtax does meanwhile
 

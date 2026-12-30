@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Gives a machine small commands, one after the other, and says which of them virtax loses. With virtax 0.1.26 as boxd makes
 it, one in some 19,000 fails with "the machine's worker, or init in the machine, does not answer", and the next one works
-again: the monitor's connection to init breaks. Nothing is skipped here, and Timechamber need not be installed. The other
-tests give more commands than that, so they give a lost one once more (prove.py, inside).
+again: the monitor's connection to init breaks. Nothing is skipped here, and Timechamber need not be installed. Why that is
+so, and what helps: found/README.md. The other tests give more commands than that, so they give a lost one once more
+(prove.py, inside).
 
   prove/lost.py [COMMANDS]        60,000 unless told otherwise, which takes four minutes
 """

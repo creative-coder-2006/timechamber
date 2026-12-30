@@ -276,6 +276,12 @@ virtax has tests of its own, too. Of those for the four programs that are change
 
 [How all of this is tested, and what it does not show](prove/README.md)
 
+### Found in virtax on the way
+
+So many rounds also found something in virtax itself: after some 19,000 commands in one machine, one of them is lost. It comes from h2,
+the HTTP/2 library that virtax's parts talk through, which keeps a count that only ever goes up. [How that happens, a program that shows
+it in a second, and a small patch that mends it](found/README.md)
+
 ## Try it
 
 **What it takes:** a server of your own to try things out on, not one that others rely on. x86-64, KVM, `sudo` without a password, and
@@ -286,7 +292,7 @@ curl -fsSL https://github.com/creative-coder-2006/timechamber/releases/latest/do
 ```
 
 That installs virtax 0.1.26 if it is not there, puts four of its programs in place with Timechamber in them, starts a machine and has it
-sleep for an hour. Then:
+sleep for an hour. On an empty server all of it took 73 seconds, the hour included. Then:
 
 ```sh
 vx machine skip $machine --for 1d              # a day of its life
@@ -339,10 +345,12 @@ it apart:
 |---|---|
 | [`virtax/`](virtax) | the change to virtax: one patch, and the files it adds, to read |
 | [`prove/`](prove) | the tests that try to catch it |
+| [`found/`](found) | something in virtax that they found on the way, with its cause and a patch |
 | [`benchmarks/`](benchmarks) | every record. The tables and pictures on this page are made from them, and GitHub checks that they agree |
 | [`docs/`](docs) | [how it works](docs/how-it-works.md) and [the benchmarks](docs/benchmarks.md) in full |
 | [`tools/`](tools) | build it, install it, take it off again |
 | [`timechamber.py`](timechamber.py) | the same from Python |
 
-**Licences.** Our own programs are under [Apache 2.0](LICENSE). Everything in [`virtax/`](virtax) is a change to boxd's virtax, so virtax's own
-licence applies to it: [PolyForm Noncommercial, with the Virtax Small Company Exception](virtax/LICENSE.md).
+**Licences.** Our own programs are under [Apache 2.0](LICENSE). Everything in [`virtax/`](virtax), and the patch in
+[`found/`](found), is a change to boxd's virtax, so virtax's own licence applies to it: [PolyForm Noncommercial, with the Virtax Small
+Company Exception](virtax/LICENSE.md).

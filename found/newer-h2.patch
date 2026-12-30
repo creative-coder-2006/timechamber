@@ -1,0 +1,29 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 8dba9a9..89bcfa3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1565,9 +1565,8 @@ dependencies = [
+ 
+ [[package]]
+ name = "h2"
+-version = "0.4.20"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7d29020232d6aa3fb1daca64c1127cf662cf97f254ae16c18c05b8ab635fc118"
++version = "0.4.21"
++source = "git+https://github.com/hyperium/h2?rev=8d9fbb8d4188ae3bc39f38b5a294d87f4e514f7e#8d9fbb8d4188ae3bc39f38b5a294d87f4e514f7e"
+ dependencies = [
+  "atomic-waker",
+  "bytes",
+diff --git a/Cargo.toml b/Cargo.toml
+index 47f8f52..296e004 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -196,3 +196,8 @@ opt-level = 2
+ [profile.release]
+ lto = "fat"
+ codegen-units = 1
++
++# h2 0.4.20 counts what comes for calls that are over, never takes it off the count again, and hangs up in the end. Its authors
++# have mended that in https://github.com/hyperium/h2/pull/1011 and /pull/1016, and no release has the second one yet.
++[patch.crates-io]
++h2 = { git = "https://github.com/hyperium/h2", rev = "8d9fbb8d4188ae3bc39f38b5a294d87f4e514f7e" }
