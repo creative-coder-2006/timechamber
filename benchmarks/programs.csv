@@ -1,26 +1,24 @@
 program,figure,value,runs
-PostgreSQL,cuts,1400,52635882741 52635980455 52655438371 52662245794 52671806438
-PostgreSQL,confirmed,17036,52635882741 52635980455 52655438371 52662245794 52671806438
-PostgreSQL,missing,0,52635882741 52635980455 52655438371 52662245794 52671806438
-etcd,minutes,60,52671806438
-etcd,took,440,52671806438
-etcd,elections,0,52671806438
-cron and Redis,took,779,52671806438
-cron and Redis,runs,1440,52671806438
-cron and Redis,minutes,1440,52671806438
-cron and Redis,keys,300,52671806438
-cron and Redis,early,0,52671806438
-cron and Redis,late,0,52671806438
-a year,days,30,rented
-a year,hours,0.6,rented
-a year,diary,720,rented
-a year,questions,4320,rented
-a year,wrong,0,rented
-a year,off,-1.1,rented
+PostgreSQL,cuts,300,52713170357
+PostgreSQL,confirmed,2702,52713170357
+PostgreSQL,missing,0,52713170357
+etcd,minutes,60,52713170357
+etcd,took,370,52713170357
+etcd,elections,0,52713170357
+cron and Redis,took,899,52713170357
+cron and Redis,runs,1440,52713170357
+cron and Redis,minutes,1440,52713170357
+cron and Redis,keys,300,52713170357
+cron and Redis,early,0,52713170357
+cron and Redis,late,0,52713170357
+a year,days,10,52713170357
+a year,hours,0.3,52713170357
+a year,diary,240,52713170357
+a year,questions,1440,52713170357
+a year,wrong,0,52713170357
+a year,off,0,52713170357
 websites,websites,132,rented
 websites,times,3,rented
-websites,questions,934,rented
-websites,in_time,931,rented
-websites,in_time_ordinarily,932,rented
-websites,questions_at_first,309,rented
-websites,in_time_at_first,282,rented
+websites,questions,929,rented
+websites,in_time,928,rented
+websites,in_time_ordinarily,924,rented

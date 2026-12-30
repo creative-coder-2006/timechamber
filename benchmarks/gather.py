@@ -123,7 +123,7 @@ def main():
     runs, wrong = said(), []
     for name, rows in (('rounds', rounds(runs)), ('programs', programs(runs)), ('truth', truth(runs)), ('rules', rules(runs)), ('faults', faults(runs)), ('virtax-tests', tests(runs))):
         rows, out = list(rows), io.StringIO()
-        if not rows:
+        if not rows and name != 'rounds':
             continue
         table = csv.DictWriter(out, COLUMNS if name == 'rounds' else list(rows[0]), lineterminator='\n')
         table.writeheader()

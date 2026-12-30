@@ -86,8 +86,9 @@ def link(run):
 
 
 def newest():
-    """The last run on a newer release of virtax than the one that all of this was measured on."""
-    return at_github(max((HERE / 'said').glob('virtax-*/*.txt'), key=lambda file: int(file.stem)))
+    """The last run on a newer release of virtax than the one that all of this was measured on, if there is one."""
+    runs = sorted((HERE / 'said').glob('virtax-*/*.txt'), key=lambda file: int(file.stem))
+    return at_github(runs[-1]) if runs else ''
 
 
 def links(runs):

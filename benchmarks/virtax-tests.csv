@@ -1,4 +1,7 @@
 of,passed,failed_without_the_change_too,failed_among_others_only,left_out,run
-virtax-vmm virtax-cli,633,0,0,155,52662245794
-virtax-worker,1190,0,0,40,52662245794
-virtax-control,361,1,0,2,52662245794
+virtax virtax-client virtax-control-api virtax-machine virtax-program virtax-ingress,549,0,0,12,52713170357
+virtax-control,361,1,0,2,52713170357
+virtax-vmm virtax-cli,649,0,0,155,52713170357
+virtax-worker,1191,0,0,40,52713170357
+the Python client,158,0,0,0,52713170357
+the TypeScript client,312,0,0,0,52713170357

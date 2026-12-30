@@ -167,7 +167,8 @@ def build(source, target, folder, names, quiet=False):
             if not quiet:
                 print(f'{fault.name}: {fault.words}', flush=True)
         finally:
-            for path, was in were:
+            # Two changes may be in one file: the last one is taken back first.
+            for path, was in reversed(were):
                 path.write_text(was)
 
 
