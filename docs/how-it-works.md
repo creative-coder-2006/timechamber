@@ -15,12 +15,12 @@ A machine at rest has one thing ahead of it: the moment for which it set its nex
 moment, by turning all of its clocks forward together.
 
 1. **Look.** KVM counts what each processor does, and those counts can be read while the processor runs. As long as they show
-   work, nothing is touched ([`Beside::look`](../virtax/clocks.rs#L415-L432)).
-2. **Hold.** Once all processors seem to sleep, they are held for a moment ([`Clocks::hold`](../virtax/clocks.rs#L669-L697)).
+   work, nothing is touched ([`Beside::look`](../virtax/clocks.rs#L417-L434)).
+2. **Hold.** Once all processors seem to sleep, they are held for a moment ([`Clocks::hold`](../virtax/clocks.rs#L671-L699)).
 3. **Ask.** Is there anything but time that the machine waits for? The next section lists all that is asked
    ([`Control::stop`](../virtax/chamber.rs#L256-L298), [`rests_until`](../virtax/leap.rs#L23-L35)).
 4. **Leap.** If there is nothing, every clock moves to the next timer: the counter of each processor and its armed timer, KVM's
-   own clock, the ACPI timer, the battery clock and the date ([`Clocks::shift`](../virtax/clocks.rs#L814-L850)). Each processor's own
+   own clock, the ACPI timer, the battery clock and the date ([`Clocks::shift`](../virtax/clocks.rs#L816-L852)). Each processor's own
    thread moves its processor, all at the same time.
 5. **Let go.** The timer goes off at once, and the machine gets on with its work.
 

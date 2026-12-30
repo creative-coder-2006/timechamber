@@ -1,16 +1,16 @@
 program,figure,value,runs
-PostgreSQL,cuts,300,52713170357
-PostgreSQL,confirmed,2702,52713170357
-PostgreSQL,missing,0,52713170357
-etcd,minutes,60,52713170357
-etcd,took,370,52713170357
-etcd,elections,0,52713170357
-cron and Redis,took,899,52713170357
-cron and Redis,runs,1440,52713170357
-cron and Redis,minutes,1440,52713170357
-cron and Redis,keys,300,52713170357
-cron and Redis,early,0,52713170357
-cron and Redis,late,0,52713170357
+PostgreSQL,cuts,600,52713170357 52738085452
+PostgreSQL,confirmed,5674,52713170357 52738085452
+PostgreSQL,missing,0,52713170357 52738085452
+etcd,minutes,60,52738085452
+etcd,took,362,52738085452
+etcd,elections,0,52738085452
+cron and Redis,took,592,52738085452
+cron and Redis,runs,1440,52738085452
+cron and Redis,minutes,1440,52738085452
+cron and Redis,keys,300,52738085452
+cron and Redis,early,0,52738085452
+cron and Redis,late,0,52738085452
 a year,days,10,52713170357
 a year,hours,0.3,52713170357
 a year,diary,240,52713170357

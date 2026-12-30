@@ -162,7 +162,7 @@ def own():
     unsteady = f', {now_and_then} failed among the others but not by itself' * bool(now_and_then)
     checks = ''.join(f' And of the {asked["checks"]} checks that virtax has for a change like this one, such as its lints for x86-64, ARM, macOS and Windows, {asked["right"]} pass ({link(asked["run"])}).'
                      for asked in (read('virtax-checks.csv') if (HERE / 'virtax-checks.csv').exists() else []))
-    yield (f'{passed - ours:,} pass on GitHub\'s servers with the change in ({links(row["run"] for row in rows)}). {before} fails there with it and without it{unsteady}, and {left_out} need more than such a server has.{checks}')
+    yield (f'{passed - ours:,} pass on GitHub\'s servers with the change in ({links(row["run"] for row in rows)}). {before} fail{'s' * (before == 1)} there with it and without it{unsteady}, and {left_out} need more than such a server has.{checks}')
 
 
 def facts():

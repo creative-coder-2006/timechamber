@@ -1,4 +1,7 @@
 # Run 36 of 2026-12-30, commit b18d03f
+# One of the faults on purpose went unnoticed here: in these 20 rounds no packet that came twice met a question that was open. Since then
+# that test has a line on which it happens all the time, and every fault has 60 rounds to show. The monitor has changed since only so that
+# virtax still builds for ARM.
 ## clients
 virtax's Python client 0.1.26+timechamber: 9 of 9 right
 the Python client: 158 passed
