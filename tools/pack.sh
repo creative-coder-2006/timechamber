@@ -36,5 +36,5 @@ TEXT
 tar -C "$result" --owner=0 --group=0 -c "$name" | zstd -q -19 -T0 -o "$result/$name.tar.zst"
 cp "$here/tools/try.sh" "$result/try.sh"
 cp "$build"/virtax-*.whl "$result/" 2> /dev/null || echo "there is no Python client: tools/client.sh makes it"
-(cd "$result" && find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs sha256sum > sums && mv sums SHA256SUMS)
+(cd "$result" && sums=$(find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs sha256sum) && echo "$sums" > SHA256SUMS)
 ls -l "$result"
